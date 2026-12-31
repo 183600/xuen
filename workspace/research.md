@@ -4,698 +4,736 @@
 <!-- ARTIFACT:START -->
 ## 0. 本轮产物概览
 
-本轮（UniBot 世界挑战赛，灵感词：**目标检测 / 视觉问答 / 用户测试**）在 **PACE-32 + LATENT-PLAN** 基座上新增 **SCOPE-LOOP**，交付五类产物：
+本轮（灵感词：**末端位姿 / 语言指令 / 6D位姿估计**）在 PACE-32（D-SKILL / ENDURE / LEDT）与 LATENT-PLAN（LACS / VIT / TSWP）之上，提出 **LAF-6D（Language-Anchored Functional 6D Frame，语言锚定的功能 6D 坐标系）**。核心不是再训练一个更大的 VLA，而是改变动作的几何接口：
 
-1. **事实核查**：赛制、接口、数据、公开最强方案（TabTabTab 31.6%/52.1）、Ant 赛可迁移证据、公开 UniBot 参考实现，全部标注来源与检索日期；
-2. **SCOPE 架构**：W1 **SCOPE-G**（目标中心场景图 + 反向演示自动标注 + 目标突出/干扰抑制）、W2 **SCOPE-V**（清单式 VQA 完成度校验 + 概率融合）、W3 **USER-TEST**（人因红队 + operator-in-loop + API 交互质量门禁）、W4 **GROUND-ADAPTER**（把接地/校验蒸馏进单一 VLA/WAM）；
-3. **算法与伪代码**：反向标注、多视角检测关联、VQA 状态机、融合公式、蒸馏损失、运行时调度；
-4. **工程契约**：延迟预算、8 路并发部署、`unibot_submission` 接口字段与合规注意；
-5. **验证与门禁**：假设、消融矩阵、统计功效、Go/No-Go、资源估算、4 周路线图与风险矩阵。
+1. **语言程序编译器 L2F**：将 32 个任务 × 5 条同义指令编译成 `(目标物体/功能部位, 手臂, 原语序列, 功能帧类型, 误差容限)`；在线轻量编码器，不上在线 LLM。
+2. **伪 6D 监督引擎 FrameMine**：从 33k 条演示的 30Hz 末端位姿、夹爪事件、立体/腕部视觉中，自监督生成功能 6D 帧与规范关键位姿，不需要人工 6D 标注或 CAD。
+3. **功能 6D 帧估计器 F6D**：从 4 路 RGB（头 stereo + 腕部）、本体状态和语言程序预测活动功能帧 $F_t$ 及其不确定性。
+4. **相对末端位姿策略 R6D**：VLA 在功能帧规范坐标中预测相对末端位姿/关键位姿 $K$，执行时合成 $E^*=F_tK$；同时由 **FrameGuard** 做动态帧跟踪、验证、扰动重锚与不确定性回退。
 
-> 说明：本轮**不重训底座**即可先验证 W1/W2；W4 是降低延迟与「单模型」合规风险的后续出口。第 2 轮 VIT 保留，LACS/TSWP 降级为 lite（见 §9）。
+产物清单：`laf6d/` 代码原型、`frame_ontology.json`、`framemine_se3_ba.py`、伪 6D 帧数据集与置信度、32×5 语言程序标注、F6D 小模型、帧相对动作头、FrameGuard 状态机、离线/真机实验矩阵与 Go/No-Go 报告。
+
+> 检索日期：**2026-12-31**。本文件区分“已核实事实”“推断”“待验证假设”。主数据集合 `unibot-v1-challenge` 在检索时返回 401（gated），但 32 个任务子库和 `leaderboard_data.json` 可读取。
 
 ---
 
-## 1. 事实核查表（检索日期均为 2026-12-31）
+## 1. 证据台账
 
-| 事实 | 内容 | 来源 | 对设计的影响 |
+### 1.1 官方排行榜 JSON 的定量证据（检索日期 2026-12-31）
+
+抓取 `https://unibot.unitree.com/leaderboard_data.json`（HTTP 200，44,950 字节，`generated_from: gen_leaderboard.py`），包含 32 个任务名与 8 个通才模型（`specialist` 为空），每模型含 32 条 `task_metrics`（`success_rate`、`avg_duration_sec`、`step_score`）。
+
+| 排名 | 模型 / 团队 | 平均成功率 | 平均步骤分 | 步骤分-成功率 | 平均时长(s) |
+|---:|---|---:|---:|---:|---:|
+| 1 | MolmoAct2 / DexHacker | 29.7 | 39.0 | 9.3 | 44.0 |
+| 2 | WALL-OSS-0.5 / Generalist Robotics | 28.5 | 38.9 | 10.4 | 43.7 |
+| 3 | DreamZero / World Model Lab | 27.9 | 37.9 | 10.0 | 44.6 |
+| 4 | Spirit-v1.5 / VLAGO | 25.9 | 34.4 | 8.5 | 45.2 |
+| 5 | DM0 / Embodied AI Institute | 23.5 | 31.7 | 8.2 | 45.1 |
+| 6 | PI-0.5 / RoboReasoner | 22.8 | 30.6 | 7.8 | 43.9 |
+| 7 | GigaBrain-0 / xembody | 22.6 | 29.5 | 6.9 | 43.8 |
+| 8 | GR00T N1.5 / Humanoid Dynamics | 20.5 | 28.1 | 7.6 | 44.7 |
+
+观察（由 8×32 表计算）：
+
+- 平均时长仅 43.7–45.2 秒，远低于单次 180 秒上限；成功率与任务时长的跨任务 Pearson 相关仅 −0.20 到 +0.27。**时间预算不是主要失败模式**。
+- 步骤分比成功率普遍高 6.9–10.4 分，提示大量失败是“做了一部分但最后没有跨过成功阈值”，与细粒度对位/接触/闭合失败一致（属于合理推断，官方步骤分细则仍待补）。
+- 跨模型成功率均值最低的 12 个任务：Plug In Ethernet 17.7、Unlock 20.1、Spell robot 21.8、Organize Stationery 22.5、Open Pill Bottle 22.7、Hang the Cup 23.0、Pick Out Battery 23.3、Zip Up 23.4、Pack Phone 23.9、Organize Pencil Case 24.1、Fold Towel 24.1、Stack Bowls/Arrange Test Tubes 24.1（后三者为 24.1 并列）。它们集中在**插拔、旋转/拧开、悬挂、薄件整理、拉链/变形物、长程对位**。
+- 跨模型方差最大的任务：Hang the Cup（std 9.5，极差 29.4）、Remove Pinned Note（极差 27.0）、Color Arrangement（25.9）、Stack Bowls（25.0）、Place Photo Frames（24.4）、Organize Stationery（24.0）。这些任务对**物体帧/功能部位选择与朝向**高度敏感。
+
+> 口径说明：这是官方站点的机器可读 JSON，不等同于实时可交互排行榜 HTML（后者可能是占位/JS 页面）；搜索索引快照中的旧数字不用于本报告的定量结论。
+
+### 1.2 数据、接口与标定事实
+
+| 项目 | 事实 | 来源 | 置信度 |
 |---|---|---|---|
-| 赛事规模 | 32 项桌面任务、约 32,000 演示、169 小时；成功率 + 步骤分；5 类泛化（位置/干扰物/背景/未见物品/人为干扰） | <https://unibot.unitree.com/challenges.html> | 32 任务共享原语；检测/VQA 必须跨任务通用，不能按任务写死 |
-| 官方榜单 | 页面仍显示「即将发布 Coming Soon」，未能核验“榜首<30%” | <https://unibot.unitree.com/leaderboard.html> | 以公开实战自报和消融实验为参照，避免追未公开排名 |
-| 公开最强自报 | TabTabTab：31.6% 成功率、52.1 步骤分；32 任务中 19 项至少成功 1 次；8 台 G1 并行约 4h；每任务 10 次×180s | <https://tabtabtab.ai/blog/unibot-challenge>（2026-12-18） | 说明“单模型 32 任务”在真机 3 分钟内仍很难；步骤分重要 |
-| 头部架构 | FLUX WAM（32 步内部计划）+ Qwen3.5-9B LoRA 子任务编排器；向评测器报 16 步、每 ~0.5s 重看；策略调用端到端 ~1s；8 路用 24×H20（2 策略 + 1 编排器/路） | 同上 | 验证“外挂慢模块/编排器”可被接受；延迟关键路径必须保持短 |
-| 头部瓶颈 | 步骤命名 93.7%，但**步骤结束判定**早期仅 17% 正确、最终 90%；未做显式目标检测/分割；LLM Agent 推理太慢 | 同上 | SCOPE-V 直接对准“完成判定”；SCOPE-G 补“目标指代” |
-| 训练配方 | 子任务提示远胜整任务提示（32 任务：progress 0.76 vs 0.19；完成 31/100 vs 0/100）；仅真实数据；按数据量平方根采样；128k 步、8×H100 约 21 天；相机/布局/归一化/0.69 rad 偏移等 serving bug 曾致 0% | 同上 | 提示/阶段词表要先统一；用户测试必须查训练-推理契约一致性 |
-| 真实机器人平滑 | 机械臂对指令做四抽头滑动平均（0.4/0.3/0.2/0.1）；策略原始指令反向率 61–69%，遥操 <1% | 同上（引 Unitree xr_teleoperate / unitree_IL_lerobot） | 动作平滑/一致性检查纳入 USER-TEST；不要误把原始抖动当模型失败 |
-| 提交接口 | 一个 policy 类：`metadata`/`get_action(obs)`/`reset()`；4 路 RGB 480×640；joint 或 ee 双动作空间；`action_chunk_size`；N 个连续端口 8765 起；token 双校验；记录延迟波动/动作统计 | <https://github.com/unitreerobotics/unibot_submission> | 所有 SCOPE 模块在 `get_action` 内预处理；不新增 obs key；状态按端口隔离；延迟需稳定 |
-| 数据格式 | 32 个 repo、LeRobot v3、约 33,276 episodes / 811GB / 18.28M 帧；四路 480×640@30fps；头部双目已矫正；动作含关节/夹爪/EE | <https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset>；<https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup> | 可做“反向演示自动标注”；观测无深度 key，需验证评测双目/2D 兜底 |
-| Ant 赛旁证（非 UniBot） | 48h 真机决赛：TARS 用千问识别干扰物并按背景色抹除；SST 用 DeepSeek+SAM3+倒放视频补标+微调 SAM3，50 步只执行 16 步；EVA 7 轮回流 700+ 接管数据 | <https://www.qbitai.com/2026/11/510610.html>（2026-11-17） | 支持“目标突出/干扰抑制/反向标注”可迁移，但任务/本体不同，必须自证 |
-| 公开 UniBot 参考 | UnifoLM-WLA：Qwen-VL + DiT，30 步 horizon、4 步去噪、冻结 VLM 单卡 24GB 可调；LingBot-VLA 2.0 LoRA：6.3B、全 32 任务/33k eps、10k 步单卡 4090、50 步 chunk ~0.35s；found34：32 任务 brain router/phase engrams，审计发现 10 任务 supervisor 惰性、13 任务盲相位，ColorArrangement live 100/100→60/100 | <https://github.com/unitreerobotics/unifolm-wla>；<https://huggingface.co/ezhoureal/lingbot-vla-v2-unibot-lora>；<https://github.com/palontologist/unibot-muscle-memory>；<https://huggingface.co/palontologist/found34-unibot-live-flights> | 说明“阶段标签不可靠/完成判定差”是公开通病；小模型/VLM 外挂可行；单卡可做 LoRA/推理 |
+| 32 任务数据集合 | `unitreerobotics/unibot-v1-challenge-dataset`，32 个 `G1_Dex1_*` 任务库可读；主库 gated | `https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset` | 高 |
+| 数据规模 | 合计 **33,276 episodes / 18,282,246 frames / 30fps≈169.3h**；例如 HangCup 1,043 episodes、194,564 frames | 各任务数据卡与 `meta/info.json` | 高（合计按 32 库汇总口径） |
+| 数据模态 | LeRobot v3，4 路 480×640 RGB：`head_stereo_left/right`、`wrist_left/right`；本体含 `left/right_ee_pose_gripper_base`、`left/right_gripper`、`lower_body`、`state_torso`、`state_d435`、`recomputed_ee_valid`；动作含 `action.left/right_ee_pose_gripper_base` 等 | 任务数据卡/features | 高 |
+| 语言 | `meta/tasks.parquet` 每任务 5 条同义指令，字符串以 `@` 分隔；无逐步语言标注 | 已读 HangCup `tasks.parquet` 及数据卡 | 高 |
+| 6D 标注 | **无物体 6D 位姿/CAD/实例掩码标签** | 数据 features/任务库 | 高（缺失）；需要自监督 |
+| 提交接口 | `metadata`/`get_action`/`reset`；观测：4 路 RGB、`left/right_arm`[7]、`left/right_ee_pose_gripper_base`[6]、`left/right_gripper`[1]、`lower_body`[15]、`observation.language`；`control_space` 可取 `ee` 或 `joint`；有 `action_chunk_size`、`image_resize`、`token` | `https://github.com/unitreerobotics/unibot_submission` | 高；以最新模板复核 |
+| 在线感知缺口 | API **不直接传 depth、物体位姿或相机标定**；头 stereo 双图与腕部图仍可用 | 同上 | 高 |
+| 离线标定 | `unitreerobotics/uni_calib` 提供头 stereo/腕部内参、头 stereo 外参、手眼标定 | `https://github.com/unitreerobotics/uni_calib` | 中高；需核验实际评测机一致性 |
+| 规则/合规 | 已知要求单一通才模型完成全部 32 任务；共享辅助感知网络/外部预训练权重是否许可，可读规则不完整 | Feishu 规则文档抓取为空；官方模板 | 低–中；必须向官方确认 |
 
-**口径提醒**：TabTabTab 的数字是团队自报（2026-10-23 实测）；官方排行榜尚未发布。若官方实际榜首 <30%，与 31.6% 的差异可能来自官方截榜/不同提交/不同评测批次，本轮不依赖单一排名数字。
+### 1.3 相关先验与差异定位
 
----
-
-## 2. 32 任务机会地图（分组为研究假设，非官方难度标签）
-
-| 组别（假设） | 任务（32） | SCOPE-G/V 的主要用点 |
+| 工作 | 已做什么 | 对 UniBot 的缺口 / 与本轮差异 |
 |---|---|---|
-| A. 接触/插拔/锁定（10） | Unlock, ZipUp, PlugInEthernet, DisconnectEthernet, PlugCharger, SyringeWaterTransfer, PourOutMedicine, PickOutBatteries, RemovePinnedNote, HangCup | VQA 判断“是否插入/旋转到位/拉链到顶/液体转移完成”；检测夹爪-目标对齐、目标位置；物理信号融合防早切 |
-| B. 小物体/精细放置/计数（10） | ArrangeTestTubes, SpellRobot, OrganizePencilCase, OrganizeStationery, StackBowls, StoreCups, PaperCupStacking, StoreEarphones, PlacePhotoFrame, PackPhone | 小物体/遮挡/反光检测；计数与顺序 QA；目标容器识别；干扰物抑制 |
-| C. 语义分类/长程整理/双臂（12） | ArrangePlates, ColorArrangement, ConveyorSorting, FruitCollection, FruitSorting, FoldTowel, OrganizeBookshelf, OrganizeTools, PackDoll, PackBag, ToolboxStorage, StorePaddle | 属性/类别 QA（颜色、水果种类、工具是否收齐）；计数/完成度；左右手与目标槽位跟踪；长程步骤切换 |
+| **EquiKey**（arXiv:2612.40587，ICLR 2027） | 从初始 RGB-D 点云预测物体中心 SE(3) 等变关键位姿序列，条件给 VLA；支持 one-shot 适配 | 需要初始 RGB-D 重建/分割；**只预测一次**，动态/人为干扰下过期；未用语言选择功能帧与相对 EE 动作。本轮用离线轨迹自监督伪帧、不用在线 3D 基础模型，显式闭环重估与语言条件 |
+| **RoboPCA**（arXiv:2603.07691，2026） | 语言条件下从**人体演示**学习 pose-centered affordance，输出接触点与相机系 EE 朝向，需 RGB-D/掩码 | 人体→机器人映射与手部姿态监督；输出相机系接触位姿，不是物体功能帧 + 相对 EE 轨迹。本轮只用机器人自身演示和 30Hz EE，无需人体数据 |
+| **LanPose**（ECCV 2024 Workshops / 2025） | 语言指令回归物体/装配体 6D 位姿，需已知物体和装配 6D 标注 | 依赖 6D 标注与 CAD/装配对象；本轮无 6D 标签、无 CAD，改用功能帧和自监督 |
+| **Language-Embedded 6D Pose for Tool Manipulation**（RA-L 2025，DOI:10.1109/lra.2025.3587559） | 语言 + 点云估计工具功能部件类别级 6D 位姿，使用合成标注数据 | 需合成 6D 标注/点云；本轮从演示 EE 轨迹+立体/腕部伪标注，模型面对 32 类未见物体 |
+| **Text-Guided 6D Pose Rearrangement via Closed-Loop VLM Agents**（arXiv:2604.09781） | 推理时闭环 VLM 提出目标 6D 位姿，结合规划操作 | 推理时 VLM 交互慢、成本高；本轮在线只用小型策略/帧头，不上在线 VLM |
+| **Phase-Conditioned Affordance Fields**（arXiv:2610.17281） | 相位条件 affordance 场、局部 anchor 规范化 | 未显式输出可执行 6D 功能帧和相对位姿动作；本轮把功能帧作为动作坐标系并闭环验证 |
+| **DreamZero / MolmoAct / WALL-OSS** | 视频世界模型或 2D/3D 感知 trace/推理引导的 VLA | 它们把 3D 几何隐式放进表征；本轮显式测试“功能 6D 帧 + 相对动作”的可解释几何瓶颈，可与任一 VLA 动作头组合 |
 
-**五类泛化轴对应的 SCOPE 测试点**：
+关键空白：**现有工作要么需要 CAD/6D 标注/RGB-D 重建/人体数据，要么只做一次性世界系关键位姿；没有把语言编译成功能 6D 帧、从机器人末端轨迹自监督出 6D 帧、并让动作在帧相对坐标中执行以解决“无 6D 标签 + 无 depth API + 动态干扰”的组合问题。**
 
-- 位置变化：目标检测框/3D 位置 → 目标槽位匹配与坐标回归鲁棒性；
-- 干扰物：干扰物压暗/抹除、TSWP-lite 障碍盒、VQA “目标是否还在原位”；
-- 背景：目标掩码不依赖背景颜色（随机背景/压暗增广）；
-- 未见物品：开放词表检测 + VQA 对“拿到的是不是说明书里的目标”验证；
-- 人为干扰：手/物体进入画面检测、目标位移 QA、缓存作废、恢复重抓。
+### 1.4 外部实践与规则备注
 
----
-
-## 3. SCOPE-LOOP 总体架构
-
-```
-                     ┌─────────────────── 异步、非关键路径 ───────────────────┐
- obs(4×RGB,state,lang)│  SCOPE-G: 目标/容器/干扰物/人手 检测 → 跟踪 → 3D/状态    │
-        │            │      ↑ 反向演示伪标签 / 小检测器 / 开放词表              │
-        │            │  SCOPE-V: 清单式 VQA（完成/计数/空间/干扰）→ 校准概率     │
-        │            └───────────────┬──────────────────────────────────────┘
-        ▼                            ▼
- [D-SKILL 子任务选择] ← 融合后验 p_t ← [物理信号: gripper/EE/VIT phase]
-        │
-        ▼
- [LACS-lite: 16 上报 / 32 内部缓存 + deadline/场景突变失效]
-        │
-        ▼
- [VLA / WAM policy] ← 原始图 + SCOPE-G 高亮/抑制图（门控双流）
-        │ action chunk
-        ▼
- [TSWP-lite 预压/走廊] → [VIT 变阻抗跟踪] → 关节命令
-        │
-        ▼
- [ENDURE: deadline / 恢复 / 熔断回退到纯策略]
-```
-
-**关键原则**：
-
-1. **检测/验证不在动作关键路径**：动作始终由最近一次可用的策略 chunk 驱动；SCOPE 结果异步更新状态，超时/低置信度时回退。
-2. **原始信息永不丢**：高亮图与原始图同时保留；任何 overlay 只在置信度足够时使用；默认提供 raw 回退。
-3. **验证先于切换**：D-SKILL 的步骤切换必须有 SCOPE-V 或物理信号/原 critic 的一致证据；场景突变（人手/目标位移）先恢复再继续。
-4. **单一策略合规**：SCOPE-G/V 作为任务无关的确定性/冻结感知与验证模块；同时准备 W4 蒸馏版（单模型）作为合规/延迟回退。
+- `palontologist/unibot-muscle-memory`（PROGRESS.md，2026-12-22）：32 任务 Brain Router + 阶段 engram；记录盲定时阶段切换、夹爪 supervisor 阈值错误导致阶段标签与视觉监督错位；说明**显式视觉/几何验证**比固定阶段计时可靠。与本轮 FrameGuard、相对关键位姿验证一致。
+- TabTabTab 公开复盘：16/32 chunk 缓存、编排器约 0.5s 调用、机器人每 0.5s 重问；其结论支持“少调用、缓存、异步”，但本轮排行榜 JSON 显示平均时长仅 ~44s，因此**不把延迟优化作为主线**。
+- 规则文档 Feishu 链接（`https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh`、`.../ZNHIdaGx0oPOlBxNVxkcswqqnnh`）在 2026-12-31 抓取为空，步骤分细则、共享辅助网络判定、额外数据/预训练许可均需复核。
 
 ---
 
-## 4. 符号与接口约定
+## 2. 问题形式化
 
-| 符号 | 含义 | 维度/类型 | 来源 |
-|---|---|---|---|
-| $l$ | 任务语言指令（episode 开始固定） | `str` | `observation.language` |
-| $s \in \mathcal{V}$ | 当前子任务/步骤 | 离散符号 | D-SKILL |
-| $G_t$ | 对象槽集合 | 列表 | SCOPE-G |
-| $q^{\text{tgt}}, q^{\text{goal}}$ | 目标物/目标容器指代查询 | 文本/嵌入 | 指令 + 子任务解析 |
-| $b_i, m_i$ | 对象 2D 框/掩码 | 框/掩码 | SCOPE-G |
-| $\hat{x}_i \in \mathbb{R}^3$ | 对象 3D 位置（若有双目/深度） | 3D 点/盒 | SCOPE-G |
-| $\sigma_i \in [0,1]$ | 对象槽置信度 | 标量 | SCOPE-G |
-| $\mathcal{Q}_s$ | 当前子任务的检查点问题集 | 列表 | SCOPE-V |
-| $\hat{p}_{j,t}$ | 第 $j$ 个问题在时刻 $t$ 的“是/完成”校准概率 | 标量 | SCOPE-V |
-| $L_t$ | 完成度对数几率证据 | 标量 | SCOPE-V 融合 |
-| $\phi_t$ | 物理特征（夹爪宽度/变化、EE 速度、VIT 相位、接触 stall） | 向量 | 本体/VIT |
-| $\tau_s, m_s$ | 子任务完成阈值/所需连续一致次数 | 标量/整数 | 参数表 |
-| $d_{\text{scene}}$ | 场景变化分数（人手/目标位移/背景突变） | 标量 | SCOPE-G |
-| $\pi_\theta$ | 单一通才策略（VLA/WAM） | 模型 | 基线/W4 |
-| $\lambda_g,\lambda_p,\lambda_k$ | 蒸馏损失权重 | 标量 | W4 |
+### 2.1 符号与坐标系
 
-**评测接口约束（不可违反）**：`metadata` 的 `obs_delta_indices` 决定哪些观测被发送；`image_resize` 只对已声明 key 生效；`language` 的 offset 必须 `[0]`；`action_chunk_size >= 1`；返回必须含 `meta.token`；必须暴露 N 个连续端口并独立完成握手/重置；`reset()` 清空每路状态。**SCOPE 全部在 policy 内部做图像预处理，不要求评测器新增字段。**
+| 符号 | 定义 |
+|---|---|
+| $b$ | 机器人基座/世界坐标 |
+| $e$ | 末端夹爪基座（gripper base）坐标；观测 $E_t=T^b_{e,t}\in SE(3)$，来自 `left/right_ee_pose_gripper_base` |
+| $f$ | 活动物体/功能部位坐标（functional frame）；$F_t=T^b_{f,t}\in SE(3)$ |
+| $K_t$ | 末端相对功能帧的位姿，$K_t=F_t^{-1}E_t$ |
+| $\ell$ | 当前自然语言指令（挑战 API 的 `observation.language`，训练含每任务 5 条同义句） |
+| $\pi=C_\phi(\ell)$ | 编译后的语言程序：目标槽、功能帧类型、手臂、原语序列、容差 |
+| $E_k$ | 演示中事件关键位姿（抓取、抬升、预放、插入、旋转、释放等） |
+| $K^*$ | 相对功能帧的目标关键位姿（策略输出或训练目标） |
+| $A_t$ | 动作块；挑战接口支持 EE 6D 位姿 + 夹爪，或关节空间动作 |
 
----
+### 2.2 功能 6D 帧本体（ontology）
 
-## 5. W1：SCOPE-G — 目标中心场景图与目标/干扰物前端
+完整物体 CAD 位姿不是必须的；完成操作需要的是**与接触/插入/旋转语义对齐的局部坐标系**。定义帧类型：
 
-### 5.1 查询生成
+| 帧类型 | 原点 | $z_f$ 轴 | $x_f$ 轴 | 典型任务 |
+|---|---|---|---|---|
+| `grasp` | 抓取接触中心 | 接近方向（夹爪前向） | 夹爪闭合轴 | Hang the Cup、Pick Out Battery、Organize Tools |
+| `insert` | 插口/承接面中心 | 插入方向（进入承接物） | 键槽/防呆方向 | Plug In Ethernet、Plug Charger、Arrange Test Tubes、Spell robot |
+| `rotate` | 盖/旋钮/铰链中心 | 旋转/拧开轴 | 参考径向 | Unlock、Open Pill Bottle、Syringe Water Transfer |
+| `place` | 目标放置中心/支撑面 | 支撑面法向或放置方向 | 槽/边对齐方向 | Place Photo Frames、Color Arrangement、Stack Bowls/Cups、Clear Plates |
+| `hang` | 槽/挂钩中心 | 槽平面法向 | 槽/杆方向 | Hang the Cup、Store Racket |
+| `local_point` | 拉链头/布边/折叠点 | 拉动/折叠方向 | 表面切向 | Zip Up、Fold Towel（非刚性，局部帧，不假设刚体 6D） |
 
-输入任务指令 $l$ 与当前子任务 $s$（D-SKILL），解析出：
+- 每个帧带 `owner`：`object`（被抓物）、`receptacle`（承接物/目标位置）、`part`（可动部件）。
+- 帧轴始终按语义正交化：$y_f=z_f\times x_f$；当某轴不可观测时，用另一轴的投影/重力/桌面法向补全（例如桌面任务中可假设支撑面近似水平，但作为软先验而非硬编码）。
+- 一个程序可含多个帧槽（例如插头与端口、双手机械的两个目标）；动作目标相对当前原语的**活动参考帧**表达，而非永远是末端所持物体。
 
-```python
-Q = parse_queries(l, s, task_meta)   # 输出:
-# {
-#   "target":   ["red block", "the syringe", "ethernet cable", ...],
-#   "receptacle": ["rightmost slot", "small cup", "the toolbox", ...],
-#   "distractor_policy": "suppress" | "erase" | "ignore",
-#   "success_checks": [...]   # 传给 SCOPE-V
-# }
-```
+### 2.3 数据与动作表示
 
-实现：先用规则模板（32 任务 × 子任务词表）覆盖高频指代，再用一个离线 LLM 为未见措辞生成同义指代；**不依赖在线大模型**。
+- 每条演示在有效帧上（`recomputed_ee_valid` 为真）有 30Hz $E_t$、夹爪状态与动作末端目标。
+- 语言程序 $\pi$ 给出原语序列 $m_k$（复用 D-SKILL 词表：reach/grasp/lift/transport/align/insert/rotate/place/release/pull/fold 等）与每个原语的活动帧类型。
+- 动作块在功能帧中表示：$K_{t:t+H}=F_t^{-1}E_{t:t+H}$；执行时还原 $E_{t:t+H}=F_tK_{t:t+H}$。当活动帧是承接物（静态）时，末端的插入/放置轨迹在帧坐标中与物体初始位姿无关。
 
-### 5.2 反向演示自动标注（对应 SST 思路，独立重实现）
+### 2.4 目标与损失
 
-```python
-# 输入: 32 个 LeRobot 数据集（视频+状态+动作），本阶段只取少量分层 episode
-for ep in stream_demos(tasks, frames_needed):
-    x = decode_video(ep)                    # [T,480,640,3]
-    l = task_instruction(ep)               # 若无文本，用任务名+任务卡描述
-    Q = parse_queries(l, subtask="terminal")
-    # 1) 终帧候选：最后稳定帧（避开抖动/离手瞬间）
-    x_T = x[-1]
-    masks_T = open_vocab_segment(x_T, Q.target + Q.receptacle, conf_thr=0.25)
-    # 2) 反向跟踪（SAM2/3 风格或光流+检测重初始化）
-    M = track_backward(x, masks_T)         # [T,H,W] 二值/实例掩码
-    # 3) 物理一致性过滤：目标在终帧附近应被抓/放置稳定
-    keep = check_contact_sequence(ep.actions, ep.gripper, M)
-    if keep:
-        save_pseudo_sample(ep.id, M, Q, t_contact=...)
-```
+$$
+\min_{\theta,\phi,\psi}\ \mathbb{E}_{(E_{t:t+H},\ell,F)}\Big[
+\mathcal{L}_{\text{act}}(\hat K_{t:t+H},K_{t:t+H})
++\lambda_f\mathcal{L}_{\text{frame}}(\hat F,F^{\text{pseudo}})
++\lambda_l\mathcal{L}_{\text{prog}}(\hat\pi,\pi)
++\lambda_u\mathcal{L}_{\text{unc}}(\hat\Sigma,F^{\text{pseudo}})
+\Big]
+$$
 
-- **弱监督质量**：只保留“终帧目标清晰 + 反向跟踪面积连续 + 接触事件一致”的片段；每任务抽 1–2% 人工审核（共 ~1k 帧）估计 mIoU/召回并校准阈值。
-- **输出**：① 训练小分割/检测器的掩码/框；② 每任务的目标物/容器参考图库（给 W2 当少样本参考）；③ 可供 W4 用的 grounding 伪标签。
-- **优先级**：先做 5 个代表任务（ColorArrangement、Unlock、PlugInEthernet、ZipUp、SyringeWaterTransfer）验证伪标签质量，再扩 32。
+- 动作损失在帧坐标中计算：位置用 Huber，旋转用测地线损失 $\|\log(\hat R^\top R)\|_1$，夹爪用 BCE；对关键位姿加时间/顺序监督。
+- 帧损失只在 FrameMine 高置信伪标签上计算；不确定性用异方差高斯（帧头学习 $\sigma$，低置信样本降权）。
+- 语言损失：32×5 程序分类/槽位标注 + 同义句一致性（同一任务的 5 句应对应同一程序），大规模外部文本仅作可选增强，不作为前提。
+- 评估指标与训练目标分离：最终以官方成功率/步骤分为准；离线指标用于门禁与失败归因。
 
-### 5.3 多视角检测、跟踪与 3D
+### 2.5 相对不变性的准确表述（避免过度宣称）
 
-- 在**头左/头右 + 当前活跃腕相机**上跑开放词表检测/分割（2–4 Hz）；对象槽与上一帧按 IoU/外观/位置关联（ByteTrack/Kalman）。
-- 3D 提升：若头双目可标定 → 视差三角化得目标中心/盒；否则退化：
-  1. 用桌面平面 + 已知相机外参（需估计/标定）把 2D 框底边投到桌面；
-  2. 或只用 2D 框做高亮与相对位置判断，TSWP-lite 禁用 3D 避障，仅保留预压路点。
-- 状态机：`on_table / held_left / held_right / at_goal / occluded / moved_by_human / lost`；状态与夹爪宽度、EE 位姿、VIT 相位交叉检查。
-- 人手检测：专用手部检测器或开放词表类 “human hand” + 运动线索；触发 `d_scene` 上升与缓存作废。
-
-### 5.4 目标突出 / 干扰物抑制（门控双流）
-
-对 VLA 输入提供两种视图：
-
-- `raw`：原始 4 相机；
-- `focused`：目标/目标容器保持原始像素，其余区域按置信度压暗（α=0.25–0.4）或对小型干扰物用桌面颜色/局部 inpainting 抹除。
-
-使用规则：
-
-```
-if max(sigma_target, sigma_goal) > 0.6 and no_human_hand:
-    views = {"raw": raw, "focused": focused}
-else:
-    views = {"raw": raw}            # 回退，避免高亮错对象
-```
-
-**分布偏移处理**（关键）：
-
-1. **推理-only 备选**：仅在 5 任务离线/仿真闭环先测 `raw` vs `focused` vs 双流集成；若掉点则只用训练增广；
-2. **训练增广**：在 W4/W1 微调时随机把 30–50% 样本替换为 focused 视图（含错误/抖动掩码合成），让模型学会利用高亮也能读原始图；
-3. **置信度门控**：低置信/遮挡/反光时绝不叠加；掩码多帧一致（≥2 帧）才启用。
-
-### 5.5 复杂度与输出
-
-- 时间：小检测器 60–200ms/帧（2 视图，L20/L4 级）；跟踪/融合 <20ms；主要异步，不占动作关键路径。
-- 空间：检测器/分割器模型 + 每路对象槽 <1MB 状态；视频帧按需解码。
-- 输出接口（内部）：`G_t`（对象槽列表）、`focused` 视图、`d_scene`、给 TSWP-lite 的障碍盒列表（置信度 ≥0.6）。
+若场景/物体相对基座发生刚体变换 $g$，且帧估计器满足 $\hat F'=g\hat F$，策略在帧坐标中输出不变的 $\hat K$，则目标末端位姿为 $g\hat F\hat K=g\hat E$，即动作随物体一起变换。**这是表示层的不变性设计目标，不是对真实相机视角变化的数学保证**：视点/遮挡/标定误差会破坏 $\hat F'=g\hat F$。因此必须用合成 SE(2)/小角度 SE(3) 变换、真实位置变化留出集和不确定性检测来验证鲁棒性，而不是只做形式声明。
 
 ---
 
-## 6. W2：SCOPE-V — 清单式 VQA 完成度校验器
+## 3. LAF-6D 方法
 
-### 6.1 任务清单生成（从得分点/演示/子任务）
+### 3.0 架构总览
 
-每个任务一份 json：`task_id → stages[]`，每个 stage 对应 D-SKILL 子技能，含 1–4 个原子检查点问题：
+```text
+离线数据（32 任务，33k 演示，30Hz EE + 4 路 RGB + 5 条指令/任务）
+ ├─ L2F：语言 → 程序(原语/活动帧类型/手臂/容差)
+ ├─ FrameMine：事件切分 + SE(3) 跨演示束调整 + 离线立体/腕部视觉锚定
+ │      → 伪功能帧 F_pseudo、规范关键位姿 K_k、置信度 c
+ └─ 监督：F6D 帧头（F_pseudo） + R6D 相对动作头（K 标签）
+
+在线观测（4 RGB + 本体 + language）
+ ├─ L2F（轻量文本编码器，<10ms）→ 程序 π
+ ├─ F6D（低频率/关键帧）→ 活动帧 F_t、Σ_t
+ ├─ FrameGuard：静态/随夹爪/关节轴/扰动四模式帧跟踪 + 验证
+ ├─ R6D/VLA：在帧坐标预测 K*_{t:t+H} → E* = F_t K*
+ └─ 保护层：高不确定/无进展 → 重估帧、重规划、回退基座 VLA / 旧轮 ENDURE
+```
+
+### 3.1 L2F：语言指令到功能帧程序
+
+**离线标注**：为 32 个任务各 5 条同义指令构造程序。用离线 LLM 生成候选 + 规则/人工抽检；每任务并非独立模型，而是共享的 `frame_ontology` 与语言程序模板。程序结构：
 
 ```json
 {
-  "task": "PlugInEthernet",
-  "stages": [
-    {"skill": "reach_grasp_cable",
-     "questions": [
-       {"id": "q1", "type": "mc", "text": "夹爪是否夹住网线插头？", "options": ["是", "否", "不确定"], "gate_skill": "reach_grasp_cable"},
-       {"id": "q2", "type": "mc", "text": "网线插头是否离开桌面并被抬起？", "options": ["是", "否", "不确定"]}
-     ]},
-    {"skill": "align_insert",
-     "questions": [
-       {"id": "q3", "type": "mc", "text": "插头是否正对网口？", "options": ["是", "否", "不确定"]},
-       {"id": "q4", "type": "mc", "text": "插头是否完全插入网口（卡扣到位）？", "options": ["是", "否", "不确定"]}
-     ]}
+  "task_id": "Plug In Ethernet",
+  "arm": "right",
+  "slots": [
+    {"id": "plug", "role": "object", "frame": "grasp"},
+    {"id": "port", "role": "receptacle", "frame": "insert"}
+  ],
+  "primitives": [
+    {"name": "reach", "frame_ref": "plug", "tol_pos": 0.02, "tol_rot_deg": 12},
+    {"name": "grasp", "frame_ref": "plug"},
+    {"name": "align", "frame_ref": "port", "tol_pos": 0.01, "tol_rot_deg": 5},
+    {"name": "insert", "frame_ref": "port", "tol_pos": 0.005, "tol_rot_deg": 3},
+    {"name": "release", "frame_ref": "port"}
   ]
 }
 ```
 
-问题类型：`yes/no/uncertain`、多选（颜色/物体 id/左右手）、计数（0/1/2/3+）、空间关系（左/右/中/上/内）、前后帧变化（目标是否被移动/是否有人手）。问题银行来源：① 官方任务得分点/说明；② 演示终帧与倒放片段；③ 失败卡片（W3）。**题目与选项封闭化**，避免小模型自由生成。
+**在线模型**：使用冻结的小型多语言文本编码器 + 2 层 transformer/分类头，输入观测语言字符串，输出任务/槽位/原语/帧类型；同义句通过对比/一致性损失对齐到同一程序。没有在线 LLM；遇到未见指令时用槽位关键词/规则回退到最近程序，并增加不确定性。
 
-### 6.2 校准与时序融合
+**训练伪码**：
 
-1. **模型与蒸馏**：小型 VLM（2B–4B 级，如 Qwen 系列；优先本地部署/量化）做多选题；输出 logits → 温度缩放 $p = \text{softmax}(z/T)$，在边界标注集上拟合 $T$ 并报告 ECE；训练时可用 W1 参考图/裁剪 ROI 作为输入，减少背景干扰。
-2. **证据融合**：
+```text
+build_program_corpus():
+  for task in 32:
+    instrs = tasks.parquet[task].split("@")       # 5 条同义指令
+    draft = offline_LLM_draft(task, instrs)        # 离线，可审计
+    audited = human_review(draft, ontology)        # 32 个模板，非每任务模型
+    programs[task] = audited
 
-$$
-L_{t+1} = \gamma L_t + \sum_{j \in \mathcal{Q}_s} w_j \,\log\frac{\hat{p}_{j,t}}{1-\hat{p}_{j,t}} + \eta^\top \phi_t
-$$
+train_L2F():
+  inputs = all (instr, program) pairs + synonym/augmentation
+  loss = CE(task/slot/primitive/frame) + contrastive(instr_paraphrases)
+  enforce: same task's paraphrases map to same program slot sequence
 
-其中 $\gamma \in (0,1)$ 为遗忘因子，$w_j$ 为问题权重（可人工/验证集拟合），$\phi_t$ 为物理证据（夹爪宽度差、EE 速度、VIT 相位、接触 stall）。切换条件：
-
-$$
-\text{switch}(s\to s') \iff L_t > \tau_s \;\text{连续 } m_s \text{ 次} \;\wedge\; \text{physical\_gate}_s(\phi_t)
-$$
-
-否则保留 D-SKILL 原进度 critic 兜底；人为干扰/遮挡/目标位移触发 `L_t ← γ' L_t`（重置部分证据）并进入恢复检查（如“目标是否还在原桌面位置？”）。
-
-### 6.3 异步查询调度（不阻塞动作）
-
-```python
-class ScopeV:
-    def on_chunk_request(self, obs, skill, frame_buf):
-        # 1) 取最近帧（头 + 活跃腕），缩放到 VLM 分辨率
-        # 2) 仅在触发条件下发问：
-        #    - 子任务开始/进入新阶段
-        #    - 距上次查询 >= 16 ticks ≈0.5s
-        #    - 检测到场景变化 / 人手 / 目标位移
-        #    - 进度接近阈值（p_t in [0.6,0.95]）
-        if not self.should_ask(skill, obs):
-            return
-        # 异步队列，不等待；超时 0.8s 丢弃（带时间戳）
-        self.async_submit(make_questions(skill), frame_buf.latest())
-        # 主循环只读取最近一次有效结果；staleness > 1.0s 则降权/丢弃
+infer_L2F(language):
+  program, confidence = small_encoder(language)
+  if confidence < threshold: parse via slot rules / default task-title match
+  return program
 ```
 
-- 关键路径只读缓存结果，不调用 VLM；每路每秒最多 2 次查询，8 路可批处理；超时/忙时直接回退。
-- `reset()` 清空每路证据 $L_t$、缓存、问题历史；端口间绝不共享状态。
+### 3.2 FrameMine：从末端位姿轨迹自监督 6D 功能帧
 
-### 6.4 输出与指标
+#### 3.2.1 事件切分
 
-- 输出：`p_complete(s_t)`、`p_interference`、`recommended_switch`、`evidence`（问题 id/答案/置信度/时间戳）供日志与调试。
-- 指标：边界 F1/完成判定准确率、早切率（未完成就切）、晚切率（完成后迟迟不切）、ECE、假完成率、步骤分变化、异步 p95 延迟。
+对每条演示（按 D-SKILL 词表/任务程序）检测事件：
 
----
+- 夹爪命令/宽度事件：闭合开始/闭合到位/张开/持续夹持（stall）；
+- 末端运动事件：速度/加速度过零、抬升、接近-减速、轨迹曲率拐点、长时间静止；
+- 任务阶段与语言程序对齐：用 DTW/分段 HMM 将事件序列对齐到原语序列，得到关键事件时刻 $t_k$ 与观察末端位姿 $E_{d,k}=T^b_{e}(t_k)$；
+- 无效帧按 `recomputed_ee_valid` 丢弃；低通滤波只用于求速度/事件，不修改原始位姿标签。
 
-## 7. W3：USER-TEST — 人因红队、操作者在环与交互质量门禁
+#### 3.2.2 SE(3) 跨演示束调整（FrameMine 核心）
 
-### 7.1 测试矩阵
-
-| 测试 | 对象 | 脚本/变量 | 主要指标 |
-|---|---|---|---|
-| T1 五轴泛化 | 策略+SCOPE | 位置随机、干扰物、背景、未见物品、人手干扰 | 成功率/步骤分分轴；目标接地召回；VQA 假完成率 |
-| T2 人为干扰注入（HDUT） | 全栈 | L1 目标推 5–20cm；L2 增/减干扰物；L3 遮挡相机 1–2s；L4 人手递物/换物；L5 交换相似物 | 恢复成功率、恢复时间、重试/掉落、误切换、缓存作废次数 |
-| T3 operator-in-loop | D-SKILL/SCOPE-V | 人类菜单选下一步（oracle）vs 自动；人类接管纠错 | headroom（人类上限）、自动选步准确率、完成判定误差；接管片段回流 |
-| T4 API/交互质量 | 提交服务 | 8 路×4h、延迟抖动注入、随机 reset、token 错误、动作异常注入 | 0 掉线/崩溃；状态隔离 0 串扰；p50/p95/p99；动作反向率/NaN/幅度 |
-| T5 训练-推理契约 | 工程 | 相机布局、prompt 模板、归一化统计、控制空间、action chunk、平滑滤波、坐标/符号 | 逐项 checklist 通过；同帧动作差异；已知陷阱复现 |
-| T6 语言变体（可选） | 语言鲁棒性 | 5 名非建模用户改写任务指令 | 语言变体下成功率；仅用于训练增广/鲁棒性，不改评测口径 |
-
-> 无自有机时的降级：T1/T2 在仿真/回放 + 公开 live failure（found34 31 episodes）上做离线版；T4/T5 完全本地可做；真机 slot 只做定向 A/B。
-
-### 7.2 操作者在环数据回流
-
-- 模仿 EVA 的 RSI 思路但小规模：每轮失败后由人接管/纠正，记录 `(obs, 人工动作/子任务选择, 失败类型, 恢复结果)`；用失败分类学（目标错、抓取错、放置错、早切、晚切、人为干扰未恢复、接口异常）裁剪后：
-  - 目标/干扰片段 → SCOPE-G 硬负例与训练增广；
-  - 完成判定边界/反例 → SCOPE-V 负 QA 与校准集；
-  - 动作接管片段 → 恢复策略微调（可选，不阻塞本轮）。
-- 去偏：测试集按场景/任务 holdout，避免把用户测试样本原样进训练；monitor train/test 泄漏。
-
-### 7.3 训练-推理契约 checklist（源自公开复盘）
-
-- [ ] serving prompt 与训练 prompt 一致（子任务模板/阶段词表版本化）；
-- [ ] 相机名/顺序/朝向/分辨率与训练一致（eval 是 `cam_left_high/right_high`；数据是 head_stereo/wrist）；
-- [ ] 归一化统计按 32 任务/正确子集加载（避免默认指向别的任务）；
-- [ ] 控制空间 joint vs ee、相对/绝对、符号/单位一致；
-- [ ] 真实机械臂的 4-tap 平滑 vs 仿真/推理 rollout 对齐；
-- [ ] action chunk 长度与执行步数（16 上报 / 32 内部）一致；
-- [ ] 端口/state 隔离、token、reset、并发队列与超时。
-
-### 7.4 输出
-
-`USER-TEST` 报告（每轮版本化）：干扰恢复曲线、失败卡片库、契约检查表、API 压测报告、硬负例/QA 数据包。
-
----
-
-## 8. W4：GROUND-ADAPTER — 把接地与校验蒸馏进单一 VLA/WAM
-
-**目标**：推理时去掉外挂检测/VQA（或只保留低频复核），同时保持目标接地与完成判定能力，降低延迟与合规风险。
-
-### 8.1 三条路线
-
-- **A. 推理 wrapper（先做，不训练）**：SCOPE-G `focused` 双流 + SCOPE-V 异步结果，零底座改动；验证增益。
-- **B. 辅助监督微调（单模型）**：在 VLA 的 VLM 隐层加轻量 grounding head（目标框/掩码/目标槽热图）与 progress head（阶段完成概率），用 W1 伪标签 + W2 QA 软标签监督：
+对同一任务/同一功能部位/同一阶段的演示 $d=1..N$，希望不同演示的初始物体位置不同，但**相对于功能帧的关键位姿模板共享**：
 
 $$
-\mathcal{L} = \mathcal{L}_{\text{action}} + \lambda_g \mathcal{L}_{\text{ground}} + \lambda_p \mathcal{L}_{\text{progress}} + \lambda_k \mathrm{KL}\!\left(p_{\text{VQA}}^{\text{teacher}} \,\|\, p_{\text{head}}\right)
+E_{d,k} \approx F_{d,s}\,K_k,\qquad F_{d,s}\in SE(3),\ K_k\in SE(3),
 $$
 
-  仅用 LoRA / 小 head；在冻结 VLM 的 UnifoLM-WLA 上单卡 24GB 即可试；LingBot 全量 LoRA 10k 步单卡 4090 也说明成本可控。
-- **C. WAM / 混合条件化（探索）**：给 WAM 增加目标裁剪/目标掩码 token 或目标参考图条件；用短时域 imagined frames 做自检（“预测中目标是否进入容器？”），或把 VQA 作为 imagined future 的判别器。**P2**，不阻塞 A/B。
+其中 $F_{d,s}$ 是演示 $d$ 在阶段/部位 $s$ 的潜在功能帧位姿，$K_k$ 是所有演示共享的规范关键位姿。最小化鲁棒测地残差：
 
-### 8.2 落地与判据
+$$
+\min_{\{F_{d,s}\},\{K_k\}}
+\sum_{d,k} w_{d,k}\,\rho\!\left(\left\|\log\!\big((F_{d,s}K_k)^{-1}E_{d,k}\big)\right\|_{\Sigma}^2\right)
++\lambda_{\text{axis}}\sum_k R_{\text{axis}}(K_k;\text{frame type})
++\lambda_{\text{smooth}}\sum_{d,s,s'} d_{SE3}(F_{d,s},F_{d,s'}),
+$$
 
-- 先在 1 个任务（ColorArrangement 或 Unlock）验证 aux head 不伤动作损失；再 5 任务对照「外挂 SCOPE vs 单模型蒸馏」：成功率、步骤分、p95 延迟、是否仍需要外部模型。
-- Go：蒸馏模型 grounding top-1 ≥80%，成功率不低于 wrapper −2pp，且无额外关键路径延迟；否则保留 wrapper 并重新评估合规。
+- $\rho$ 为 Huber/Cauchy；$w_{d,k}$ 来自事件置信度与有效帧。
+- **规范自由度**：$(F,K)\mapsto(FG,G^{-1}K)$ 不改变乘积；必须用视觉锚点/语义轴先验固定 $G$。视觉锚点由离线立体点云/腕部图像估计：目标部位接触中心、表面法向/主轴、端口平面、把手/拉链头位置等；`frame_ontology` 给出 $z_f/x_f$ 语义。
+- **物体被抬起/旋转时**：被抓物帧随末端刚体运动，$F_{\text{held}}(t)=E_tE_g^{-1}F_g$；此时放置/插入动作的活动参考帧必须是**承接物/目标帧**（有其自己的静态/被扰动帧），不能用“随末端移动的被抓物帧”作为动作参考，否则相对位姿退化。程序中的 `frame_ref` 明确这一归属。
+- **关节物体**（瓶盖/旋钮/铰链）：`rotate` 帧绕 $z_f$ 旋转，角度 $\theta_t$ 作为状态；关键位姿可参数化为 $(\Delta x,\Delta y,\Delta z,\Delta\theta)$，避免把连续旋转误当作静态物体。
 
----
+初始化：用离线视觉锚点给出每个演示的 $F_{d,s}^{(0)}$，用跨演示 Procrustes 平均给出 $K_k^{(0)}$，再交替优化 $F$ 与 $K$。
 
-## 9. 与 LATENT-PLAN / PACE 的集成与清单修剪
+#### 3.2.3 视觉锚点与伪标签置信度
 
-### 9.1 保留/降级/删除
+离线可用无合规风险的几何/标定工具；若使用外部 3D 基础模型，仅作离线教师并记录，不作为在线依赖：
 
-| 第 2 轮组件 | 本轮决策 | 理由与改法 |
-|---|---|---|
-| VIT 变阻抗 | **保留（P1）** | 接触任务仍强、无需力传感；相位输出 $\phi_t$ 供 SCOPE-V 融合 |
-| LACS 延迟调度 | **降级 LACS-lite（P2）** | 头部 16 上报/32 内部已验证；只留 deadline、缓存失效（场景变化/人手/目标位移）、抖动 EMA 与稳定优先 |
-| TSWP 路径规划 | **降级 TSWP-lite（P2）** | 障碍盒来自 SCOPE-G 且需置信门控；仅做预压路点/走廊采样；低置信退回 VLA 隐式路径 |
-| LATENT-V4 集成 | **保留执行壳** | 集成 SCOPE 调用点、异步队列、熔断回退 |
-| CONTACT（U6） | **并入 SCOPE-V 融合** | 物理 stall/相位作为证据，不再单独硬门控 |
-| AXIS（U4） | **并入 SCOPE-G** | 开放词表检测 + 反向演示自动标注统一 |
-| RETRO（U3） | **保留为参考图/历史片段检索** | 为 SCOPE-V 提供每任务成功终帧/干扰片段作为少样本参考 |
+- 使用 `uni_calib` 内参/外参对面 stereo 做校正 + 立体匹配得到深度/点云；腕部相机用已知手眼变换并入基座系（在接触帧附近精度更高）。
+- 在事件帧对目标部位做分割/局部裁剪（训练集离线可人工辅助/开放词表 + 人工审计），由功能帧类型提取几何线索：
+  - `grasp`：局部点云主方向/夹爪闭合轴、由演示夹爪闭合位姿反推接触中心；
+  - `insert`：平面/孔口/边缘法向作为 $z_f$，矩形槽/键槽方向作为 $x_f$；
+  - `rotate`：圆柱/盖轴线或铰链轴；
+  - `place/hang`：支撑面法向、槽方向；
+  - `local_point`：拉链/布边端点与运动方向，不强行拟合刚体 6D。
+- 用视觉锚点固定 $G$ 后求解束调整；伪标签置信度可定义为
+  $$c_{d,k}=\exp\big(-\alpha\|\text{BA residual}\|^2-\beta\,\text{Var}_{\text{demos}}(K_k)-\gamma\,\text{visual reproj error}\big).$$
+- 仅保留置信度高/中样本训练 F6D；低置信样本只用于动作关键位姿弱监督或丢弃。人工审计 5 个代表任务约 200 个关键帧（Hang the Cup、Plug In Ethernet、Unlock、Open Pill Bottle、Organize Stationery），报告中位平移/旋转误差及失败类型。
 
-### 9.2 运行时伪代码（集成）
+**FrameMine 伪码**：
 
-```python
-class ScopeLoopPolicy:
-    def __init__(self, vla, dskill, vit, scope_g, scope_v, lacs, user_cfg):
-        ...
-    def reset(self):
-        self.vla.reset(); self.vit.reset()
-        self.scope_g.reset(); self.scope_v.reset()
-        self.cache = None; self.cache_valid = False
-        self.skill = None; self.last_vqa = None
+```text
+FrameMine(demos, programs):
+  for each demo d:
+    E[d,:] = valid EE poses (30 Hz)
+    events[d] = detect_gripper_and_motion_events(E[d], gripper[d])
+    segments[d] = align_events_to_program(events[d], programs[task(d)])
+    keyposes[d] = sample_event_poses(segments[d], E[d])
 
-    def get_action(self, obs):
-        t = now()
-        # 1) 异步感知/验证（不阻塞）
-        g = self.scope_g.update_async(obs)           # 对象槽、d_scene、focused 视图（取最近有效）
-        # 2) 物理/场景触发缓存失效
-        if g.d_scene > 0.4 or g.human_hand or self.scope_v.interference:
-            self.cache_valid = False
-        # 3) 子技能选择/切换：只在证据一致时切换
-        if self.skill is None or self.scope_v.switch_ready(self.skill, g, obs, self.vit.phase):
-            self.skill = self.dskill.next(obs, g, self.scope_v.posterior)
-            self.cache_valid = False
-        # 4) 策略请求（缓存 16 步，内部 32 步规划；LACS-lite 只做 deadline/失效）
-        if not self.cache_valid or self.lacs.should_replan(obs, g, self.cache):
-            views = self.scope_g.views(obs)          # {"raw":..., "focused":...} 门控
-            chunk = self.vla.get_action(obs, self.skill, views)
-            self.cache = chunk; self.cache_valid = True
-        # 5) 触发异步 VQA（不等待）
-        self.scope_v.maybe_ask_async(obs, self.skill, g, self.cache)
-        # 6) 读取最近 VQA 结果（带 staleness 权重），更新进度/恢复判断
-        self.scope_v.fuse_latest(obs, self.skill, g, self.vit.phase)
-        # 7) 执行层：动作参考 + TSWP-lite + VIT；deadline 兜底
-        action = self.vit.step(obs, self.cache, self.skill, self.scope_v, g)
-        return self.lacs.deadline_guard(action, t, self.scope_v, g)
+  for each (task, frame_ref):
+    # optionally get offline stereo/wrist visual anchors for a subset
+    F0[d], visual_conf[d] = visual_anchor(demo d, frame_type, calibration)
+    # robust SE(3) bundle adjustment over all demos / segments
+    {F[d,s], K[k]} = alternating_optimize(
+        residuals = log((F[d,s] @ K[k])^{-1} @ E[d,k]),
+        init = (F0, Procrustes_mean),
+        gauge  = visual_anchors / semantic_axis_prior)
+    confidence[d,k] = calibrate(BA_residual, cross_demo_variance, visual_conf)
+
+  return pseudo_frames {(F_pseudo, K, confidence, frame_type, demo_id, t)}
 ```
 
-**恢复逻辑**：`human_hand` 或 `moved_by_human` 时，暂停当前 chunk、清除旧路点、VQA 问“目标是否还在原位/是否被拿走”；若目标位移则重定位并重规划；若只是遮挡短暂出现，等待 2–3 帧后继续（避免无谓重试）。
+### 3.3 F6D：功能 6D 帧估计器
 
----
+**输入/输出**：
 
-## 10. 延迟预算与 8 路并发
+- 输入：头 stereo 左右图 $I^h_L,I^h_R$、腕部左右图 $I^w_L,I^w_R$、当前 $E_t$、夹爪状态、程序 $\pi$（含目标槽/帧类型/原语）。
+- 输出：活动槽的功能帧 $\hat F_t=(\hat R_t,\hat t_t)$ 及其不确定性 $\hat\Sigma_t$（旋转/平移分别参数化）；双手机械输出每臂活动槽集合；可选辅助输出目标部位 2D/3D 中心。
 
-| 模块 | 频率 | 硬件（估算） | 延迟预算（估算） | 关键路径 |
-|---|---|---|---|---|
-| SCOPE-G 检测/分割 | 2–4 Hz | 1×L20/L4 服务 2–4 路，或每路共享批处理 | 60–200 ms/次 | 否 |
-| 跟踪/3D/对象槽 | 30 Hz（轻量）/ 每帧 | CPU/GPU | <20 ms | 否 |
-| `focused` overlay | 每 chunk 请求 | CPU/GPU | <10 ms | 是（极小） |
-| SCOPE-V 小 VLM | ≤2 Hz/路；可批处理 | 1–2×24GB 服务 8 路（批）或 2–4 张 | 0.15–0.5 s/次（p95 目标 ≤0.8s） | 否（异步，超时丢弃） |
-| VLA / WAM policy | 每 16 ticks (~0.53s) 或按需 | 2×H20/路（头部经验）或 1×4090 级 LoRA | 0.35–1.0 s/次 | **是** |
-| LACS-lite / ENDURE | 每次请求/30Hz | CPU | <2 ms | 是 |
-| TSWP-lite | 事件触发 | CPU | <10 ms | 否/可隐藏 |
-| VIT | 30 Hz | CPU | <5 ms | 是 |
+**结构（主方案）**：
 
-**并发设计**：
+1. 冻结/轻量微调视觉骨干（例如 DINOv2/Radio 类多视图特征；选型需考虑许可和显存）提取头 stereo 与腕部特征；
+2. 用 `uni_calib` 标定与立体匹配得到局部点云/深度（若立体失效则使用图像特征回归并提高不确定性）；腕部特征经手眼变换/交叉注意力融合；
+3. 用小 transformer/MLP 解码帧参数：平移用局部热图 + 偏移或直接残差回归；旋转用连续 6D 表示（避免四元数双覆盖）或规范化四元数；帧类型/程序 embedding 作 FiLM/条件 token；
+4. 输出异方差不确定性（平移/旋转 $\sigma$），通过 NLL 训练并可做温度校准；高不确定时 FrameGuard/基座 VLA 接管。
 
-- 每端口独立 policy 实例/状态；如共享推理后端，必须做请求级状态隔离与批处理队列，`reset()` 不跨端口污染（接口文档明确要求）。
-- 验证器队列设置**最大 staleness**（如 1.0s）与丢弃策略；8 路同时触发时批处理或降频，绝不反压动作请求。
-- 延迟指标按端到端 `get_action` 统计 p50/p95/p99；同时记录 VLA-only 与加 SCOPE 后的差值；若 p95 明显上升，关闭同步 overlay/蒸馏（W4）。
-- 目标：不劣于头部 ~1s/call 的公开经验；在无官方阈值前，把“稳定、无长尾尖峰、动作连续”作为第一 SLA。
+**损失**：
 
----
+$$
+\mathcal{L}_{\text{frame}}=
+\rho_{\text{Huber}}\!\left(\frac{\|\hat t-t^{\text{pseudo}}\|}{\sigma_t}\right)
++\rho_{\text{Huber}}\!\left(\frac{\|\log(\hat R^\top R^{\text{pseudo}})\|}{\sigma_R}\right)
++\log\sigma_t+\log\sigma_R
+$$
 
-## 11. 正确性、安全与合规
+- 伪标签加权 $c_{d,k}$；对高残差样本使用 robust loss/丢弃。
+- 等变增广：对训练场景做桌面内平移/绕竖轴旋转 $SE(2)$ 与小角度 $SE(3)$ 扰动，同步变换点云/深度和帧标签；若架构含局部点云编码器，可加向量神经元/等变层（可选，不作为首版必需）。
+- 多视图一致性：腕部与头部预测经标定变换到基座后一致，差异可作辅助损失/置信惩罚。
+- 语言条件：同一图像不同任务/帧类型可能对应不同功能帧（抓取把手 vs 插入接口），因此程序 token 必须进入帧头，不能只靠图像。
 
-### 11.1 感知错误与回退
+**推理伪码**：
 
-- **检测错**：置信度门控 + 多帧一致 + 对象槽与本体状态一致性（如夹爪闭合但目标槽仍在桌面 → 不信检测）；失败则回 raw。
-- **VQA 幻觉**：限定封闭选项 + “不确定”选项 + 温度校准 + 弃权阈值 + 物理门控；VQA 与物理信号冲突时以物理/保守为准（不早切）。
-- **人为干扰**：手/目标位移检测触发缓存作废与恢复；若无法恢复，ENDURE 优先保步骤分（完成已做部分、避免破坏性动作）。
+```text
+F6D.infer(obs, program, prev_frame):
+  feats = encode_images(obs.cam_left_high, cam_right_high, cam_left_wrist, cam_right_wrist)
+  cloud/geo = stereo_geometry_or_monocular_fallback(obs, calib)
+  F_hat, Sigma = pose_head(feats, geo, obs.ee_pose, program.frame_type, program.object_slot)
+  return F_hat, Sigma
+```
 
-### 11.2 合规性
+### 3.4 R6D：帧相对末端位姿策略
 
-- 规则/公开材料强调“one model for 32 tasks”，但 TabTabTab 公开使用独立 Qwen 编排器且完成评测，说明**任务无关的外挂组件在实践中可接受**；但条文原文未核验。措施：
-  1. 向 `challenge_support@unitree.com` 书面确认检测/分割/VQA 是否可作为 policy 内部感知模块；
-  2. 所有辅助模型**任务无关、冻结/通用**，不做 32 个任务专属权重；
-  3. 保留 W4 单模型蒸馏版，确保可切换；
-  4. 保证 `reset()` 隔离、确定性/稳定动作输出，避免触发“交互质量/异常动作”负面记录（接口 README §6）。
+**标签构造**：对每条演示、每个时刻/原语段，取当前活动帧伪标签 $F_t$（或由 FrameGuard 等价跟踪得到的帧），计算帧相对末端轨迹：
 
-### 11.3 数据与评测卫生
+$$
+K_{t+\tau}=F_t^{-1}E_{t+\tau},\qquad \tau=1..H.
+$$
 
-- 反向伪标签和 QA 生成均只用训练集；用户测试集/官方场景保持 holdout；版本化问题银行与阈值。
-- 报告所有数字时注明是否单任务/全 32 任务、哪些泛化轴、多少 episodes、是否配对场景；避免把单次幸运 run 当结论（TabTabTab 实测 17% flip rate）。
+关键位姿目标可另外在事件时刻提取 $K^*_{k}=F_{s_k}^{-1}E_k$。动作网络输出相对位姿块/关键位姿，而不是基座系绝对动作。
 
----
+**网络/适配**：
 
-## 12. 实验设计与 Go/No-Go
+- 基座选型：优先使用公开可复现的 VLA 底座（如 LingBot-VLA 2.0 LoRA 基线或兼容 UNIBOT 提交的模型），保留其视觉-语言主干；在动作头加入“帧坐标适配器”：
+  - 输入当前 $K_t$、活动帧类型/程序 embedding、视觉/本体 token；
+  - 输出未来 $H$ 步的 $\hat K_{t:t+H}$ 与夹爪状态；
+  - 训练损失在 $K$ 坐标计算，执行时 $E_{t:t+H}=F_t\hat K$，直接以 EE 6D 动作输出（若模板为 joint 空间，经 IK/官方动作转换）。
+- 若底座原有 diffusion/flow 动作头，可保持其分布建模，只把动作坐标变换到帧坐标；这样不增加多模型，且保持多峰动作能力。
+- **关键位姿 vs 整段轨迹**：第一版先预测 $H$ 步帧相对轨迹（复用原动作头）；第二版加入关键位姿瓶颈（预测下个原语目标 $K^*$，再由低层动作头跟踪），用于可解释进度与失败恢复。两版做消融。
+- **双臂**：程序含 `arm`/双槽；左、右手分别以自己的活动帧为参考，在线拼接两条 EE 动作；对双人协作任务（如传递、同时固定）用帧图中的 `object`/`receptacle` 关系处理。
+- **物体作为参考 vs 承接物作为参考**：在训练/推理都为每个原语显式选择 `frame_ref`；不能一律用“当前被抓物帧”，否则运输阶段相对位姿不变、丢失运动信息。
 
-### 12.1 假设
+**动作损失**：
 
-- **H1**：显式目标接地（SCOPE-G）能提升干扰物/未见物品/背景轴的成功率或步骤分，且只在 confidence 高时生效、低置信回退不伤原基线。
-- **H2**：低频清单式 VQA（SCOPE-V）能把完成判定边界错误与早切步降下来，从而提升步骤分与成功率，且不显著增加端到端 p95 延迟。
-- **H3**：用户测试（W3）产生的硬负例/干扰数据能在一轮回流后带来可测增益；同时 API 契约测试先消除工程性 0 分。
-- **H4**：W4 蒸馏可在不牺牲（或极小牺牲）成功率的前提下消除外挂延迟/合规风险。
+$$
+\mathcal{L}_{\text{act}}=
+\sum_{\tau}\left[
+\rho_{\text{Huber}}(\hat p_{t+\tau}-p_{t+\tau})
++\lambda_R\left\|\log(\hat R_{t+\tau}^\top R_{t+\tau})\right\|_1
++\lambda_g\,\text{BCE}(\hat g_{t+\tau},g_{t+\tau})
+\right]
+$$
 
-### 12.2 消融矩阵
+**训练/推理伪码**：
 
-| 配置 | 组成 | 目的 |
+```text
+train_R6D(demos, pseudo_frames, programs):
+  for each timestep t in demo d:
+    s = current primitive(program, t)
+    F = active_pseudo_frame(pseudo_frames, d, t, s)   # frame_ref per primitive
+    K[t+1:t+H] = inverse(F) @ E[t+1:t+H]
+    logits, gripper = VLA(images, language, proprio, K[t], program.embedding)
+    loss = action_loss(logits, K[t+1:t+H], gripper, target_gripper) + aux_keypose_loss
+
+infer(obs, program):
+  K_t = inverse(current_frame) @ obs.ee_pose
+  K_pred, grip = VLA(obs.images, obs.language, obs.proprio, K_t, program.embedding)
+  E_pred = current_frame @ K_pred          # 还原到基座系 EE 动作块
+  return make_ee_action(E_pred, grip)
+```
+
+### 3.5 FrameGuard：闭环帧滤波、验证与回退
+
+仅靠 F6D 每帧预测会抖动，且物体被抓走/旋转/人为移动后初始帧失效；FrameGuard 把帧作为带不确定性的状态来维护：
+
+| 模式 | 触发 | 更新规则 |
 |---|---|---|
-| R0 | 单 VLA/WAM + D-SKILL + ENDURE（现有基线；可选 VIT） | 基线 |
-| R1 | R0 + W1-G（门控双流/高亮，不重训） | 纯推理接地收益 |
-| R2 | R1 + W2-V（异步清单 VQA + 融合） | 完成判定收益 |
-| R3 | R2 + W3（硬负例/干扰数据/恢复策略） | 数据回流收益 |
-| R4 | R0 + W4（接地/校验蒸馏单模型） | 单模型合规/延迟 |
-| R5 | 完整 SCOPE-LOOP（W1+W2+W3，W4 作为 fallback） | 系统级 |
+| `static_object` | 物体未被抓取/未动 | 保持 $F$；不确定性增长或场景变化时重估 F6D；可挂接 `LACS` 的缓存失效信号 |
+| `carried_object` | 物体被抓取 | 记录抓取时偏移 $C=E_g^{-1}F_g$；物体帧 $F_{\text{held}}(t)=E_tC$（用于碰撞/放置推理）；动作仍以程序指定的 `receptacle`/`place` 帧为参考 |
+| `articulated_part` | 瓶盖/旋钮/铰链被操作 | 绕 $z_f$ 更新角度 $\theta_t$（由夹爪旋转或视觉残差）；状态 $\theta$ 进入关键位姿/成功谓词 |
+| `reanchor` | 残差大/人工扰动/帧不确定 | 丢弃旧动作块，重检 F6D/视觉锚点；若仍不确定则回退基座绝对动作 |
 
-**评估分层**：
+**残差与门控**：
 
-1. **离线**：目标接地 top-1/mIoU、反向伪标签质量、VQA 准确率/ECE/边界 F1（5 任务 × 200 边界点）；
-2. **仿真/回放**：5 代表任务×5 泛化轴×≥100 episodes，配对场景多种子；
-3. **真机**：先 2 任务 1 slot 定向 A/B（R0 vs R1 vs R2），再 5 任务，最后全 32；
-4. **全量**：32 任务×10 次×5 轴，报告 success/progress 与分轴 CI。
+- 帧预测与跟踪残差 $e_F=\|\log(\hat F^{-1}F_{\text{track}})\|$；超过阈值触发重估。
+- 动作执行残差：预测 $F_tK^*$ 与实际末端 $E_{t+\tau}$ 的平移/旋转误差；连续 $m$ 帧无明显进展或残差超容差 → 重试/切换原语/回退。
+- 与 D-SKILL 进度头结合：帧相对关键位姿误差、夹爪宽度/命令差、物体位移代理组成物理进度特征；与 LATENT-PLAN 的 VIT 结合时，VIT 跟踪的仍是 $E^*=F K^*$（目标位姿），阻抗控制不影响帧表示。
+- 不确定性门控：若 $\text{tr}(\hat\Sigma_t)>\tau_\Sigma$ 或视觉/立体质量差 → 禁用帧变换，退回基座 VLA；记录回退率作为系统指标，避免静默失败。
 
-### 12.3 统计功效
+**FrameGuard 伪码**：
 
-- 引用 TabTabTab 实测：场景级 success/failure 翻转率约 17%；100 episodes/策略时，可信最小差异约 11.5–12 分（5% 假阳性、80% 功效）。故：
-  - 开发期只追 ≥10 分的大效应；小效应（3–5pp）必须配对场景 + ≥300–400 episodes 或仅作探索；
-  - 所有对照使用同一冻结场景/评估版本、固定随机种子/初始布局；
-  - 报告 95% CI 与配对差异，不只报均值。
-
-### 12.4 Go/No-Go 门禁
-
-| 门禁 | 内容 | 通过标准 | 失败动作 |
-|---|---|---|---|
-| G1 | SCOPE-G 离线 | 1k 人工帧目标 top-1 ≥85%、mask mIoU ≥0.70；错目标率 <5%；额外 p95 ≤100ms 或完全异步 | 缩到 2D/高置信场景；先修自动标注；不进入真机 |
-| G2 | SCOPE-G 闭环 | 5 任务离线/仿真干扰物+未见物品轴相对 R0 提升 ≥5pp 或至少不降；真机 2 任务 ≥+10pp progress 或无退化 | 改用训练增广/蒸馏；禁用推理 overlay |
-| G3 | SCOPE-V | 边界/完成 F1 ≥0.80；ECE ≤0.05；假完成率 <5%；5 任务步骤分 ≥+3；异步 p95 ≤0.8s | 降级为诊断/日志工具，不参与切换 |
-| G4 | USER-TEST | 8 路×4h 0 崩溃/掉线、0 状态串扰；≥500 失败卡片；延迟抖动注入下 p95 可控；契约 checklist 全过 | 先修工程再跑模型；不把工程故障算模型失败 |
-| G5 | W4 蒸馏 | grounding top-1 ≥80%；成功率 ≥wrapper−2pp；无额外关键路径延迟 | 保留 wrapper；继续合规确认 |
+```text
+FrameGuard.update(obs, program, current_primitive, prev):
+  mode = program.frame_owner(current_primitive)   # static/carried/articulated/receptacle
+  if mode == carried and grasp_just_closed:
+      C = inverse(obs.ee_pose) @ prev.frame         # 抓取时物体帧偏移
+      state = ('carried', C, prev.cov)
+  if mode == articulated and held_part:
+      theta = update_angle_from_gripper(prev.theta, obs)
+      frame_pred = prev.axis_frame @ Exp(theta * z_axis)
+  else:
+      frame_pred = prev.frame @ delta_from_ee_or_static(prev, obs)
+  F_det, Sigma = F6D.infer(obs, program, prev.frame) if need_recheck(prev, obs) else (frame_pred, prev.cov)
+  if residual(F_det, frame_pred) > tau_reanchor or Sigma > tau_sigma:
+      invalidate_action_chunks()
+      if Sigma > tau_sigma: fallback_to_base_VLA()
+  return F, Sigma, mode
+```
 
 ---
 
-## 13. 资源估算与 4 周落地
+## 4. 复杂度、时延与合规预算
 
-### 13.1 资源
+| 模块 | 频率/触发 | 预估在线增量（目标，需实测） | 备注 |
+|---|---|---|---|
+| L2F | 开场一次；语言变化时 | <10ms，~0.1B 级小编码器 | 同义句一致性离线训练；无在线 LLM |
+| F6D | 原语边界/关键帧；必要时每 4–8 个动作 chunk | 单次目标 <50ms（单 GPU；先裁剪/降采样） | 失败则回退基座 VLA；避免每步全分辨率点云 |
+| R6D | 与底座 VLA 同频 | 底座推理 + 轻量适配，目标 <20% 增量 | 保持原 16–32 chunk 与缓存策略 |
+| FrameGuard | 每 chunk/关键事件 | <5ms | 主要是 SE(3) 运算与阈值逻辑 |
+| 旧轮接口 | 按需 | 不强制开启；LACS/ENDURE 保留 | 平均任务时长 ~44s，本轮优先精度不是压缩时长 |
 
-- **数据**：33,276 episodes / 811GB（流式读取，不需要全量落盘）；人工审核 1k 帧；问题银行 300–1000 题；用户测试 100–300 条真机干扰/接管（若有机器）+ 31 条公开 live failure 起步。
-- **算力（估算，需按现场硬件复测）**：
-  - 开发/微调：1–2×24GB 做检测/小 VLM 推理与 LoRA；可选 1–4×24GB 做 grounding aux head；
-  - 全量 WAM 训练：约 8×H100×21 天（TabTabTab 经验，非本轮必需）；
-  - 评测推理：8 路约需 16 张策略卡 + 3 张编排卡（头部经验）+ 2–4 张共享检测/VQA 卡；预算紧张时把检测/VQA 批处理/降频，优先保动作 p95。
-- **人力/工程**：3 条工作流（感知/数据、策略/蒸馏、测试/基础设施），约 2–3 人 4 周。
+**总时间预算**：单任务上限 180s，当前头部平均任务时长约 44s；FrameGuard/F6D 的延迟必须纳入端到端测试，目标是**不增加超时率**、P95 推理延迟不出现双位数百分比退化。若 F6D 每帧运行太贵，可只在原语边界运行，再用几何/本体跟踪。
 
-### 13.2 路线图
+**合规论证与回退**：
 
-| 周 | 里程碑 | 产出 |
+- 规则已知的是“单一通才模型完成全部 32 任务”，不允许按任务混用多个专用策略；本方案所有 32 任务共享同一个 VLA 主干 + 共享功能帧头/语言编译器，语言程序只是条件提示/本体，不训练 32 个专家。
+- 额外 F6D 是否算独立模型存在规则解释风险；准备两级回退：
+  1. **单网络蒸馏版**：把 F6D 的帧估计与 R6D 共享视觉主干，帧作为 VLA 的中间 token/辅助头，推理时只有一个提交网络；
+  2. **在线退化版**：若共享辅助头不被允许，在线只部署基座 VLA + 帧 token 条件（离线 FrameMine 只生成训练监督，不作为在线模型）；再不济回退基座 VLA 绝对动作。
+- 不使用在线外部 LLM/VLM/foundation-pose 服务；外部 3D 基础模型只作离线伪标签教师（可选，先在纯几何+立体标定路径验证），不依赖外部数据作为主方案前提。
+- 提交前需向官方确认：共享感知/动作头、离线伪标签、LoRA/蒸馏、动作空间与 `metadata` 字段；保留合规问答记录。
+
+---
+
+## 5. 验证与实验设计
+
+### 5.1 待验证假设
+
+- **H1（表示）**：在相同基座和训练数据下，功能帧相对动作比基座系绝对动作在物体位置/朝向、桌面背景变化下误差更低、成功率高。
+- **H2（自监督）**：FrameMine 伪帧与人工审计一致到厘米/十度级，可支撑 F6D 训练；视觉锚点/跨演示一致性优于纯单演示几何。
+- **H3（任务分层）**：增益集中在插入/旋转/对位/悬挂任务，自由空间抓放任务不应显著退化；若接触任务也无增益，则核心假设不成立。
+- **H4（运行时）**：FrameGuard 能检测/重锚人为扰动与物体移动，不确定性门控使系统不劣于基座回退；但门控过保守会损失探索，需要联合调参。
+
+### 5.2 离线指标
+
+| 方向 | 指标 | 目标/门槛 |
 |---|---|---|
-| W1 | 数据/接口审计 + 问题银行 v0 + 反向标注原型 | 32 任务 query 模板、5 任务伪标签抽检报告、契约 checklist |
-| W2 | SCOPE-G wrapper + SCOPE-V 离线评测 + API 压测 | 门禁 G1/G3 初步结果；USER-TEST T4 报告；阈值初版 |
-| W3 | 离线/仿真消融 R0–R2 + 用户测试 T1/T2/T3 | 5 任务×5 轴结果；硬负例/QA 数据包；真机 slot 申请与 A/B 方案 |
-| W4 | 真机 2 任务 A/B + W4 单任务蒸馏试点 + 决策 | G2/G4/G5 结论；全 32 任务扩展开关（go/no-go）与资源计划 |
+| FrameMine 伪标签 | 5 任务 200 关键帧人工审计的中位/95 分位平移、旋转误差；跨演示关键位姿方差；置信度校准 | 中位平移 ≤1.5cm、旋转 ≤8°；高置信覆盖率 ≥70%；方差相对绝对 EE 位姿显著下降 |
+| 等变性/鲁棒性 | 合成桌面 SE(2) 平移/旋转与小角度 SE(3) 变换后，帧/动作目标误差；真实位置变化留出集 | 变换后相对预测误差不显著增大；相对动作在位置留出集优于绝对动作 |
+| 语言 | 32×5 程序一致率；同义改写一致率；无模板回退触发率 | 一致率 ≥95%；错误槽位可定位可审计 |
+| F6D | 帧平移/旋转误差、关键位姿误差、立体 vs 单目消融、腕部融合增益 | 关键位姿误差达标（接触任务目标 cm/sub-cm 量级，需实测标定） |
+| 数据划分 | 按场景/物体实例/指令改写的 held-out；避免训练用同场景泄漏 | 至少一个未见物体/未见背景/新指令划分 |
+| 任务分层 | 刚性插入/旋转、放置/堆叠、悬挂、变形/长程分桶 | 每桶独立报告，不只看总平均 |
 
----
+### 5.3 基线与消融
 
-## 14. 风险矩阵（本轮新增）
+| 编号 | 系统 | 验证问题 |
+|---|---|---|
+| B0 | 基座 VLA（绝对 EE 动作，例如公开可复现 LoRA 基线） | 基线性能/延迟/失败分布 |
+| B1 | B0 + L2F（仅语言程序提示，不改动作坐标） | 语言结构化本身是否有增益 |
+| B2 | B0 + oracle 功能帧 + 帧相对动作（人工标注/教师帧） | 表示与帧监督的上界 |
+| B3 | B0 + FrameMine 伪帧 + F6D + R6D | 核心自监督闭环 |
+| B4 | B3 + FrameGuard | 动态/干扰/恢复增益 |
+| B5 | B4 + D-SKILL 进度/原语 + 可选 LACS/VIT | 与旧轮集成增益及消融 |
 
-| 风险 | 概率/影响 | 早期信号 | 缓解 |
+消融项：绝对坐标 vs 帧相对；伪帧 vs 视觉锚点/人工子集；头 stereo vs 单目 vs 头+腕；有/无不确定性门控；关键位姿瓶颈 vs 直接轨迹；`frame_ref` 选错（物体帧 vs 承接物帧）用于诊断。每个配置在固定 5 任务 dev 集上先跑，再扩到 32 任务；保留配对场景/多随机种子，报告均值与置信区间；参考公开复盘对评测波动的警示，不能凭少量单次结果下结论。
+
+### 5.4 在线/真机指标
+
+- 主指标：32 任务平均成功率、平均步骤分、分任务/分桶成功率；与官方排行榜同口径。
+- 接触/对位指标：插入/旋转/放置阶段成功率、关键位姿误差、重试次数、FrameGuard 触发/回退率、干扰后恢复率。
+- 系统：P50/P95 延迟、超时率、8 路并发稳定性、内存/显存；确认帧相对动作不破坏原有 chunk/缓存逻辑。
+- 失败归因：语言程序错选、帧估计错、帧跟踪漂移、标定/立体失效、动作头误差、接触控制失败、变形物假设错误、合规/接口错误。每类给出样例与比例。
+
+### 5.5 Go/No-Go 门禁
+
+| 门禁 | 内容 | 通过标准（建议，需按算力/评测预算调整） | 失败动作 |
 |---|---|---|---|
-| 检测错/漏导致高亮错对象 | 中/高 | 目标 top-1 低、掩码抖动、focused 后动作更差 | 置信门控、多帧一致、raw 回退、训练增广、先 2D 后 3D |
-| 透明/反光/小物体/未见物品失败 | 高/中 | 掩码面积异常、跟踪丢失 | 腕相机近景、参考图少样本、VQA 交叉确认、硬负例回流 |
-| VQA 幻觉/过度自信误判完成 | 中/高 | ECE 高、假完成率升、步骤分降 | 封闭题、不确定选项、校准、滞回、物理门控、teacher 蒸馏验证 |
-| 额外模块拉高 p95 延迟 | 中/高 | 8 路并发下队列堆积、staleness 超限 | 异步非关键路径、批处理/降频、超时丢弃、W4 蒸馏、兜底 raw |
-| 训练-推理不一致（相机/prompt/归一化/平滑） | 中/高 | 离线好真机 0、动作反向率高 | USER-TEST T5 checklist、回放对齐、真机小步验证 |
-| 「单模型」合规争议 | 低/极高 | 审核/规则疑问 | 邮件确认、任务无关冻结模块、准备 W4 单模型版、保留纯基线 |
-| 测试噪声/过拟合用户测试 | 高/中 | 小样本大幅波动、测试集分数虚高 | 100+ episodes、配对场景、holdout 测试轴、固定评测版本、flip rate 监测 |
-| 真机/数据不可得 | 中/中 | 无机时无法做 T1/T2/T3 | 公开 live failure + 仿真/回放先做；集中真机 slot 做关键 A/B |
+| G0 接口 | 最新 `unibot_submission` 字段/单位/双臂/动作空间；标定与 stereo 深度核验 | 契约测试全过；标定误差在可接受范围；11 类字段/动作对齐 | 不训练模型，先修接口/标定 |
+| G1 FrameMine | 5 任务 200 关键帧审计；SE(3) BA 收敛 | 中位平移 ≤1.5cm、旋转 ≤8°；高置信 ≥70%；明显优于单演示基线 | 降级为“接触点 + 单轴帧”或增加人工锚点，缩减范围 |
+| G2 LangFrame | 32×5 程序审计；语言扰动 | 一致率 ≥95%；模板与槽位审计无系统错误 | 回退规则/关键词解析，不阻塞 V1 |
+| G3 离线表示 | 帧相对 vs 绝对动作误差；等变性测试；F6D 关键位姿 | 相对动作在位置留出集误差降低 ≥20%；不劣于绝对动作的延迟；关键位姿达到任务容差附近 | 只保留 LAF 中“功能轴/接触点”轻量版，先不替换动作头 |
+| G4 Dev 5 任务 | B2 oracle 上界与 B3 伪帧闭环对比 | oracle 有显著增益且可复现；B3 至少追回上界的一部分，接触/旋转任务成功率提升 ≥5pp 或步骤分 +3 且无全任务退化 | 分析是帧误差还是动作头，必要时缩到 2–3 个高价值任务 |
+| G5 全量评测 | 32 任务/官方评测；成本允许时足够 episodes | 平均成功率/步骤分相对 B0 提升（目标 +3pp/+3 分以上），无超时/稳定性回归；失败分类可解释 | 只提交验证过的安全版本；保留 B0 回退 |
+| G6 合规 | 单一通才解释、共享头/蒸馏/数据许可 | 官方或内部合规确认通过 | 切换单网络蒸馏/无外部模型/纯基座回退 |
 
 ---
 
-## 15. 来源与检索日期
+## 6. 路线图、资源与交付物
 
-所有链接均于 **2026-12-31** 检索：
+| 阶段 | 周次（可按赛程压缩） | 任务 | 产出 |
+|---|---|---|---|
+| P0 核验 | W1–2 | 读最新提交模板、规则问答；核验 `uni_show` 标定/立体；跑通基座 VLA 与基线评测；准备 5 任务 dev 集 | 接口契约、标定报告、B0 基线 |
+| P1 伪帧 | W2–5 | 实现事件切分、效用 SE(3) 束调整、视觉锚点、置信度；5 任务 200 帧人工审计 | FrameMine 原型、伪帧数据、G1 报告 |
+| P2 语言/帧头 | W4–7 | 32×5 程序标注与 L2F；F6D 训练与等变/位置留出测试；立体验证 | LangFrame、F6D 权重、G2/G3 报告 |
+| P3 相对动作 | W6–9 | 帧坐标适配器/R6D；B0–B3 消融；oracle 帧上界；小规模回放/真机 | 帧相对动作头、B0–B3 结果 |
+| P4 运行时 | W8–10 | FrameGuard 四模式；不确定性回退；与 D-SKILL/LACS/VIT 接口；8 路压测 | FrameGuard、B4/B5 结果、稳定性报告 |
+| P5 全量 | W10–12 | 32 任务评测、失败归因、合规检查、提交包与回退清单 | 最终提交、实验/复现报告 |
 
-1. UniBot 挑战赛任务集（32 任务、32,000 演示、169h、评分维度）：<https://unibot.unitree.com/challenges.html>
-2. UniBot 官方排行榜（截至检索日显示「即将发布」）：<https://unibot.unitree.com/leaderboard.html>
-3. UniBot Runs 页（截至检索日显示「即将发布」）：<https://unibot.unitree.com/runs.html>
-4. TabTabTab 实战复盘（2026-12-18；31.6%/52.1、FLUX+Qwen 编排器、32/16 chunk、步骤完成检测、真实平滑滤波器、训练配方、8 路 24×H20）：<https://tabtabtab.ai/blog/unibot-challenge>
-5. 官方提交模板/接口/交互质量说明：<https://github.com/unitreerobotics/unibot_submission>
-6. UniBot-V1 数据集集合（32 repos）：<https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset>
-7. 数据格式示例（HangCup；双目矫正、480×640@30fps、states/actions）：<https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup>
-8. 量子位：蚂蚁灵波首届具身大模型挑战赛决赛（2026-11-17；TARS/SST/EVA 方法；**非 UniBot**）：<https://www.qbitai.com/2026/11/510610.html>
-9. UnifoLM-WLA 仓库（Qwen-VL+DiT、30 步 horizon、冻结 VLM 单卡 24GB、LoRA）：<https://github.com/unitreerobotics/unifolm-wla>
-10. LingBot-VLA 2.0 UniBot LoRA 模型卡（6.3B、32 任务/33,276 eps、10k steps 单卡 4090、50 步 0.35s）：<https://huggingface.co/ezhoureal/lingbot-vla-v2-unibot-lora>
-11. found34 肌肉记忆 UniBot 提交与 PROGRESS（32 任务 brain router、phase engram 审计、ColorArrangement live 结果）：<https://github.com/palontologist/unibot-muscle-memory>
-12. found34 真实运行失败/遮挡数据（31 episodes）：<https://huggingface.co/palontologist/found34-unibot-live-flights>
+**算力档位建议**：
+
+- **先行档（推荐）**：1–2×RTX 4090/A100 用于 FrameMine 离线几何、F6D 小模型、L2F、离线评测；基座 VLA 使用公开 LoRA/低成本基线先验证信号；
+- **扩展档**：只有 G1–G4 显示清晰增益后，才在 8×H100 级资源上微调更大 VLA/更多数据；不做从零训练基础大模型；
+- **数据/存储**：32 任务 18.28M 帧视频体量大，按任务/阶段流式读取；伪帧只存关键事件/低维标签与索引；所有实验固定随机种子、数据划分与评测版本。
+
+**交付物**：`frame_ontology.json`、`programs_32x5.jsonl`、`framemine/`（事件切分 + SE(3)-BA + 视觉锚点）、`f6d/`、`r6d_adapter/`、`frameguard.py`、`eval_laf6d.py`、审计表、实验配置与报告。
 
 ---
 
-## 16. 本轮结论（一句话）
+## 7. 风险登记与缓解
 
-**押注 SCOPE 闭环（W1 目标检测接地 + W2 低频清单式 VQA 校验）：以零重训 wrapper 先验证“看对目标、判对完成”对五轴泛化与步骤分的增益，再用用户测试数据回流和 W4 单模型蒸馏把工程/延迟/合规风险收敛。**
+| 风险 | 概率/影响 | 触发信号 | 缓解 |
+|---|---|---|---|
+| 伪 6D 帧规范自由度/视觉锚点错误 | 中高/高 | 审计误差超阈值；跨演示 $F_d$ 不稳定 | 语义轴先验 + 多演示 BA + 置信过滤；降级接触点/单轴；只在 G1 通过后扩任务 |
+| API 无 depth/标定不一致 | 中/高 | stereo 重投影误差大；腕部手眼残差高 | 离线 `uni_calib` 校验；自标定/手眼验证；不确定性门控回退基座 VLA；单目蒸馏 |
+| 未见物体/类别泛化 | 高/中 | 未见物体轴成功率下降；帧头置信低 | 功能部位本体而非实例；局部几何/等变增广；在评测未见物品轴单独报告；回退基座 |
+| 变形物（Fold Towel、Zip Up 等）不满足刚体 6D | 高/中 | 帧误差大、物体形变导致关键位姿不共享 | 使用 `local_point` 局部帧/端点，不强行刚体；先聚焦刚体/关节任务，变形物单独评估 |
+| 动态/人为干扰下帧过期 | 中/高 | FrameGuard 重锚频繁、回退率高 | 四模式状态机、残差检测、动作块失效；把重锚延迟纳入指标；与旧轮缓存失效信号联动 |
+| 合规解释（辅助头/外部权重） | 中/高 | 官方拒绝共享辅助网络/外部教师 | 单网络共享主干/帧 token 蒸馏；离线教师只在训练用；最终保留纯基座回退 |
+| 增益淹没在评测噪声 | 高/中 | 同检查点重复运行波动大；小样本 CI 过宽 | 固定留出集、配对场景、足够 episodes、多随机种子；预注册门禁；先看分桶与失败归因 |
+| 时延/显存超预算（8 路并发） | 中/中 | P95 延迟上涨、显存增长、并发掉线 | F6D 低频/裁剪输入/共享特征；帧头轻量；chunk 缓存；压测门禁 |
+| 语言模板过度任务特化/术语错误 | 中/中 | 32×5 审计不一致；六轴/槽位错配 | 共享本体 + 人工审计；槽位解析回退；同义一致性测试；不作为独立任务专家 |
+| 坐标系/动作接口错误（左右臂、四元数、单位） | 中/高 | 动作抖动/方向反了/离线回放不匹配 | G0 契约测试；用数据回放核对 FK/动作变换；左右臂/夹爪单独断言 |
+
+---
+
+## 8. 与既有轮次接口
+
+| 既有资产 | LAF-6D 复用/升级方式 |
+|---|---|
+| PACE-32 / D-SKILL 共享技能词表与进度 critic | 直接作为 L2F 的原语词表与阶段监督；进度特征加入帧相对关键位姿残差/夹爪事件；不另起一套技能体系 |
+| ENDURE / LACS | 保留时间/deadline/缓存保护；LAF-6D 不改变通信协议。平均任务时长 ~44s，暂不作为第一优先级调参对象 |
+| LATENT-PLAN VIT | VIT 可跟踪 $E^*=F K^*$ 的目标末端位姿；无阻抗/无硬件力传感时作为可选执行层 |
+| LATENT-PLAN TSWP | 完整 BIT* 规划不再是主线：在功能帧坐标中做稀疏关键位姿/曲线插值与碰撞检查即可；保留 TSWP 作为可选增强 |
+| 旧版 Pose-Reflect / ToolCall / 并发假设 | Pose-Reflect 升级为帧残差/执行残差验证（FrameGuard）；ToolCall 程序格式仍可复用；并发/缓存不冲突 |
+| LEDT | 扩展录制字段：伪帧/估计帧、置信度、帧相对动作、FrameGuard 模式/重锚事件、失败归因标签；用于离线回放与 8 路压测 |
+
+---
+
+## 9. 下一轮待验证清单
+
+1. 读最新 `unibot_submission` 与官方规则可读部分，确认 6D 位姿字段的 6 维具体约定（xyz+quat? 旋转向量?）、动作拼接、`control_space=ee` 下的双臂与夹爪维度、重试/超时；完成 G0 契约测试。
+2. 用 `uni_calib` 与 4 路相机验证 stereo 深度/腕部手眼在真实数据上的重投影误差；明确在线 header 是否/如何提供标定或只能按固定 rig 预载。
+3. 在 5 个任务上实现 FrameMine 最小闭环（事件切分 + SE(3)-BA + 离线视觉锚点），完成 200 关键帧人工审计，报告 G1；对比“纯轨迹”与“视觉锚点”的差异。
+4. 制作 32×5 LangFrame 程序标注与审计；测同义句/槽位一致率；检查无在线 LLM 的延迟。
+5. 训练 F6D 原型（先小骨干/裁剪点云）并做等变/位置留出/立体-单目消融；同时跑 B2 oracle 帧上界，避免在表示无增益时误投入大模型训练。
+6. 评估合规边界并向官方确认共享帧头/蒸馏/离线伪标签；准备单网络版本，确保最终提交可退化为单一 VLA。
+
+---
+
+## 10. 参考来源（检索日期：2026-12-31）
+
+**官方赛事/数据/接口**
+
+1. 官方排行榜数据 JSON：https://unibot.unitree.com/leaderboard_data.json
+2. 官方挑战页：https://unibot.unitree.com/challenges.html
+3. 官方排行榜页：https://unibot.unitree.com/leaderboard.html
+4. 官方提交模板：https://github.com/unitreerobotics/unibot_submission
+5. 任务数据集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+6. 示例任务数据卡：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
+7. 官方手眼/相机标定：https://github.com/unitreerobotics/uni_calib
+8. 参赛手册中文（抓取为空）：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh
+9. 参赛手册英文（抓取为空）：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
+10. 任务介绍 wiki（外部链接，本轮未逐项读取）：https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg
+
+**公开实践/工程参考**
+
+11. palontologist Muscle Memory 与 PROGRESS：https://github.com/palontologist/unibot-muscle-memory
+12. TabTabTab 复盘：https://tabtabtab.ai/blog/unibot-challenge
+13. LingBot-VLA UniBot LoRA 基线：https://huggingface.co/ezhoureal/lingbot-vla-v2-unibot-lora
+14. Unitree 真机策略运行栈：https://github.com/unitreerobotics/unitree_IL_lerobot
+15. Unitree 遥操作平滑实现：https://github.com/unitreerobotics/xr_teleoperate/blob/main/teleop/utils/weighted_moving_filter.py
+
+**相关论文/方法**
+
+16. EquiKey: Object-Centric SE(3)-Equivariant Keypose Guidance for One-Shot VLA Adaptation，arXiv:2612.40587（ICLR 2027），https://arxiv.org/abs/2612.40587
+17. RoboPCA: Pose-centered Affordance Learning from Human Demonstrations for Robot Manipulation，arXiv:2603.07691，https://arxiv.org/abs/2603.07691
+18. LanPose: Language-Instructed 6D Object Pose Estimation for Robotic Assembly，ECCV 2024 Workshops，https://doi.org/10.1007/978-3-031-91569-7_4
+19. Language-Embedded 6D Pose Estimation for Tool Manipulation，IEEE RA-L 2025，https://doi.org/10.1109/lra.2025.3587559
+20. Text-Guided 6D Object Pose Rearrangement via Closed-Loop VLM Agents，arXiv:2604.09781，https://arxiv.org/abs/2604.09781
+21. Phase-Conditioned Affordance Fields for SE(3)-Equivariant Visuomotor Policies，arXiv:2610.17281，https://arxiv.org/abs/2610.17281
+22. AffordTrajDP: Dynamic Affordance-Guided Visuomotor Policy Learning for Robotic Manipulation，arXiv:2608.01603，https://arxiv.org/abs/2608.01603
+23. ZeroDex: Zero-Shot Long-Horizon Dexterous Manipulation via Multi-View 3D-Grounded VLM Reasoning，arXiv:2606.19340，https://arxiv.org/abs/2606.19340
+24. FoundationPose，CVPR 2024（模型基/无模型 6D 姿态与跟踪，需模型或分割管线；本轮不将其作为在线必需依赖）
+25. MolmoAct：https://arxiv.org/abs/2508.07917
+26. DreamZero：https://arxiv.org/abs/2602.15922
+27. WALL-OSS：https://arxiv.org/abs/2509.11766
+
+> 说明：第 21–24 项用于定位相关路线与差异，具体实验数字未在本轮全部复现；任何引用到正文的数字必须以原文页面或本地复现为准。排行榜数字来自本次抓取的 JSON，而非搜索索引摘要。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 3 轮（灵感词：目标检测 / 视觉问答 / 用户测试）
+# 灵感循环 · UniBot 世界挑战赛 · 本轮（灵感词：末端位姿 / 语言指令 / 6D位姿估计）
 
-> 检索日期：2026-12-31。承接第 2 轮 **LATENT-PLAN**（LACS + VIT + TSWP）与第 1 轮 **PACE-32**（D-SKILL + ENDURE + LEDT），本轮把重心从「执行层物理/通信」转到「**目标接地与任务状态验证**」：用目标检测把策略注意力钉在任务对象与目标位置上，用低频、清单式的视觉问答判定子任务是否真的完成，用「用户测试/人因红队」把人为干扰、遮挡与接口交互质量变成可复现的数据与门禁。三者组成 **SCOPE-LOOP**（Scene-Centric Object-grounded Progress Estimator）。
+> 检索日期：**2026-12-31**。本轮按本次新灵感循环计（用户口径第 1 轮）；工程上承接 PACE-32（D-SKILL / ENDURE / LEDT）与 LATENT-PLAN（LACS / VIT / TSWP）。不推翻旧轮，只新增与三个灵感词直接相关的层：**语言锚定的功能 6D 坐标系（LAF-6D）与相对末端位姿动作**。所有外部事实均给出链接，存疑处标注置信度。
 
 ## 0. 一句话判断
 
-公开最强实战方案 TabTabTab（自报 31.6% 成功率、52.1 步骤分）已经用「Qwen3.5-9B LoRA 子任务编排器 + FLUX 世界动作模型 + 32 步计划/16 步上报缓存」解决了「下一子任务选什么」（步骤命名准确率 93.7%），但**没有显式解决「目标在哪里」和「这一步到底做完没有」**：其自述完成检测从 17% 提升到 90% 仍是主要难点，且未使用目标检测/分割做注意力对齐。**SCOPE 的赌注是：在 5 类泛化（尤其干扰物/未见物品/人为干扰）和步骤分上，显式目标接地 + 清单式 VQA 校验，比继续堆端到端动作数据更便宜、更快、更可证伪。**
-
-## 1. 赛事情报与事实核查（检索日期均为 2026-12-31）
-
-- **官方赛事页**：32 项真实桌面任务、约 32,000 条演示、169 小时数据；评分按平均成功率与步骤分，覆盖位置/干扰物/背景/未见物品/人为干扰五类泛化。来源：<https://unibot.unitree.com/challenges.html>（2026-12-31 检索）。
-- **官方排行榜状态**：页面仍显示「即将发布 Coming Soon」，无法从官方核验「榜首 <30%」的精确数字。<https://unibot.unitree.com/leaderboard.html>（2026-12-31 检索）。**口径说明**：本轮把用户所述「榜首 <30%」与公开可核验的 TabTabTab 自报「31.6% 成功率 / 52.1 步骤分」同时作为参照；两者可能因官方截榜、评测批次或自报口径不同而有差异，不把 31.6% 当作官方最终排名。
-- **TabTabTab 实战复盘**（2026-12-18 发布）：8 台 G1 并行约 4 小时；每任务 10 次×180 秒；32 任务中 19 项至少成功一次；总成功率 31.6%、步骤分 52.1。方案：FLUX 世界动作模型（WAM）+ Qwen3.5-9B LoRA 编排器（每 16 ticks ≈0.5 秒跑一次）；FLUX 内部规划 32 步但向评测器只报 16 步，靠缓存每 0.5 秒重看；策略调用端到端约 1 秒；8 路共 24 张 H20（每路 2 张跑策略 + 1 张跑编排器）。关键教训：子任务提示在 32 任务时远超整任务提示（0.76 vs 0.19 progress；完成率 31% vs 0%）；**步骤命名容易（93.7%）、判断步骤结束难（从 17% 改到 90%）**；LLM Agent 方案推理太慢，无法在 180 秒内完成；真实机械臂会做四抽头滑动平均平滑，策略原始指令反向率 61–69% 而遥操 <1%；仅用真实数据训练。来源：<https://tabtabtab.ai/blog/unibot-challenge>（2026-12-31 检索）。
-- **接口与数据**：提交是单个 policy 类，暴露 `metadata` / `get_action(obs)` / `reset()`；观测含 4 路 RGB（左/右头、左/右腕 480×640，无显式深度 key）、双臂关节、末端位姿、夹爪、下身、单条 language 字符串；动作可选 joint 或 ee；`action_chunk_size` 控制 chunk；需暴露 N 个连续端口（8765 起）且状态隔离；**官方会记录每步延迟、延迟波动与动作统计规律，作为结果可信度的一部分展示**。来源：<https://github.com/unitreerobotics/unibot_submission>（2026-12-31 检索）。数据为 LeRobot v3、32 个 repo、约 33,276 episodes / 811 GB / 18.28M 帧；头部双目已矫正，四路 480×640@30fps。来源：<https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset> 与 <https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup>（2026-12-31 检索）。
-- **重要外部旁证（不是 UniBot，不能直接等同规则/任务）**：2026-11 蚂蚁灵波具身大模型挑战赛（48 小时真机决赛，任务为水果摆放/化妆品入架/双人清扫，与 UniBot 不同）。冠军 TARS 82 分：用千问识别干扰物，再按背景颜色把干扰物从图像抹除，让 VLA 看清目标与目的地；季军 SST 65.87 分：DeepSeek 解析指令 → SAM 3 分割目标、压暗背景 → 用倒放视频自动补分割标注并微调 SAM 3（约 1 小时）→ 模型每次 50 步只执行前 16 步；亚军 EVA 73.83 分：7 轮数据回流、额外 700 多条示范/接管数据。来源：<https://www.qbitai.com/2026/11/510610.html>（2026-12-31 检索）。这些结果支持「目标检测/分割重标注 + 目标突出/干扰抑制」在真机任务上有效，但属于不同本体、不同任务，只能作为可迁移假设。
-- **UniBot 公开基线/参考实现**：UnifoLM-WLA-1.0-Base 为 Qwen-VL + DiT 动作专家（30 步 horizon、4 步去噪；冻结 VLM 可在单卡 24GB 微调；支持 LoRA），来源 <https://github.com/unitreerobotics/unifolm-wla>；LingBot-VLA 2.0 在全部 32 任务/33,276 episodes 上做 LoRA（6.3B，10k steps，单卡 4090；50 步 chunk 在 4090 上约 0.35 秒；仅报告 open-loop MAE 0.176），来源 <https://huggingface.co/ezhoureal/lingbot-vla-v2-unibot-lora>；公开的 found34「肌肉记忆」方案（32 任务 brain router + vision phase engrams + 夹爪 supervisor；ColorArrangement 单任务 live 最好 100/100、最近 60/100；审计发现 10 个任务 supervisor 从未触发、13 个任务仍在盲相位），来源 <https://github.com/palontologist/unibot-muscle-memory> 与 <https://huggingface.co/palontologist/found34-unibot-live-flights>（均为 2026-12-31 检索）。
-
-**对策略的直接含义**：官方榜单未出，不要围着未公开排名做过度拟合；公开的最强 recipe 是「子任务规划器 + WAM/VLA + 缓存」，其已知短板集中在「目标指代」与「完成判定」；检测/分割 + 结构化 VQA 正好补这两块，而用户测试负责把人为干扰与接口稳定性变成可训练、可验收的闭环。
-
-## 2. 思考过程（可审计摘要）
-
-1. **先修正前提**：第 2 轮把「通信延迟、阻抗控制、路径规划」当作主杠杆，但 10 月实战与 12 月公开复盘显示：头部已用「32 步内部计划 / 16 步上报 + 每 0.5 秒重看」把延迟问题工程化解决，且策略调用 ~1 秒仍可跑完 8 路 4 小时；真正未解的是**语义注意力（看错对象）**、**状态判定（该不该切步/算不算完成）**、**人为干扰下的恢复**。所以第 3 轮不再加更多底层控制器，而是补「感知-验证」层。
-
-2. **拆「目标检测」**：在 32 个任务和五类泛化里，检测不是「识别 32 个类别」这么简单，而是三个具体问题：
-   - **任务目标指代**：同一任务可能有多块积木/多个杯子/多种水果，语言只给任务级指令；需要把指令 + 当前子任务解析成「目标物体指代 + 目标区域/容器」。
-   - **干扰物与背景抗性**：桌面杂物、未见过物品、背景颜色/材质变化会改变 VLA 注意力；Ant 赛的 TARS（抹除干扰物）与 SST（压暗非目标区、SAM 3 跟踪）证明「视觉前端聚焦」真机有效，但也暴露 SAM 3 零样本不稳定（SST 必须倒放视频自动补标 + 微调）。
-   - **状态与几何**：目标是否被抓住、是否在目标位置、是否被人在中途移动、干扰物包络盒在哪里——这些既服务完成判定，也能给第 2 轮的 TSWP 提供可信障碍盒；UniBot 观测没有显式深度，但数据里头部双目已矫正，可先验证评测头相机是否仍为可标定双目，否则退化为 2D 框/桌面假设。
-   - **关键设计**：检测/分割不能只做「推理时伪影叠加」——VLA 在原始图像上训练，直接叠加高亮/抹除是分布偏移。因此要么用「原始 + 高亮」双流并带置信度门控，要么把高亮作为训练增广，要么把接地监督蒸馏进 VLA（第 4 点）。标注则优先用**倒放演示自动标注**（终帧目标/目标容器 → 反向跟踪整段），把 33k 演示变成弱监督，再用少量人工审核校偏。
-
-3. **拆「视觉问答」**：VQA 在这里不该做「慢思考规划器」——TabTabTab 明确说 LLM Agent 推理太慢，180 秒等不起。应做**低频、结构化、可校准的验证器（verifier）**：
-   - 把每个任务的「步骤/得分点」变成一张**清单**：多个二选一/多选/计数/空间关系问题，例如「红块是否在最右格？」「拉链头是否到顶？」「插头是否完全插入？」「工具箱里现在有几把工具？」「是否有人的手进入工作区/移动了目标？」
-   - **只问关键节点**，如当前子任务开始、疑似完成、场景突变、人为干扰、缓存过期时；每 16 ticks 左右异步跑一次，结果带时间戳；不让 VQA 阻塞动作关键路径。
-   - **验证而非决策**：VQA 证据与物理信号（夹爪宽度/EE 位置/速度/接触相位）融合成状态机；高不确定性时保留 D-SKILL 原进度 critic 兜底；多帧一致性 + 滞回才允许切换。这样直接攻击 TabTabTab 的「完成检测 17%→90%」痛点，也能把「步骤分」从碰运气变成可验收。
-   - **为什么不用大 VLM 直接输出下一步**：大模型判断力强但延迟高、并发成本高；小 VLM/清单式 QA 可在 0.2–0.5 秒级完成，且问题可审计、可蒸馏进单一模型（见 W4）。TabTabTab 的 Qwen3.5-9B 编排器说明 VLM 判断子任务可行，但它没有验证「这一步是否结束」的显式 query，也没有对象级证据；SCOPE-V 是「把开放 VQA 改成封闭清单 + 概率校准 + 时序融合」。
-
-4. **拆「用户测试」**：UniBot 评测没有现场人类纠错，但第 5 类泛化就是「人为干扰」，而且官方公开接口说明明确会看延迟波动与动作异常。所以「用户测试」有三层可落地含义：
-   - **人因红队协议（HDUT）**：标准化人为干扰（移动目标/增减干扰物/遮挡相机/人手递物/换未见物品/换背景），记录恢复时间、重试次数、丢物、误切换；把「人为干扰」从第 5 类泛化轴变成可重复实验，而不是等官方评测碰运气。
-   - **操作者在环（operator-in-the-loop）测试**：像 TabTabTab 的「人工菜单选步骤」、Ant 赛 EVA 的「人工接管纠错」那样，先量出「人类选步/纠错」相对自动编排的 headroom，再把人工接管片段作为恢复数据回流——这是用户测试直接产出训练数据的路径。
-   - **交互质量与接口一致性测试**：8 端口并行、token/状态隔离、动作 chunk 时序、延迟抖动注入、训练/推理一致性（相机布局、prompt、归一化统计、平滑滤波器复现、动作正负号），这些是 TabTabTab 复盘里真实踩过的坑（初始 0% 多由 serving/归一化/Isaac 偏移 bug 造成；真实机械臂有 4-tap 平滑）。用户测试不只是「看机器人做任务」，还应包括「像用户一样使用这个远程策略 API」。
-   - 若队伍没有自有机/遥操条件：用公开的 live failure 数据（found34 31 个真实失败/遮挡 episodes）做离线红队与检测/VQA 硬负例；在仿真/回放里合成遮挡与干扰；把真机 slot 集中留给少数关键 A/B，不浪费在无假设的试跑上。
-
-5. **与第 2 轮的关系（深化与修剪，不推倒）**：
-   - **保留 V2 VIT**：无力传感下的变阻抗跟踪仍是接触任务的强杠杆，且与 SCOPE 正交（SCOPE 负责「看对、判对」，VIT 负责「做柔顺」）。
-   - **V1 LACS 降级为 LACS-lite**：采用头部已验证的「16 步上报 + 32 步内部计划 + 缓存」，只保留 deadline 保护、场景变化/人为干扰时立即作废缓存、延迟抖动 EMA；不再做复杂 P99 优化，因为官方更可能惩罚延迟不稳定而非要求极限吞吐。
-   - **V3 TSWP 降级为 TSWP-lite**：完整 SE(3) BIT* 依赖障碍物包围盒，而检测正是其最脆弱输入；改为「SCOPE-G 提供的 3D 盒子 + 预压路点 + 直线/走廊采样」，仅在抓取/插入且检测置信度高时启用，检测不可靠则退回 VLA 隐式路径。
-   - **V4 集成**：保留为执行壳；把 D-SKILL 的「进度 critic」升级为 SCOPE-V 的融合证据，把 AXIS（U4）的开放词表检测并入 SCOPE-G，把 LEDT 扩展到 USER-TEST 工具链。
-
-6. **统一架构**：SCOPE-LOOP = 感知前端（SCOPE-G）+ 验证器（SCOPE-V）+ 用户测试/数据引擎（USER-TEST）+ 执行层（D-SKILL/ENDURE/VIT/TSWP-lite/LACS-lite）+ 蒸馏出口（GROUND-ADAPTER）。先做不重训底座的 wrapper 版本拿快速信号，再把接地/校验监督蒸馏进单一 VLA/WAM，降低延迟与「单模型」合规风险。
-
-## 3. 硬约束更新（增量）
-
-| 维度 | 第 2 轮认知 | 第 3 轮修正/新增 |
-|---|---|---|
-| 官方排名 | 未细究 | 官方榜单页仍「即将发布」；公开最强自报为 TabTabTab 31.6%/52.1（2026-10-23 评测）；不把自报当官方榜首 |
-| 头部流水线 | 以为纯 VLA | 公开最强为 **WAM(FLUX) + VLM 编排器(Qwen3.5-9B LoRA) + 32/16 chunk 缓存**；纯 VLA（UnifoLM-WLA、LingBot-VLA LoRA）也有公开权重/微调路径 |
-| 观测 | 4 相机 + 本体 | **API 无显式深度 key**；数据集头部双目已矫正，需在评测端确认标定可用性；language 是单条任务指令，无时间轴 |
-| 延迟 | 未知阈值、P99 为重尾 | 头部策略调用端到端 ~1s，16 步上报（~0.5s 重看）可工作；**官方会展示每步延迟及其波动、动作统计规律**；稳定 > 极限 |
-| 通才约束 | 担心 wrapper 被算多模型 | 头部公开使用独立 VLM 编排器仍被评测；但规则原文未核实「辅助检测/VQA 是否算多模型」——把 W4 单模型蒸馏作为合规回退 |
-| 交互/用户 | 未定义 | 第 5 泛化轴「人为干扰」；且接口文档强调交互质量（延迟波动、动作异常）；用户测试需覆盖人因红队 + API 并发/一致性 |
-| 数据/算力 | 33k 演示可用 | 33,276 eps / 811GB / 18.3M 帧；公开 LoRA 可在单卡 24GB/4090 完成；完整 WAM 训练约 8×H100×21 天（TabTabTab 经验） |
-
-## 4. 瓶颈诊断：第 2 轮遗留 → 第 3 轮新杠杆
-
-| 遗留瓶颈 | 第 2 轮应对 | 第 3 轮新杠杆 |
-|---|---|---|
-| B1 指令到几何目标不落地 | D-SKILL 词表 + TSWP 规划 | **SCOPE-G 把指令/子任务解析为目标物 + 目标容器 + 2D/3D 位置**；目标高亮/干扰抑制直接喂 VLA |
-| B2 步骤边界/完成判定（头部最大痛点） | 视觉进度 critic $p_t$ | **SCOPE-V 清单式 VQA 校验** + 物理信号融合 + 滞回状态机；异步、可校准、可蒸馏 |
-| B3 阶段标签噪声（found34 审计：多个任务 90%+ 分位切分） | 事件分段重标注 | **倒放视频自动分割 + 终帧目标定位**，为检测/VQA 生成像素级弱监督与阶段证据 |
-| B4 干扰物/背景/未见物品泛化 | 数据增广、AXIS | **目标突出/干扰物压暗或抹除 + 随机 overlay 训练增广**；检测硬负例来自用户测试 |
-| B5 180s + 8 路并发 | LACS 动态调度 | **LACS-lite + 异步验证器**：验证器不占动作关键路径；稳定 chunk 16/内部 32 |
-| B6 接触/抖动 | VIT 变阻抗 | 保留 VIT；SCOPE-V 用物理信号做完成门控，避免只靠视觉误判「已完成」 |
-| B7 人为干扰与评测工程风险 | LEDT 契约/延迟注入 | **USER-TEST：HDUT 干扰脚本 + operator-in-loop + 8 路 4h API 一致性/抖动压测 + 失败回流** |
-
-## 5. 本轮创新点清单（增量）
-
-### W1（P0，旗舰）SCOPE-G：目标中心场景图与目标/干扰物视觉前端
-
-- **动机**：五类泛化中有三类（干扰物、背景、未见物品）本质是「注意力被非任务信息吸走」；公开头部方案用子任务提示缓解但未显式定位目标；Ant 赛冠军/季军分别用「VLM 识别干扰物并抹除」「SAM 3 分割目标+压暗背景+倒放标注微调」拿到高名次。UniBot 尚无公开同类方案，且检测还能给 TSWP 提供障碍盒、给 SCOPE-V 提供对象证据。
-- **与现有方案差异**：不训练新 VLA 底座，也不按 32 任务训 32 个检测器；采用**通用开放词表检测/分割 + 反向演示自动标注 + 多视角跟踪**，输出统一对象槽（target / receptacle / distractor / human-hand）+ 3D 盒/位姿；对 VLA 采用「原始+高亮双流 + 置信度门控」，避免 SST/TARS 那样直接改图造成原始图像分布偏移。
-- **技术可行性**：高。检测/分割/跟踪均可用现成模型（需验证许可证与本地部署）；数据已有 33k 演示与矫正双目；核心新增是自动标注与门控逻辑。需确认评测端双目是否可三角化（无深度 key）。
-- **所需资源**：数据——33k 演示流式读取 + 1k 帧人工审核；算力——1 张 L20/L4 级 GPU 可服务 2–4 路检测（2–4Hz），小分割/检测器微调 1 张 24GB；接口——在 `get_action` 内预处理图像，无需新增 obs key，但要保证 p95 延迟增益可控。
-- **落地步骤**：① 32 任务指令→目标/容器 query 模板 + 子任务词表对齐；② 终帧检测 + 倒放跟踪生成掩码/框伪标签，人工抽检 1k 帧并校正；③ 离线评测目标 top-1 召回、掩码质量、干扰物抑制对 VLA 动作的影响（原图 vs 高亮 vs 双流）；④ 真机 2 个干扰物任务 A/B（不重训 / 增广微调 / LoRA 蒸馏）。
-- **主要风险**：检测错/漏导致高亮错对象、直接叠加造成分布偏移、透明/反光/小物体失败（SST 已证实零样本 SAM 不稳）、双目若未标定则 3D 退化、额外 GPU/延迟在 8 路并发下放大。缓解：raw+overlay 双流、置信度门控、多帧一致、训练增广、2D 兜底、异步与超时降级。
-
-### W2（P0）SCOPE-V：清单式 VQA 完成度校验器
-
-- **动机**：TabTabTab 明确「子任务命名容易、判断结束难」（17%→90% 是最大工程改进）；found34 审计显示阶段标签多为分位切分且 supervisor 常失效；步骤分只给部分进展，误切换/漏切换直接丢分。VQA 提供任务语义级「是否完成」证据，且可对人为干扰（目标被移动/遮挡）发问。
-- **与现有方案差异**：不是让大 VLM 直接输出下一步（慢且不可审计），而是把每个任务的得分点转成**封闭式清单问题**（是/否、多选、计数、空间关系、前后帧变化），用小型 VLM 低频回答；输出概率经校准后与物理信号（夹爪/EE/VIT 相位）融合成 HMM/对数几率状态机；**异步、带时间戳、不阻塞动作**。
-- **技术可行性**：中高。小 VLM（2B–4B 级）在 224–448px 上通常可 0.15–0.5s/次；问题银行可离线生成；可用演示终帧、倒放片段、人工干扰片段自动构造正负 QA；需处理小物体/遮挡/多对象计数与 VLM 过度自信。
-- **所需资源**：数据——每任务 10–30 个检查点问题（32 任务约 300–1000 题），从得分点/演示自动生成 + 人工抽检；训练——小 VLM LoRA 或仅用现成模型 + 温度校准；算力——1–2 张 24GB/推理卡，8 路可批处理/共享；接口——仅读 obs 图像与本体，不新增动作 key；运行在策略之外异步。
-- **落地步骤**：① 从官方任务得分点/演示终帧生成问题银行与答案选项；② 在 5 个代表任务（ColorArrangement、Unlock、PlugInEthernet、ZipUp、SyringeWaterTransfer）标 200 个边界点，测小 VLM 准确率/校准/延迟；③ 接入 D-SKILL 进度融合，做「视觉-only vs 视觉+VQA vs 视觉+VQA+物理」消融；④ 5 任务 × 5 泛化轴真机 A/B（≥100 episodes/配置）。
-- **主要风险**：VQA 错判「已完成」导致早切步、遮挡/小物体看不准、问题覆盖不到长尾步骤、多对象计数幻觉、额外模型合规争议；缓解：不确定时弃权回退物理/进度 critic、多帧滞回、问题银行版本化、teacher-student 蒸馏到单一模型（W4）、提前向主办方确认。
-
-### W3（P1）USER-TEST：人因红队、操作者在环与交互质量门禁
-
-- **动机**：第 5 泛化轴「人为干扰」在公开复盘中仍是空白；Ant 赛 EVA 用 7 轮人工接管/回流提分、TabTabTab 用人工菜单先跑通编排器再蒸馏；接口文档明确会展示延迟波动/动作异常。没有系统化用户测试，就无法区分「模型不行」还是「服务/归一化/相机/平滑不一致」。
-- **与现有方案差异**：第 2 轮 LEDT 是仿真/回放环境；本轮增加**人因协议与真实交互质量门禁**：HDUT 干扰脚本、naive operator 测试、operator-in-loop 菜单/接管数据、8 路并发延迟抖动与状态隔离压测、训练/推理契约检查表（相机/prompt/归一化/控制空间/平滑滤波/符号约定）。并明确用户测试数据的回流格式与去偏规则（防测试集泄漏）。
-- **技术可行性**：中。若有自有机/合作机可做全量；若无，则用公开 live failure 数据 + 仿真遮挡/干扰 + 官方真机 slot 少量定向 A/B；API 压测可完全本地完成。人因实验需 3–5 名非建模成员/同行，成本可控。
-- **所需资源**：数据——公开 found34 live flights（31 episodes）+ 自采/接管 100–300 条（若有真机）；算力——CPU/本地推理 + 一台小 GPU 做 8 路压测；接口——严格按 `unibot_submission` 的端口/token/state 隔离；工具——LEDT 新场景脚本、失败卡片、延迟注入器。
-- **落地步骤**：① 写 HDUT 协议与失败分类（目标错/抓取错/放置错/早切步/晚切步/人为干扰未恢复/接口异常）；② 8 路 4h 压测 + 延迟抖动注入，先找工程 bug；③ 5 名非建模测试者按 5 泛化轴跑（或离线视频测试），产出失败卡片；④ 将失败片段转成 SCOPE-G 硬负例与 SCOPE-V 负 QA，回流一次迭代。
-- **主要风险**：测试者行为不一致、样本量小导致噪声、真机时间昂贵、把测试场景过拟合进训练。缓解：标准化脚本 + 配对场景 + 预留 holdout 轴、记录 flip rate、只回流训练/验证不碰最终测试、公开数据与自采数据分域报告。
-
-### W4（P1）GROUND-ADAPTER：把接地与校验蒸馏进单一 VLA/WAM
-
-- **动机**：推理时外挂检测/VQA 会增加延迟、多模型合规不确定（尽管 TabTabTab 使用独立编排器被接受）；若能把「目标在哪里、当前阶段是否完成」变成单一模型的辅助监督/内部表示，可在不增加关键路径延迟的前提下泛化。
-- **与现有方案差异**：不改变「one policy for 32 tasks」的合规性，把 SCOPE 当 teacher：用倒放自动标注的掩码/框 + SCOPE-V 的 QA 软标签，给 VLA 的 VLM 隐层加轻量 grounding head / progress head（或给 WAM 加目标裁剪/掩码条件），LoRA 微调；推理时可去掉外挂，或仅在不确定时调用外挂复核。相比「只做提示/编排器」，这是把对象级监督写进动作模型。
-- **技术可行性**：中。UnifoLM-WLA 支持冻结 VLM + LoRA/动作头微调（单卡 24GB），LingBot LoRA 已在全量数据上单卡 4090 完成；额外 aux head 成本小。难点是伪标签噪声、灾难性遗忘、以及 WAM 的条件注入需改架构。
-- **所需资源**：数据——W1 伪标签 + W2 QA 软标签 + 演示；算力——1–4 张 24GB/40GB 做 LoRA/aux head（完整底座微调需 8×H100 级，非本轮必须）；接口——保持原 metadata/动作格式，辅助头只在训练/内部使用。
-- **落地步骤**：① 在单任务（ColorArrangement 或 Unlock）验证 grounding aux loss 是否提升目标相关动作与泛化；② 扩到 5 任务，比较「外挂 SCOPE」vs「蒸馏单模型」的成功率/延迟/合规；③ 若蒸馏可靠，再扩 32 任务 LoRA；④ 保留外挂作为 fallback/上限参照。
-- **主要风险**：辅助任务干扰动作学习、伪标签偏差被放大、WAM 条件注入破坏预训练先验、训练成本超支。缓解：LoRA + 小权重 warmup、只在关键层加 head、先在子集验证、双基线对照。
-
-### 清单修剪（第 2 轮 → 第 3 轮）
-
-- **V2 VIT：保留（P1）**，不与 SCOPE 抢资源，作为接触任务底座。
-- **V1 LACS：降级 LACS-lite（P2）**，只做「16 上报/32 内部 + 缓存失效 + deadline 保护 + 抖动平滑」，砍掉复杂在线优化。
-- **V3 TSWP：降级 TSWP-lite（P2）**，依赖 SCOPE-G 盒子的置信度；优先预压路点/走廊，不做全空间 BIT*。
-- **V4 集成：保留为执行壳**，新增 SCOPE 调用点与熔断回退。
-- **AXIS（U4）**：并入 SCOPE-G 的开放词表检测/自动标注；**RETRO（U3）**：作为问题银行/参考图检索先验；**CONTACT（U6）**：物理信号并入 SCOPE-V 融合，不单独做硬门控。
-
-## 6. 优先级与组合判断
-
-| 创新点 | 预期收益 | 证据强度 | 成本 | 风险 | 优先级 | 依赖 |
-|---|---|---|---|---|---|---|
-| W1 SCOPE-G | 高：干扰物/未见物品/背景泛化、目标错抓 | 高（Ant 真机案例 + 头部未做显式接地） | 低–中（检测 + 伪标签 + 前端） | 中（检测错/分布偏移） | **P0** | 33k 演示、双目/2D 标定、GPU |
-| W2 SCOPE-V | 高：完成判定、步骤分、人为干扰 | 高（TabTabTab 完成检测痛点、found34 审计） | 低–中（问题银行 + 小 VLM + 校准） | 中（VQA 幻觉/延迟） | **P0** | W1 对象证据、物理信号、边界标注 |
-| W3 USER-TEST | 中–高：人为干扰恢复、接口稳定、数据回流 | 中高（TabTabTab 人工菜单/接口约束；EVA 回流） | 低（协议/压测）–中（真机） | 中（样本噪声/成本） | **P1** | LEDT、公开 live failure、可选真机 |
-| W4 GROUND-ADAPTER | 极高：单模型合规、零额外延迟 | 中（LoRA 可行，效果待证） | 中（LoRA 1–4 GPU） | 中高（遗忘/伪标签） | **P1（W1 后）** | W1/W2 标签、底座微调 |
-
-**组合判断**：先上 **W1+W2 的 wrapper 版本**（不改底座，最快拿信号），并行跑 **W3** 的 API 压测与失败数据；只有当 W1/W2 证明有效且延迟/合规成为瓶颈时，才投入 W4 蒸馏。**最值得押注：W1 + W2 = SCOPE 闭环**（目标检测把注意力钉住，清单式 VQA 把「是否完成」钉住）。
-
-## 7. 当前最大风险
-
-**科学风险**：检测/分割与 VQA 都会在分布外（未见物品、透明/反光、遮挡、人为干扰）出错，而「高亮错对象」或「误判已完成」会让 VLA/状态机比原始方案更自信地错；且额外模型在 8 路并发/180 秒预算下可能被延迟与合规放大。**缓解**：原始/高亮双流与置信度门控、VQA 弃权与物理信号兜底、多帧滞回、100 episode 配对 A/B 与预设 Go/No-Go、保留 B5/LATENT 纯策略熔断回退、提前做单模型蒸馏与合规确认。
-
-## 8. 下一轮待验证
-
-1. 官方排行榜是否发布、头部成功率的官方口径；辅助检测/VQA 模型是否被允许（邮件向 challenge_support 确认）。
-2. 评测端 `cam_left_high` / `cam_right_high` 是否仍为可标定双目；无深度时 3D 盒子退化策略的精度。
-3. 倒放自动标注在 32 任务上的 mIoU/召回（抽 1k 帧人工校验）；透明/小物体/反光失败率。
-4. 小 VLM 在 5 代表任务边界问题上的准确率、ECE、p95 延迟；问题银行覆盖度。
-5. 推理时高亮 vs 训练增广 vs 蒸馏哪种真机增益最大；双流是否影响既有 VLA 基线。
-6. 公开 live failure 数据集（found34，31 episodes）能否作为人为干扰/遮挡的初始验证集；自采干预数据的成本。
-7. 100 episode 配对实验的统计功效（TabTabTab 17% flip rate → 约 12 分可检测差异；小效应需更多或配对设计）。
+**最值得押注：LAF-6D（Language-Anchored Functional 6D Frame）——把语言指令编译成“目标物体 + 功能部位 + 操作原语”，从 33k 演示的 30Hz 末端位姿轨迹与立体/腕部视觉中自监督出物体功能 6D 帧，再让策略预测相对该帧的末端位姿，而不是绝对关节/末端动作。** 它不需要人工 6D 标注，却把数据里最丰富的末端位姿信号变成 6D 监督，直接攻击插拔、旋转、对位、放置这些当前成功率最低的环节。
 
 ---
 
-## 与第 2 轮的对应关系表
+## 1. 思考过程（可审计摘要）
 
-| 第 2 轮产物 | 第 3 轮继承/扩展 |
-|---|---|
-| D-SKILL 子技能词表 | SCOPE-G 的 query 模板来源；SCOPE-V 问题银行的阶段键 |
-| 进度 critic $p_t$ | 升级为 D-SKILL + SCOPE-V + 物理信号的融合后验；VQA 弃权时回退原 critic |
-| ENDURE Deadline Scheduler | 消费 LACS-lite；SCOPE-V 发现人为干扰/场景突变时触发恢复与缓存作废 |
-| LACS | 降级 LACS-lite：16/32 + 缓存失效 + deadline 保护 + 抖动；不再做复杂在线优化 |
-| VIT | 保留；物理相位（自由/预压/插入/保持）作为 SCOPE-V 融合证据 |
-| TSWP | 降级 TSWP-lite；障碍盒来自 SCOPE-G，置信度低则退回 VLA 隐式路径 |
-| LEDT | 扩展为 USER-TEST 工具链：8 路压测、延迟抖动、人为干扰脚本、失败卡片、QA 标注 |
-| AXIS（U4） | 并入 SCOPE-G 开放词表检测 + 倒放自动标注 |
-| RETRO（U3） | 检索相似任务的成功终帧/干扰片段，作为目标与目标状态参考图 |
-| CONTACT（U6） | 物理信号并入 SCOPE-V 状态融合，不再单独硬门控 |
+### 1.1 先看排行榜：失败到底发生在哪里
 
-> 本轮不推倒第 2 轮：执行层继续沿用 LATENT-PLAN 的核心（尤其 VIT），把系统复杂度预算集中投向「感知接地 + 状态验证 + 用户测试」；SCOPE 为纯运行时 wrapper，可先于任何重训验证，再选择是否蒸馏进单一模型。
+本轮重新抓取官方 `leaderboard_data.json` 并解析全部 8 个通才模型 × 32 任务（HTTP 200，检索日期 2026-12-31）：
 
-**一句话收束：当前最值得押注的创新点是 SCOPE 闭环（W1 目标检测接地 + W2 低频清单式 VQA 完成校验）——先以零重训 wrapper 命中头部方案最痛的『看错对象』与『何时算完成』，再决定是否用 W4 蒸馏进单一 VLA/WAM。**
+- 头部为 **MolmoAct2 29.7% / 步骤分 39.0**、**WALL-OSS-0.5 28.5% / 38.9**、**DreamZero 27.9% / 37.9**；尾部 GR00T N1.5 20.5% / 28.1。
+- 平均时长 43.7–45.2s/任务，远低于 180s；成功率和时长的跨任务相关在 -0.20 到 +0.27 之间，**不是“跑太久”主导失败**。
+- 步骤分普遍比成功率高 6.9–10.4 分（头部约 9–10 分）：**说明很多失败并非完全没动，而是最后对齐/接触/闭合/完成判定没有跨过成功阈值**。
+- 32 任务平均成功率最低的一批：**Plug In Ethernet 17.7%、Unlock 20.1%、Spell robot 21.8%、Organize Stationery 22.5%、Open Pill Bottle 22.7%、Hang the Cup 23.0%、Pick Out Battery 23.3%、Zip Up 23.4%**。它们集中在：精确插拔、旋转/拧开、薄件/悬挂、拉链/变形物、对准后再闭合。
+- 不同模型差异最大的任务包括 Hang the Cup（跨模型极差 29.4 分）、Remove Pinned Note（27.0）、Color Arrangement（25.9）、Stack Bowls（25.0）、Place Photo Frames（24.4）：**对物体坐标系、接触点和朝向敏感的任务波动最大**。
+
+结论：当前 VLA 的主要瓶颈是**细粒度几何/接触可靠性**，而不是“反应不够快”或“缓存不够长”。因此本轮不继续堆调度器，而直接改动作的几何表示。
+
+### 1.2 再看数据和接口：三个灵感词对应的缺口
+
+- **末端位姿**：数据每条轨迹 30fps 都有 `left/right_ee_pose_gripper_base`、`action.*_ee_pose_gripper_base`、`recomputed_ee_valid`、夹爪等状态；接口也支持 `control_space="ee"`。末端位姿不是稀缺信号，**稀缺的是“它相对哪个物体、哪个功能部位、哪种操作”**。
+- **语言指令**：`meta/tasks.parquet` 每个任务有 **5 条同义指令**（以 `@` 分隔），但**没有逐步语言标注**；策略需要把整任务语言映射成可执行的阶段与目标部位，而不是只把整句文本丢给一个隐式动作回归器。
+- **6D 位姿估计**：数据无物体 6D pose 标签、无 CAD；API 只给 4 路 RGB（头双 stereo + 左右腕）、本体和语言，**不直接给 depth、物体位姿或相机内参**；离线有 `uni_calib` 的相机内参/外参/手眼标定可用。主数据集 `unibot-v1-challenge` 仍返回 401（gated），32 个任务子库可读。官方排行榜 HTML 常为占位页，`leaderboard_data.json` 是可复核的机器可读口径。
+
+因此不能假设“加一个现成 6D 姿态估计器就完事”：没有 CAD、没有 6D 标签、未见物体、API 无 depth，且额外大模型有合规与延迟风险。可行的中间量不是完整物体 CAD 位姿，而是**功能性 6D 帧（functional 6D frame）**：原点在接触/功能点，z 轴沿接近/插入/旋转轴，x 轴沿夹爪闭合或铰链轴。这三个词由此合成一个统一表示。
+
+### 1.3 创意生成与收敛
+
+1. **语言 → 功能帧程序**：把 32×5 指令编译为 `(目标物体/部位, 功能帧类型, 原语序列, 相对关键位姿容差)`；在线用小文本编码器/分类头，不上在线 LLM。原语复用 D-SKILL 的词表（reach/grasp/lift/align/insert/rotate/release 等）。
+2. **末端位姿轨迹 → 自监督 6D 帧**：利用夹爪开合/stall 与末端速度事件切出关键事件；对同一任务/部位跨演示做 **SE(3) 轨迹束调整（bundle adjustment）**：观测到的事件位姿 $E_{d,k}$ 应能分解为未知物体帧 $F_d$ 与共享规范关键位姿 $K_k$ 的合成 $F_d K_k$；再用离线立体点云/腕部视图与功能轴先验固定规范自由度，生成伪 6D 帧。**无需任何人工 6D 标签**。
+3. **6D 帧 → 相对末端动作**：策略输出末端在功能帧中的相对位姿 $K=F^{-1}E$ 或目标关键位姿 $K^*$，执行时还原为 $E^*=F K^*$。物体移动、位置变化或桌面背景变化只改变 $F$，不改变策略学到的 $K$：这就是动作层的 **SE(3) 相对不变性**。
+4. **运行时保持帧一致**：物体被拿起/旋转/人为移动时，用 FrameGuard 做静态/随夹爪/关节轴三种模式的帧更新，并用不确定性门控回退到已有 VLA；可与既有 D-SKILL 进度 critic、VIT、LACS 对接。
+5. **裁剪掉的方案**：在线大 VLM/LLM（延迟与 180s 风险）、每任务独立专家（违反通才/易过拟合）、完整 CAD 6D 姿态（无模型、无标注、未见物体不可得）、在线 foundation pose 服务（合规/延迟不确定）。**只保留“功能帧 + 轨迹自监督 + 相对动作”主链。**
+
+### 1.4 可证伪假设与与旧轮关系
+
+- **H1**：功能 6D 帧相对表示能降低动作在物体位置/朝向变化下的方差；在未见背景/未见物体轴上优于绝对末端位姿策略。
+- **H2**：从 33k 末端位姿轨迹自监督出的伪功能帧，足以训练可用的在线 6D 帧估计器；人工抽检达到厘米/十度级即可支撑接触任务增益。
+- **H3**：在插入/旋转/对位任务上，LAF-6D 相对基座 VLA 的成功率与步骤分增益显著高于在自由空间抓放任务上的增益；若所有任务都无增益，则假设被证伪。
+- **与旧轮边界**：D-SKILL 提供原语词表与进度头；ENDURE/LACS 保留为运行时保护，但不是本轮主线；LATENT-PLAN 的 TSWP 由“功能帧内的相对关键位姿/路点插值”替代大部分，VIT 可与帧相对动作串联。旧轮资产复用，不重写。
+
+---
+
+## 2. 赛场证据与硬约束（增量）
+
+| 维度 | 本轮核实事实 | 来源 | 置信度/影响 |
+|---|---|---|---|
+| 排行榜 | 8 个通才模型，MolmoAct2 29.7/39.0；WALL-OSS-0.5 28.5/38.9；DreamZero 27.9/37.9；Spirit-v1.5 25.9/34.4；DM0 23.5/31.7；PI-0.5 22.8/30.6；GigaBrain-0 22.6/29.5；GR00T N1.5 20.5/28.1 | `https://unibot.unitree.com/leaderboard_data.json`（2026-12-31 抓取，HTTP 200） | 高；8×32 `task_metrics` 可复算 |
+| 时长/步骤分 | 平均任务时长 43.7–45.2s；步骤分-成功率差 6.9–10.4；低分任务集中在插入/旋转/定位 | 同上，按任务聚合 | 高（算术）；解释为“最后一段失败”是中高置信推断 |
+| 32 任务难点 | Plug In Ethernet 17.7、Unlock 20.1、Spell robot 21.8、Organize Stationery 22.5、Open Pill Bottle 22.7、Hang the Cup 23.0、Pick Out Battery 23.3、Zip Up 23.4（跨模型均值） | 同上 | 高；用于分层采样，不把平均当官方最终榜 |
+| 数据规模 | 32 任务子库合计 33,276 episodes / 18,282,246 frames / 30fps≈169.3h；LeRobot v3；4 路 480×640 相机；Apache 2.0；每任务 5 条语言指令（`tasks.parquet`，`@` 分隔） | `https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset`、`G1_Dex1_*` 数据卡、已读 `meta/tasks.parquet` | 高；主库 gated；32 任务卡可复核 |
+| 数据字段 | 含 `head_stereo_left/right`、`wrist_left/right`、`left/right_ee_pose_gripper_base`、`left/right_gripper`、`lower_body`、`state_torso`、`recomputed_ee_valid`、`action.*_ee_pose_gripper_base` 等；**无物体 6D 位姿/CAD 标注** | 同上 | 高；决定必须自监督 |
+| 提交接口 | `observation.images.cam_left_high/cam_right_high/cam_left_wrist/cam_right_wrist`、`left/right_ee_pose_gripper_base`(6)、`left/right_gripper`、`left/right_arm`(7)、`lower_body`(15)、`observation.language`；`control_space` 取 `joint` 或 `ee`；无 depth/物体位姿/标定入参 | `https://github.com/unitreerobotics/unibot_submission` | 高（模板 README/代码）；提交前以最新版复核 |
+| 离线标定 | `uni_calib` 提供头 stereo/腕部内参、头 stereo 外参、手眼标定 | `https://github.com/unitreerobotics/uni_calib` | 中高；需验证实际评测机与标定文件一致 |
+| 规则边界 | 单一通才模型；是否允许共享的 6D 帧辅助网络/外部预训练权重未在可读规则中明确 | Feishu 规则链接不可抓取（空响应）；官方模板 | 低–中；必须做单网络/蒸馏回退 |
+
+> 注：`unibot.unitree.com/leaderboard.html` 实时页与搜索快照可能不一致；本轮定量分析一律以抓取到的 `leaderboard_data.json` 为准，并保留文件哈希/日期。
+
+---
+
+## 3. 瓶颈诊断：为什么这三个词要这样组合
+
+| 瓶颈 | 现有做法的问题 | 三个灵感词给出的杠杆 |
+|---|---|---|
+| B1 绝对坐标回归 | VLA 从 RGB 直接回归基座系末端动作，需隐式学习物体位姿与场景变化；物体挪动/换背景就漂 | **功能 6D 帧 + 相对末端位姿**：动作在物体/部位规范坐标系内不变 |
+| B2 无 6D 标注 | 不能直接监督物体 6D；无 CAD；未见物体无法枚举 | **末端位姿轨迹自监督**：事件关键位姿 + 跨演示 SE(3) 分解生成伪 6D 帧 |
+| B3 语言粒度粗 | 整任务文本 → 隐式动作，5 条同义指令未显式利用；没有逐步语言 | **语言到帧程序编译**：指令→部位/原语/功能轴；同义一致性 + 轻量在线编码 |
+| B4 最后对齐失败 | 插入/旋转/悬挂需要毫米–厘米和几度–十几度精度；步骤分高但成功未过线 | 相对关键位姿预测 + **6D 帧误差/接触对齐容差**；直接优化最后一段 |
+| B5 运行时无 depth/标定入参 | 在线拿不到 depth 与标定；额外大模型延迟/合规风险 | 用离线标定与立体/腕部融合；蒸馏小帧头；**不确定性门控回退** |
+| B6 动态与人为干扰 | 初始帧预测一次就失效（EquiKey 类局限）；物体被抓/旋转后帧随动 | **FrameGuard 帧图/状态机**：静态/随夹爪/关节轴/人工扰动四种更新 |
+
+---
+
+## 4. 本轮创新点清单
+
+### V1（P0，旗舰）LAF-6D：语言锚定的功能 6D 帧 + 相对末端位姿动作
+
+- **核心**：策略不再直接回归基座系动作，而是由语言程序选择活动功能帧 $F_t=T^b_f$，策略预测相对位姿 $K$ 或关键位姿 $K^*$，执行时合成 $E^*=F_tK^*$。同一套权重覆盖 32 任务；物体位置/背景/干扰变化被 $F_t$ 吸收。
+- **形式化**：$E_t\in SE(3)$ 为观测末端位姿，$F_t\in SE(3)$ 为活动物体/部位功能帧，$K_t=F_t^{-1}E_t$。动作目标 $E^*=F_tK^*$。功能帧轴约定：$z_f$=接近/插入/旋转轴，$x_f$=夹爪闭合/铰链/键槽轴，$y_f=z_f\times x_f$，原点在接触/功能点。
+- **为什么新**：现有语言 6D 姿态工作依赖 CAD/6D 标注/深度或人体演示；EquiKey 类只从初始 RGB-D 点云预测一次世界系关键位姿；RoboPCA 输出相机系接触位姿且需人体/RGB-D。LAF-6D 改用**机器人自身 33k 演示的末端位姿轨迹**生成伪功能帧，并把 6D 帧作为动作接口，显式实现 SE(3) 相对不变性。
+- **产出**：功能帧本体（ontology）、帧相对动作头、VLA 适配层、推理包装器。
+- **成功假设/指标**：插入/旋转/对位任务相对基座 +8–12pp；全 32 任务 +3–5pp；步骤分 +3–6；不增加超时率。
+- **风险**：伪帧误差、未见物体、双腕/变形物不适用；见 §6。
+
+### V2（P0）FrameMine：从末端位姿轨迹挖掘 6D 功能帧/关键位姿
+
+- **核心**：完全自监督/弱监督数据引擎。先用夹爪开合/stall、末端速度/曲率事件切出关键帧；再对同任务/同部位跨演示求解 $E_{d,k}\approx F_dK_k$ 的 SE(3) 束调整，得到共享关键位姿 $K_k$ 与各演示物体帧 $F_d$；最后用离线立体/腕部点云与功能轴模板消除规范自由度并给置信度。
+- **为什么新**：数据没有 6D 标签，却有精确的机器人末端轨迹；FrameMine 把“演示”变成“6D 监督”，且不依赖人工逐帧标注或 CAD。与 EquiKey 的初始点云关键位姿不同，它直接从运动轨迹反推物体功能帧。
+- **产出**：伪 6D 帧/关键位姿数据集与置信度、事件切分器、SE(3)-BA 脚本、人工审计子集（预计 5 任务×~40 关键帧）。
+- **成功假设/指标**：人工抽检中位平移误差 ≤1.5cm、旋转误差 ≤8°；≥70% 伪标签高置信；跨演示关键位姿方差显著低于原始绝对位姿方差。
+- **风险**：规范自由度/视觉锚点错误；用多演示一致性 + 语义轴先验 + 置信过滤，失败则降级为“接触点+单轴”版本。
+
+### V3（P1）LangFrame：语言指令到功能帧/原语的轻量编译器
+
+- **核心**：利用每任务 5 条同义指令，离线由 LLM 起草 + 人工抽检形成 32 任务语言程序模板，再蒸馏到小型文本编码器/分类头；在线输出 `(任务/物体, 功能部位, 手臂, 原语序列, 帧类型, 容差)`，延迟 <10ms。无需在线 LLM；对同义改写下保持同一程序，对未见改写用同义增强/槽位解析泛化。
+- **为什么新**：现有 VLA 多把整句语言当全局条件；LangFrame 显式把语言变成“选哪个功能帧、用哪个原语”的结构化接口，并与 D-SKILL 共享词表。
+- **产出**：`frame_ontology.json`、32×5 程序标注与审计、轻量编译器、语言扰动测试集。
+- **指标**：32×5 指令程序一致率 ≥95%；同义指令一致率 ≥95%；人工审核模板无系统性错误；额外延迟 <10ms。
+- **风险**：把任务模板写成隐式任务专家（合规/泛化问题）——只作为共享功能本体/语言提示，不做每任务模型；保留无模板解析回退。
+
+### V4（P1）FrameGuard：闭环 6D 帧滤波、验证与不确定性回退
+
+- **核心**：维护活动帧的 $\{F_t,\Sigma_t,\text{mode}\}$。mode：静态物体（保持并在不确定/场景变化时重估）、随夹爪/被抓物（由抓取时偏移 $E_g^{-1}F_g$ 复合）、关节轴（沿 $z_f$ 更新角度）、人工扰动（残差大→失效并重检）。当帧不确定度高或预测相对位姿长期不收敛时，回退到基座 VLA 绝对动作/旧轮保护策略。
+- **为什么新**：EquiKey 等一次性关键位姿在动态/人为干扰下脆弱；FrameGuard 把 6D 帧作为可验证状态而非一次性预测，并与末端位姿执行闭环。
+- **产出**：帧图/状态机、SE(3) 残差校验、与 D-SKILL 进度/VIT 的接口。
+- **指标**：6D 帧误差 p95、干扰后重锚成功率、无进展检测延迟、回退后不劣于基座、额外延迟 <5ms。
+- **风险**：关节物体/遮挡跟踪漂移；用不确定性门控 + 重检，必要时对变形物退化为局部点/关键点帧。
+
+---
+
+## 5. 优先级与押注判断
+
+| 创新点 | 预期收益 | 证据强度 | 成本 | 风险 | 优先级 |
+|---|---|---|---|---|---|
+| V1 LAF-6D | 高：动作几何表示/对位接触 | 高（榜单低分任务+步骤分差+末端位姿丰富） | 中（帧头+VLA 适配） | 中高（伪标签/未见物体） | **P0 旗舰** |
+| V2 FrameMine | 高：提供 6D 监督，决定 V1 上限 | 中高（轨迹丰富、事件可检测） | 中（离线束调整+3D 视觉） | 中（规范自由度/锚点） | **P0 先做** |
+| V3 LangFrame | 中：指令鲁棒/部位选择 | 高（5 条同义指令；不增在线成本） | 低（小模型/模板） | 低中（合规需按共享本体处理） | **P1，V1 并行** |
+| V4 FrameGuard | 中高：动态/干扰/恢复 | 中（EquiKey 一次性预测局限；人为扰动轴存在） | 低–中（状态机+残差） | 中（跟踪漂移） | **P1，V1 后集成** |
+
+**最值得押注：V2→V1 主链，V3 随行。** 先把 FrameMine 伪帧做得可审计、可复现，再证明相对末端动作在头部低分任务上优于绝对动作；不要同时在第一版铺开完整语言生成和复杂关节跟踪。
+
+---
+
+## 6. 当前最大风险
+
+1. **伪 6D 帧的规范自由度与视觉锚点错误**：仅有末端轨迹时，帧可整体左乘任意常数而不改变观测；必须用功能轴本体/语义先验和离线立体/腕部几何锚定，且保留“仅关键位姿、不做显式物体姿态”的降级。
+2. **API 无 depth/标定的现实差距**：需要用 `uni_calib` 固定标定 + 立体匹配；若评测机不一致/立体失败，不确定度门控回退到基座 VLA；并评估单目蒸馏头。
+3. **未见物体与变形物**：功能帧本体按“功能部位”而非实例训练（把手/端口/拉链头/瓶盖），在 5 轴评测的“未见物品”上做专门留出测试；变形物只用局部/端点帧，不强行刚性 6D。
+4. **合规不确定性**：额外的共享帧估计器是否被视为“多模型”未明；主方案尽量共享 VLA 主干/蒸馏为帧 token，保留“离线教师只生成伪标签、在线仅单一通才策略”的回退。
+5. **增益是否超过评测噪声**：排行榜/公开复盘显示小样本波动大；必须固定留出集、配对场景、足够 episodes，并报告置信区间；先杀入低分接触任务，再谈全量。
+6. **工程接口风险**：末端位姿字段单位/四元数约定、左右臂映射、EE 动作与关节动作切换需先做契约测试；不要等模型训练完才发现坐标系错。
+
+---
+
+## 7. 下一轮待验证（按顺序）
+
+1. **接口/标定核验**：读取 `unibot_submission` 最新版，确认 `ee_pose_gripper_base` 的 6 维定义、双臂/夹爪动作拼接、`control_space` 选择；用 `uni_calib` 验证头 stereo 深度和腕部手眼是否与数据/接口图像一致。
+2. **FrameMine 原型**：选 5 个代表任务（`Plug In Ethernet`、`Unlock`、`Open Pill Bottle`、`Hang the Cup`、`Organize Stationery`）跑事件分段 + SE(3) 束调整，人工抽检 ~50 关键帧，测量伪帧误差与置信校准。
+3. **表示学习小实验**：离线验证相对帧动作 vs 绝对动作在 held-out 演示上的误差及合成 SE(3) 变换等变性；先不训练大 VLA。
+4. **语言编译审计**：生成 32×5 的 LangFrame 模板，检查同义一致与错误槽位，测试无模板回退。
+5. **VLA 适配 PoC**：用可用公开底座（如低成本 VLA/LoRA 基线）接入帧相对动作头，比较 B0 绝对动作、B1 +LangFrame、B2 oracle 帧、B3 学到的帧；通过小规模真机/回放看插入/旋转任务。
+6. **合规确认**：向官方/规则确认共享辅助网络、外部预训练和蒸馏模型边界；同时准备“单网络自包含”版本。
 <!-- IDEA:END -->
 
 ## 0. 本轮产物概览
