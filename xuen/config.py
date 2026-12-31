@@ -308,9 +308,12 @@ def _validate(cfg: Config) -> None:
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
     _validate_timeout(agent.timeout, "agent.timeout")
+    # 校验命令模板真正能送达提示词（$prompt/$prompt_file 会被实际替换）
+    # 仅在命令非空时校验；空命令由调用方处理
     if agent.command:
-        if not _has_valid_prompt_placeholder(agent.command) and not _has_valid_prompt_file_placeholder(agent.command):
-            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
+        from xuen.agents import command_receives_prompt
+        if not command_receives_prompt(agent.command):
+            raise ValueError("agent.command: 必须包含会被实际替换的 $prompt 或 $prompt_file 占位符")
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -500,32 +503,32 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
 
     # cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
     # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
-# cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
-# 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
     if has_valid_prompt and not has_valid_prompt_file:
-        raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
-    # 如果命令中含有 $ 标记但没有有效的 $prompt_file，也必须报错
-    if re.search(r'\\$', command) and not has_valid_prompt_file:
         raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
 
     # 只有包含有效 $prompt_file 才做元字符校验（路径会被插入）
+    # 若命令含 $ 但无有效占位符（如 $$prompt_file），不做元字符校验，
+    # 因为路径不会被插入；但这类配置会在 _validate 阶段被拒绝
     if not has_valid_prompt_file:
         return
 
     _META_RE = re.compile(r'[&|<>"`]')
-    # 检查原始 workspace 与解析后的路径
+    # 检查原始 workspace 与解析后的路径（含符号链接目标）
+    # 使用 os.path.realpath 跨平台解析符号链接，避免 pathlib.Path 在 os.name=nt 时变为 WindowsPath 导致无法解析
     paths_to_check = [workspace]
     try:
-        resolved = Path(workspace).resolve()
-        paths_to_check.append(str(resolved))
+        resolved = os.path.realpath(workspace)
+        paths_to_check.append(resolved)
     except Exception:
-        # If resolution fails or path is a symlink, check symlink target manually
+        # If resolution fails, try to get the symlink target manually
         try:
             if os.path.islink(workspace):
                 target = os.readlink(workspace)
+                # Resolve the target relative to the parent directory
                 target_path = os.path.join(os.path.dirname(workspace), target)
                 paths_to_check.append(target_path)
         except Exception:
+            # If still fails, continue (original path will be checked)
             pass
     for path in paths_to_check:
         if _META_RE.search(path):
