@@ -2,770 +2,481 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · 第 7 轮（灵感词：论文发表 / 开源硬件）
+# 灵感循环 · UniBot 世界挑战赛 · 第 1 轮（灵感词：需求洞察 / 演示方案 / 续航能力）
 
-> 检索日期：2026-12-31。本轮承接 R6-CFV-SR（第 6 轮产物），引入 **论文发表**、**开源硬件** 两个灵感词，构建 **R7-CFV-SR**（Open-Hardware Fleet & Replicable-Claim Causal Foundation VLA）框架。
-> 编号说明：状态文件产物区已至 R6（定义 57、引理 43、假设 A18、基线 B27）。本轮按 **第 7 轮** 执行，全部编号顺延前轮，采用"迭代改进而非推倒重来"原则。
+> 检索日期：2026-12-31。本题为独立新赛道，按第 1 轮重新立项；状态文件中旧的 R7-CFV-SR 内容与本题无关，不沿用其编号与假设。
 
-## 1. 直觉与动机
+## 0. 一句话判断
 
-### 直觉
+UniBot 当前不是「再堆一个更大的 VLA」的问题，而是**在 180 秒真机时限、单一通才模型、五类已知泛化轴和自托管在线推理约束下，把 33k 条专家演示压缩成可复用子技能、可判定进度和可调度时间预算**的问题。头部公开成绩仍只有约 30% 成功率，最值得押注的是 **D-SKILL（演示驱动的共享子技能与进度编译器）+ ENDURE（时限感知运行时）** 的组合。
 
-R6 已把系统推进到「结构化因果世界模型 SCWM-HT + 层级任务分解 HTD + 综合指标 CMS + 标准化基准 BSP + 子任务适配器精化」的完整工程闭环，但它在自检中留下了两个制度性缺口，后者甚至是 R6 自认的最大风险：
+## 1. 思考过程（可审计摘要）
 
-**问题 1：真值来源的孤岛（Sim2Real 天花板的制度成因）**
-R6 的 Sim2Real Gap 只能靠单实验室的实机子集（1950 Episode/周 ≈ 40 机器小时）来测量和部分修正。原因不只是物理引擎建模偏差，更是 **真实数据只来自一个实验室的少数硬件实例**：
-- 仿真单点真值无法覆盖真实世界的硬件个体差异（制造公差、装配误差、磨损、校准漂移）；
-- 同一份 SCWM-HT 适配器无法回答"换一台同型号开源硬件，或社区改版后的硬件，转移分布是否仍成立"；
-- 单实验室的实机成本随弱子任务数非线性增长（R6 已知风险），无法支撑跨实例、跨版本的持续验证。
+1. **先读赛制而不是先想模型**：规则限定仅多任务通才模型赛道，单一模型覆盖 32 个任务；每任务 10 次（位置 / 干扰物 / 背景 / 未见物品 / 人为干扰各 2 次）；单次 180 秒超时失败；先按 32 任务平均成功率、再按平均步骤分排序；模型由选手自托管并通过远程 API 接入。由此得到三个硬需求：**长尾任务覆盖、过程分、稳定在线推理**，而不只是单任务抓取精度。
+2. **再拆演示数据**：公开数据是 32 个任务的真机遥操作演示，约 3.3 万条、1828 万帧、4 路 640×480@30fps 相机（LeRobot v3.0）。这些演示只有任务级标签，没有步骤/技能标签；但头部实践证明「子任务提示」在 32 任务下远胜「整任务提示」，而进一步的瓶颈变成「何时完成当前子任务、何时切换」。
+3. **看头部与失败案例**：TabTabTab 自报成功率 31.6%、步骤分 52.1，靠 FLUX 3 Action（7B WAM）+ Qwen3.5-9B LoRA 编排器；编排器选对下一步容易（93.7%），难的是判定步骤结束（早期仅 17% 会切换，最终做到 90%）。palontologist 的审计则暴露了更基础的问题：32 任务中 10 个任务的夹爪 supervisor 实际未触发、9 个任务用分位数切阶段导致标签错误、13 个任务后两阶段没有视觉。另有低成本 LingBot-VLA LoRA 基线（单张 4090、10k steps）说明底座微调本身已不是唯一门槛。
+4. **把「演示方案」拆成两层**：一层是**数据层的演示**——轨迹天然包含跨任务重复的 reach / grasp / lift / transport / release 结构，可用事件信号自动分段并共享词表；另一层是**评测层的演示/提交方案**——需要本地复刻远程 API、端口隔离、动作 chunk、状态堆叠、延迟与 8 路并发，否则会把评测基础设施 bug 误判成模型问题（TabTabTab 早期 0% 就来自服务端 prompt、相机布局、归一化与仿真配置错误）。
+5. **把「续航能力」拆成三层**：机器人电池/热管理是物理续航；180 秒是任务续航；自建推理服务 8 路并发约 4 小时是算力续航。选手不能直接控制换电，但可以让策略**少绕路、少抖动、少无效重规划、在剩余时间不足时及时切换/降级/终止**，并用缓存与 any-time 推理把 P95 延迟压进预算。
+6. **收敛创新点**：优先选择「不换底座、低算力可验证、能直接改善排行榜指标」的改动。最终保留 6 个点：D-SKILL（U1）、ENDURE（U2）、RETRO（U3）、AXIS（U4）、LEDT（U5）、CONTACT（U6）。其中 U1+U2 为旗舰组合，U5 是先决验证设施，U3/U4/U6 作为增益模块按结果决定是否加入。
 
-**问题 2：研究证据链不可审计（自报基准的信任赤字）**
-R6 的 BSP 表格、Leaderboard、回归门控全部由本实验室生成与维护：
-- 没有**事先承诺**的评测协议，存在"看到结果后再选指标/种子/边界"的 p-hacking 空间；
-- 没有可独立执行的**制品包**，代码提交、环境、硬件校准、分析脚本不一致时，结果不可复现；
-- 没有**外部反例通道**，社区发现某个失败场景（如特定摩擦/负载/磨损组合）时无法正式挑战已有声明；
-- 只有"通过/未通过"的内部结论，没有对声明状态（supported / refuted / underpowered / superseded）的生命周期管理。
+## 2. 赛场硬约束与已知事实
 
-**问题 3：硬件条件性缺失**
-R6 的 SCWM-HT 只按子任务条件化（$\Delta f_{sub}$），不按硬件实例条件化：
-- 校准参数、执行器响应、传感器偏置、磨损状态从未进入世界模型的条件变量；
-- R6 的消失/适配器无法表达"这台机器的动力学偏移"，跨硬件迁移只能重训；
-- 开源硬件的核心价值（可声明、可版本化、可复现的硬件配置）被浪费。
+| 维度 | 已核实事实 | 来源 |
+|---|---|---|
+| 赛制 | 32 个桌面操作任务；单一通才模型，禁止按任务混用多个模型；架构不限；单任务测试不计分 | 规则手册（中/英） |
+| 评测 | 每任务 10 次；五类泛化各 2 次；单次上限 180 秒，超时失败；按平均成功率→平均步骤分→提交时间排序 | 规则手册 |
+| 接口 | 官方提供 `unibot_submission` 模板；模型自托管，评测器远程调用；连续端口、N 路并发、共享模型后端但状态隔离 | 官方提交仓库 |
+| 数据 | 32 任务集合；33,276 episodes、约 1828 万帧；4 路相机 640×480@30fps、AV1；LeRobot v3.0、Apache-2.0 | Hugging Face 集合/数据卡 |
+| 头部公开成绩 | TabTabTab 自报 31.6% 成功率、52.1 步骤分；32 个任务中 19 个至少成功一次 | TabTabTab 博客 |
+| 榜单快照 | 搜索索引摘录（未能用登录态在实时 JS 页复核）：#1 MolmoAct/DexHacker 29.7%、#2 WALLOSS/Generalist Robotics 28.5%、#3 DreamZero/World Model Lab 27.9% | 搜索索引 / 官方排行榜页 |
+| 头部方法 | FLUX 3 Action（7B WAM）+ Qwen3.5-9B LoRA 编排器；编排器每 16 ticks（约 0.5s）选子任务；FLUX 32 步计划但向评测器报 16 步以换取每 0.5s 重看 | TabTabTab 博客 |
+| 关键消融 | 32 任务下整任务提示 0/100 完成，子任务提示 31/100；编排器下一步选择 93.7%，步骤完成切换率从早期 17% 提升到 90% | TabTabTab 博客 |
+| 主要瓶颈 | 接触密集任务、步骤切换/终止、视觉与动作抖动、真机评测波动、延迟与并发、数据长度不均 | TabTabTab / palontologist |
+| 低成本基线 | LingBot-VLA 2.0 LoRA（6.3B 级底座，rank 64，10k steps，单张 RTX 4090，约 0.35s/50-step chunk） | HF 模型卡 |
+| 物理续航 | G1 官方标称约 2 小时、9000mAh 快拆电池、54V 5A 充电；评测 8 台并行约 4 小时，必然依赖换电/轮换（规则未细述） | Unitree 官网/支持页 + TabTabTab |
 
-**核心洞察**：R7 不再只增加一个新的算法模块，而是升级“机器生产真值与验证声明的基础设施”：
-- **开源硬件 → 车队真值（Fleet Truth）**：把每台开源机器人视为一个带**硬件清单**的实例；社区在隐私保护下贡献带硬件条件标签的真实转移数据，形成 **Fleet Dynamics Corpus**，将"单仿真真值"扩展为"社区车队真值"。SCWM-HT 升级为 **硬件条件化 Fleet-SCWM**，硬件差异显式建模为 $\Delta f_{hw}$，跨实例迁移由硬件距离门控。
-- **论文发表 → 可复制声明（Replicable Claim）**：把每条算法性能结论写成 **预注册声明对象 PCO**（假设、指标、非劣效边界、协议哈希、种子、分析计划、时间戳），实验前上链式提交；实验后产出可一键重放的 **制品包 AP**；接受外部**红队反例挑战**与独立实验室**复制**；证据进入只追加账本，Leaderboard 排序纳入 **复制评分 $R_{score}$** 与声明覆盖率。
+> 榜单名次与团队方法仅能由搜索索引/公开博客推断，**不能当作官方确认的完整技术方案**；榜单完整 4–10 名与官方 Top 解法仍待核实。
 
-### 与前六轮的承接关系
+## 3. 瓶颈诊断：证据 → 机会
 
-- **承 R1**：路线图调度从"单机技能组合"升级为"车队覆盖感知的数据采集调度"——优先选择最能降低声明不确定性的硬件实例/场景；
-- **承 R2**：因果图节点增加"硬件配置/实例"因果变量，逆向投影思想用于定位"硬件导致的转移偏差"；
-- **承 R3**：域鲁棒性从"场景分布漂移"扩展为"跨硬件实例分布漂移"，$\Delta f_{hw}$ 为显式漂移项；
-- **承 R4**：力控嵌入与校准参数 $\theta_{cal}$ 共同作为硬件条件输入；
-- **承 R5**：SCWM 升级为 Fleet-SCWM，能耗与力控监控保留；硬件实例影响能耗模型 $\hat P(k_m, o_e, h)$；
-- **承 R6**：HTD 不变；CMS 扩展复制/审计维度；BSP 升级为"预注册协议 + 制品包 + 外部复制 + 红队挑战"的 **可审计基准协议 CEP**。
+| 瓶颈 | 证据 | 机会 |
+|---|---|---|
+| B1. 指令粒度过粗 | 32 任务整任务提示 0/100；子任务提示 31/100；FLUX 也复现同类差异 | 用演示自动构建跨任务共享子任务词表，而不是手工给每个任务写脚本 |
+| B2. 步骤边界与进度判定 | 编排器选对下一步 93.7%，但早期仅 17% 会离开已完成步骤；最终才 90% | 训练任务无关的进度/终止 critic，自动识别阶段完成与切换时机 |
+| B3. 阶段标签噪声 | palontologist 审计：9 个任务用分位数切阶段导致标签错误；10 个任务 supervisor 失效；13 个任务后两阶段盲跑 | 用夹爪事件/接触/抬升等物理事件重新分段，先修标签再训练 |
+| B4. 泛化轴已知但未显式审计 | 五类泛化各 2 次，是固定评测分布 | 建立按泛化轴分桶的数据覆盖审计与定向增广，而不是盲目堆数据 |
+| B5. 180 秒 + 8 路并发 | 头部用 24 张 H20 服务 8 台机器人，单次策略调用约 1s；agentic LLM 因思考时间过长被放弃 | 时限感知调度：缓存复用、any-time 重规划、级联策略、超时前保守收尾 |
+| B6. 抖动与接触失败 | 策略指令方向反转率 61–69%，人类遥操 <1%；真机四抽头平滑滤掉高频抖动；夹爪故障与接触密集任务失分 | 训练时加急动度/动作平滑约束；运行时做接触验证与释放门控（不按任务写死） |
+| B7. 评测工程风险 | 头部早期 0% 来自服务端 prompt/相机/归一化/仿真配置错误；palontologist 的 bug 导致假阳性分数 | 本地复刻评测器契约的数字孪生与回放门禁，提交前必须过 conformance |
 
-## 2. 形式化定义
+## 4. 本轮创新点清单
 
-### 定义 58（开源硬件清单 OHM 与硬件距离）
+### U1（P0，旗舰）D-SKILL：演示驱动的共享子技能与进度编译器
 
-一台真实本体实例的 **开源硬件清单** 为结构化对象：
+- **核心想法**：从 32 任务遥操作演示中自动发现物理事件边界（夹爪开合、接触停滞、抬升、运输、释放等），分段后做跨任务聚类，形成共享子技能词表（如 `reach`、`grasp_lift`、`transport`、`place_release`、`unlock_turn`、`insert`），再用 VLM 给片段生成统一格式的子任务提示，并训练一个轻量进度/终止 critic。
+- **为什么新**：头部仍主要靠人工/脚本编排子任务，且步骤结束判定是公开的最大难点；palontologist 证明朴素的按分位数切阶段会把标签切错。D-SKILL 把「分段—共享词表—进度判定」做成自动、可复用的数据编译器，不增加新本体数据，也不为 32 个任务各训一个专家。
+- **产出**：`subtask_segments.jsonl`、共享技能词表、片段级标签、进度 critic（输入多视角+本体状态+当前子任务，输出进度∈[0,1]与完成概率）、以及给任务策略的子任务 prompt 序列。
+- **训练/推理成本**：CPU 事件分段 + 小 VLM 批量标注 + 轻量 critic；可在 1–4 张 GPU 上完成，不要求重训 7B 底座。
+- **验证指标**：held-out 演示边界 F1、跨任务同义片段聚类纯度、下一步子任务预测准确率、进度 ECE、下游策略在固定预算下的成功率/步骤分提升。
+- **主要风险**：接触密集任务（Unlock、ZipUp、SyringeWaterTransfer、PickOutBatteries）的边界信号弱；自动标注噪声可能反噬策略；隐藏步骤分口径与自动进度不一致。
+- **Go/No-Go**：边界 F1 ≥0.80 且下游回放/真机小样本较整任务提示提升 ≥3 个百分点，否则回退到人工种子词表 + 半自动标注。
 
-$$h = \big(\mathrm{BOM}, \mathrm{fw}, \mathrm{act}, \mathrm{sen}, \theta_{cal}, \mathrm{tol}, w, \mathrm{prov}\big)$$
+### U2（P0）ENDURE：180 秒与在线推理的时限感知运行时
 
-分别表示物料清单（含 CAD/供应批次）、固件哈希、执行器模型、传感器模型、标定参数、公差区间、磨损状态与来源链。定义硬件特征嵌入 $\phi_H(h)$ 与**硬件距离**：
+- **核心想法**：把剩余时间、进度 critic 输出、近期延迟与缓存状态纳入运行时决策：继续执行当前 chunk、提前重规划、切换到下一个子任务、启用更快/更保守的回退，或在时间不足时执行「完成当前可得分步骤并安全收尾」。同时实现 chunk 缓存与「对外报短 chunk、内部复用长计划」的契约技巧，并做 8 路并发/长稳测试。
+- **为什么新**：公开头部只在工程层面零散使用缓存与 16/32 步技巧；agentic LLM 因太慢被放弃。ENDURE 把时间作为一等约束，统一管理重规划频率、延迟 SLA、缓存与保守回退，直接针对超时失败与步骤分。
+- **验证指标**：超时率、P95/P99 单次调用延迟、每任务重规划次数、缓存命中率、180 秒内完成率、步骤分、8 路并发 4 小时掉线/错误率。
+- **风险**：缓存计划遇到人为干扰会过期；过度保守会丢步骤分；接口可信度指标可能对异常延迟/动作规律性敏感，不能以作弊方式刷延迟。
+- **Go/No-Go**：P95 端到端调用 ≤1.2s（或按官方预算调优）、8 路 4h 无超时/掉线、固定检查点下超时率相对基线下降 ≥30%，且成功率不降。
 
-$$d_H(h, h') = \big\| \phi_H(h) - \phi_H(h') \big\|_1 + \lambda_{cal}\big\|\theta_{cal}-\theta'_{cal}\big\| + \lambda_{wear}\big\|w-w'\big\|$$
+### U3（P1）RETRO：检索增强的技能记忆与失败回退
 
-当 $d_H(h,h')\le \rho_H$ 时称两实例为 $\rho_H$-等价，记 $h \sim_{\rho_H} h'$。清单带哈希链：$\mathrm{hash}(h)$ 覆盖所有字段与父版本哈希，任何篡改可检测。
+- **核心想法**：按 D-SKILL 片段建立多模态索引（视觉嵌入 + 本体状态 + 技能标签），测试时检索最近片段作为子目标/动作先验/重试建议；利用公开 live-flight 失败数据做检索式回退，但不做低层动作硬拼接。
+- **验证指标**：检索 top-k 技能纯度、OOD 场景检索置信度校准、检索增强后的步骤分提升；延迟增量必须 <50ms。
+- **风险**：OOD 检索自信错误、动作空间不对齐、缓存污染；只作为提示/子目标/重排，不直接替代策略。
 
-### 定义 59（车队动力学语料 FDC）
+### U4（P1）AXIS：五类泛化轴的覆盖审计与定向增广
 
-**车队动力学语料** 为带硬件条件与来源证明的分布式转移集合：
+- **核心想法**：用开放词表检测/分割与状态变化审计训练演示在位置、干扰物、背景、未见物品、人为干扰五轴上的覆盖；按缺口重采样/增广（背景替换、干扰物叠加、颜色/形状/材质扰动、手部遮挡模拟）。不改变评测协议，只用于训练与本地验证。
+- **验证指标**：分轴成功率与覆盖率、OOD 轴增益、合成伪影导致的性能下降。
+- **风险**：合成数据伪影、真实未见物品分布未知、可能泄漏公开演示布局；优先做视觉增广，物理接触增广谨慎。
 
-$$\mathcal{D}_{fleet} = \big\{ (s_i, a_i, s'_i, h_i, \mu_i, \mathrm{proof}_i) \big\}_{i=1}^{N_f}$$
+### U5（P0/P1 先决设施）LEDT：本地评测数字孪生与契约测试
 
-其中 $\mu_i$ 为来源/信任元数据（实验室 ID、时间、隐私预算、协议版本），$\mathrm{proof}_i$ 为供方对清单与采样的签名。支持差分隐私补贴与按硬件簇的联邦统计；定义硬件覆盖半径：
+- **核心想法**：复刻官方提交接口与评测流程：多端口连续起服、msgpack 消息、4 路相机顺序/尺寸、状态字段与归一化、action chunk、temporal stacking、图像 resize、180 秒时钟、8 路并发；接入 Unitree IK 与四抽头平滑，做回放式本地评测和提交前 conformance 门禁。
+- **为什么重要**：头部和 palontologist 的教训都说明，大量「模型不行」其实是服务契约/数据管线/评测配置错误。
+- **验证指标**：接口契约测试全通过；回放分数与真机分数秩相关；配置错误可被门禁拦截；8 路 4h 稳定性。
+- **风险**：代理指标与隐藏评测偏差；平滑/IK 细节与官方实现有版本差。
 
-$$\rho_{cov}(\mathcal{D}_{fleet}) = \sup_{h \in \mathcal{H}_{target}} \min_{i: \exists (s,a,s',h)} d_H(h, h_i)$$
+### U6（P2）CONTACT：任务无关的接触验证与技能反射层
 
-### 定义 60（车队条件化世界模型 Fleet-SCWM）
+- **核心想法**：在策略 chunk 之上加轻量接触/夹爪宽度/抬升/滑移监测与释放门控，针对 Unlock、PlugInEthernet、SyringeWaterTransfer、ZipUp、PickOutBatteries 等接触密集任务；所有信号来自本体状态与视觉，不为单任务训练专家模型。
+- **验证指标**：接触密集任务成功率、误触发/漏触发、夹爪 stall 恢复率；**必须保持在单通才系统内**，并先确认规则对「通用底座 + 通用运行时反射」的接受边界。
+- **风险**：G1 无直接力/触觉信息，只能依赖夹爪宽度、电流/位置与视觉；过度门控会拖慢/卡死。
 
-在 R6 的 SCWM-HT 上增加硬件适配器 $\Delta f_{hw}$：
+## 5. 优先级与组合判断
 
-$$f_\theta^{fleet}(s' \mid s, a, h) = f_{base}(s,a) + \Delta f_{(o_e,k_m)}(s,a,\phi_e^{force}) + \Delta f_{sub}(s,a,sub) + \gamma\big(d_H(h,h_{ref})\big)\,\Delta f_{hw}(\phi_H(h), s, a)$$
+| 创新点 | 预期收益 | 证据强度 | 算力/工程成本 | 风险 | 优先级 |
+|---|---|---|---|---|---|
+| U1 D-SKILL | 高：步骤分+成功率 | 高（头部消融） | 低–中 | 中 | **P0** |
+| U2 ENDURE | 高：超时/步骤分 | 高（180s 硬约束） | 低 | 中 | **P0** |
+| U5 LEDT | 中–高：避免假失败 | 高（公开踩坑） | 低 | 中 | **P0（先做）** |
+| U3 RETRO | 中 | 中 | 低–中 | 中 | P1 |
+| U4 AXIS | 中–高（泛化） | 中 | 中–高 | 中 | P1 |
+| U6 CONTACT | 高（长尾任务） | 中–高 | 中 | 高 | P2 |
 
-其中 $\gamma(d)=\exp(-d/\rho_H)$ 为距离门控，$h_{ref}$ 为当前近邻实例；训练目标在 $\mathcal{D}_{demo}\cup\mathcal{D}_{on}\cup\mathcal{D}_{fleet}$ 上联合，硬件适配器仅拟合残差，跨实例先验按 $d_H$ 加权。
+**最值得押注**：**U1 + U2**。理由是它们直接命中公开证据里最大的两个可控杠杆（子任务/切换与 180 秒运行时），不依赖重新预训练超大 WAM，且能在有限算力下先做出可证伪的离线/回放/单任务真机结果；U5 作为先决设施保证评测不被工程 bug 污染。若只做一件事，先做 **D-SKILL 的自动分段 + 进度 critic**；若只加一个工程杠杆，加 **ENDURE 的时限感知调度与缓存**。
 
-### 定义 61（Sim2Real Gap 的分解）
+## 6. 当前最大风险
 
-将真实分布与仿真分布的差距分解到车队真值：
+**风险不是算法不够大，而是「自动分段/进度标签不可靠 + 180 秒级真机预算内无法快速验证」的复合风险**：如果 D-SKILL 在接触密集任务上边界 F1 低、自动标签噪声大，或者本地 LEDT 代理与官方隐藏步骤分/评测器偏差过大，那么离线提升无法转化为真机榜单分数；同时 32 任务×10 次评测机会稀缺，错误的进度 critic 或过度保守的 ENDURE 可能让所有任务在 180 秒内更频繁地卡在中间步骤。缓解方式是先用小任务和已有公开回放做门禁，分阶段只放行可复现增益，保留整任务提示 + 固定子任务脚本的基线回退。
 
-$$W_1(P_{real}, P_{sim}) \le \underbrace{W_1(P_{real}, P_{fleet})}_{\text{车队覆盖残差}} + \underbrace{W_1(P_{fleet}, P_{sim})}_{\text{仿真-车队偏差}}$$
+## 7. 下一轮待验证
 
-在覆盖半径 $\rho_{cov}$ 与 $N_f$ 条件下，第一项由覆盖与样本量控制；第二项成为可被跨实例数据直接校准的量，而非只能"相信仿真器"。这为 R6 的硬天花板提供了**可测量的缓解路径**。
-
-### 定义 62（预注册声明对象 PCO）
-
-一条研究**预注册声明**为元组：
-
-$$C = \big(\mathrm{id},\, H,\, m,\, c,\, \Delta,\, \mathrm{hash}(\pi),\, \mathcal{P}_{seed},\, \mathcal{A}_{plan},\, t_0,\, \mathrm{commit}_{prior}\big)$$
-
-其中 $H$ 为可证伪假设，$m$ 为指标（取自 CMS 或复制指标），$c$ 为对照基线，$\Delta$ 为非劣效/效应边界，$\pi$ 为评测协议，$\mathcal{A}_{plan}$ 为预先声明的分析计划。声明在实验运行**之前**提交，得到承诺哈希：
-
-$$\mathrm{commit}(C) = \mathrm{HASH}\big(C \,\|\, \mathrm{commit}_{prev}\big)$$
-
-声明状态机：registered → running → {supported, refuted, underpowered, superseded}。所有状态变更写入只追加证据账本（append-only ledger），不可回改。
-
-### 定义 63（制品包与复制评分）
-
-**制品包**：
-
-$$AP = \big(\mathrm{code\_commit},\, \mathrm{env\_lock},\, h,\, \pi_{sim},\, \mathcal{P}_{seed},\, \mathcal{A}_{plan},\, \mathrm{cert}\big)$$
-
-要求一键重放（one-click replay）且输出可校验证书 $\mathrm{cert}$。独立实验室 $\ell$ 对声明 $C$ 的**复制成功指示**：
-
-$$R_\ell(C) = \mathbb{1}\big[\, \mathrm{sign}(\hat\theta_\ell)=\mathrm{sign}(\hat\theta_0) \,\wedge\, \mathrm{CI}_\ell \cap \mathrm{CI}_0 \neq \varnothing \,\wedge\, \text{效应落在等价边界 }\Delta\text{ 内} \big]$$
-
-**复制评分** $R_{score}(C) = \frac{1}{L}\sum_{\ell=1}^{L} R_\ell(C)$（跨 $L$ 个独立实验室/硬件实例），并定义 **制品完备度** $A_{comp}(C)$ 与 **声明-代码覆盖度** $A_{cov}(C)$。
-
-### 定义 64（红队反例挑战）
-
-任意第三方可提交**反例挑战** $z=(scenario, h', \mathcal{P}_{seed}, \text{expected failure})$；系统在声明的协议下重放，若在预注册的判定规则下产生与声明冲突的显著结果，则声明状态更新为 refuted/superseded，并将该场景纳入下一轮基准与主动采集目标。
-
-## 当前最大风险
-
-**制度性开销与参与度不足的共谋**：开源硬件清单/预注册/制品包/复制评分要求社区持续贡献带校准与来源证明的真实数据并执行独立复制；若硬件文档质量参差、隐私/校准成本高、外部实验室无激励，则 $\mathcal{D}_{fleet}$ 覆盖稀疏、$R_{score}$ 样本不足，R7 会退化为"更繁琐但仍自说自话的 R6"，Sim2Real 上限并未真正突破。
+1. 读取官方任务 wiki（任务介绍）与提交模板，补齐每任务步骤分细则、相机/字段/端口契约、换电与评测时序。
+2. 复核排行榜 4–10 名与头部团队公开材料，确认头部是否已经使用自动分段/共享子任务。
+3. 在公开 33k 演示上跑事件分段原型，量化边界一致性与跨任务片段聚类；先挑 5 个代表任务（HangCup、ColorArrangement、Unlock、PlugInEthernet、SyringeWaterTransfer）。
+4. 搭建 LEDT 最小闭环与 8 路并发压测，验证「接口 bug 不是模型 bug」。
+5. 评估外部数据（如 2026-09 Unitree 额外 Dex1 数据、HubEgo-100K、UnifoLM-WLA）是否被规则允许，以及是否值得纳入 U4。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-## 1. 符号定义总表（本轮新增）
+## 0. 本轮产物概览
 
-| 符号 | 含义 | 来源 |
-|------|------|------|
-| $h = (\mathrm{BOM},\mathrm{fw},\mathrm{act},\mathrm{sen},\theta_{cal},\mathrm{tol},w,\mathrm{prov})$ | 开源硬件清单（OHM） | 定义 58 |
-| $d_H(h,h')$ | 硬件距离（特征嵌入 + 校准差 + 磨损差） | 定义 58 |
-| $\rho_H$ | 硬件等价半径（距离门控尺度） | 定义 58 |
-| $\mathcal{D}_{fleet}=\{(s_i,a_i,s'_i,h_i,\mu_i,\mathrm{proof}_i)\}$ | 车队动力学语料（FDC） | 定义 59 |
-| $\rho_{cov}(\mathcal{D}_{fleet})$ | 目标硬件空间上的车队覆盖半径 | 定义 59 |
-| $f_\theta^{fleet}(s'\mid s,a,h)$ | 硬件条件化世界模型（Fleet-SCWM） | 定义 60 |
-| $\Delta f_{hw}$ | 硬件残差适配器（低秩，由 $d_H$ 门控） | 定义 60 |
-| $C=(\mathrm{id},H,m,c,\Delta,\mathrm{hash}(\pi),\mathcal{P}_{seed},\mathcal{A}_{plan},t_0,\mathrm{commit}_{prior})$ | 预注册声明对象（PCO） | 定义 62 |
-| $\mathrm{commit}(C)$ | 链式承诺哈希（只追加证据账本） | 定义 62 |
-| $AP$ | 制品包（代码/环境/硬件清单/协议/种子/分析脚本/证书） | 定义 63 |
-| $R_\ell(C), R_{score}(C)$ | 独立实验室复制成功指示 / 复制评分 | 定义 63 |
-| $A_{comp}, A_{cov}$ | 制品完备度 / 声明-代码覆盖度 | 定义 63 |
-| $z=(scenario,h',\mathcal{P}_{seed},\text{expected failure})$ | 红队反例挑战 | 定义 64 |
+本轮（UniBot 世界挑战赛，灵感词：需求洞察 / 演示方案 / 续航能力）输出四类产物：
 
-继承符号：R6 的 $\mathcal{T},\rho_{pre},\rho_{post},\beta,\gamma,\delta,\mathcal{M},\mathcal{M}_{agg},\mathcal{B},\Delta f_{sub},f_\theta^{HT},W_1$，以及 R5 的 $\mathcal{W}_\theta,s_t,g,Q_{grasp},\hat P,\kappa,B_{energy},F_{succ},D_{wm},\tau_{dis}$ 等均沿用前轮定义，含义不变。
+1. **证据台账**：规则、接口、数据、榜单快照、公开团队实践与物理续航约束；
+2. **问题形式化**：32 任务通才策略在 180 秒、单模型、五类泛化轴、自托管推理下的优化目标；
+3. **旗舰方案 PACE-32**：U1 D-SKILL（演示驱动的共享子技能与进度编译器）+ U2 ENDURE（时限感知运行时），配套 U5 LEDT（本地评测数字孪生）；
+4. **验证与路线图**：离线/回放/单任务真机/全量评测门禁、消融矩阵、12 周计划与风险登记。
 
-## 2. 算法步骤（R7-CFV-SR 协议）
+> 说明：本题按新赛道第 1 轮重新立项，不继承旧 R7-CFV-SR 的定义与编号。所有外部信息检索日期均为 2026-12-31；对无法在官方实时页面复核的数字明确标注置信度。
 
-### 阶段 M：开源硬件接入与车队语料构建（离线/半在线）
+---
 
-**步骤 1：硬件清单登记与校验**
+## 1. 证据台账
+
+### 1.1 赛制、接口与数据
+
+| 事实 | 数值/细节 | 来源 | 置信度/备注 |
+|---|---|---|---|
+| 赛题与赛道 | 32 个桌面操作任务；仅多任务通才模型赛道；单一模型完成全部 32 任务，禁止按任务混用多个模型；架构不限；单任务测试通道不计分 | 规则手册（中/英） | 高；官方文档 |
+| 评测次数与泛化 | 每任务 10 次；五类泛化各 2 次：位置 / 干扰物 / 桌面背景 / 未见物品 / 人为干扰 | 规则手册 | 高 |
+| 时间与排序 | 单次最大 180 秒，超时失败；按 32 任务平均成功率排序，其次平均步骤分，再按提交时间早者靠前 | 规则手册 | 高 |
+| 部署与接口 | 选手自托管推理服务；官方通过远程 API 调用；官方提供 `unibot_submission` 模板与文档；在线推理需稳定 | 规则手册 + 官方提交仓库 | 高 |
+| 接口形状 | 提交 policy 类提供 `metadata`、`get_action(obs)`、`reset()`；观测含 4 路相机（head stereo L/R、wrist L/R）与关节/末端状态等；可配置 resize、temporal stacking、action chunk length；评测器从连续端口起服、共享模型后端但状态隔离 | `unibot_submission` README 与公开摘要 | 中高；实现前需以最新模板复核字段名与端口 |
+| 数据规模 | 32 任务集合；33,276 episodes；约 18.28M frames；官方口径约 32,000 episodes / 169 小时遥操作 | Hugging Face 集合与数据卡 | 中高；集合汇总口径，单任务卡如 HangCup 为 1043 episodes / 194,564 frames |
+| 数据格式 | LeRobot v3.0；4 路相机 640×480×3、30fps、AV1；Apache-2.0 | 数据卡/`meta/info.json` | 高 |
+| 任务清单 | HangCup, ArrangePlates, ArrangeTestTubes, ZipUp, ColorArrangement, Unlock, DisconnectEthernet, ConveyorSorting, FruitCollection, FoldTowel, OrganizeBookshelf, FruitSorting, SpellRobot, OrganizePencilCase, OrganizeStationery, StackBowls, StoreCups, OrganizeTools, PackDoll, PackBag, PackPhone, StoreEarphones, StorePaddle, PaperCupStacking, PickOutBatteries, ToolboxStorage, PlugCharger, SyringeWaterTransfer, PlugInEthernet, PlacePhotoFrame, RemovePinnedNote, PourOutMedicine | 赛事页/规则 | 高；32 项 |
+| 步骤分细则 | 官方称按执行情况计算步骤分并计入排名；每任务细则在任务介绍 wiki | 规则手册 + 任务 wiki | 低–中；本轮未读全 100 分细则，需下轮补齐 |
+
+### 1.2 榜单与公开实践
+
+| 事实 | 数值/细节 | 来源 | 置信度/备注 |
+|---|---|---|---|
+| 榜单快照 | 搜索索引摘录：#1 MolmoAct/DexHacker 29.7%（步骤分 39.0）；#2 WALLOSS/Generalist Robotics 28.5%；#3 DreamZero/World Model Lab 27.9% | 官方排行榜页（静态页显示 Coming Soon；名次来自搜索索引） | 低–中；实时页需 JS/登录，必须复核 |
+| TabTabTab 成绩 | 自报平均成功率 31.6%、平均步骤分 52.1；32 任务中 19 个至少成功一次，其余 13 个展示最佳部分运行 | TabTabTab 博客（2026-12-18） | 中；自报，且博客口径与官方 10 次/任务需区分 |
+| 评测规模 | 8 台 G1 并行约 4 小时；每台调用其远程推理；曾用 24 张 H20 服务 8 台（每条 lane：策略 2 张 + 编排器 1 张）；单次策略调用约 1 秒 | TabTabTab 博客 | 中高；自报但细节具体 |
+| 模型组合 | FLUX 3 Action（7B WAM，开放权重）+ Qwen3.5-9B LoRA 编排器；编排器每 16 control ticks（约 0.5 秒）看相机并选择下一个子任务 | TabTabTab 博客 | 中高 |
+| 训练成本 | FLUX 训练 128k steps；8×H100 约 21 天（508 小时，约 $6,700 spot）；18.3M frames / 约 667GB 视频；提交 81k checkpoint；最终只用真实演示，sim replay 增益未迁移到真机 | TabTabTab 博客 | 中；自报成本与配置 |
+| 子任务提示消融 | 32 任务下：整任务提示 0/100 完成 ColorArrangement，子任务提示 31/100；10 任务下整任务 53/109 vs 子任务 16/99（不同 checkpoint，非严格同条件）；32 任务 FLUX+子任务在 ColorArrangement 达 1.00 | TabTabTab 博客 | 中高；注意 10 任务对照不完全对等 |
+| 编排器瓶颈 | 选对下一步 93.7%；早期版本仅 17% 会离开已完成步骤（机器人会保持完成姿态超过一分钟），最终版 90%；策略每 32 步规划约 1 秒，但向评测器报 16 步，使机器人每 0.5 秒重问，FLUX 隔次运行、其余用缓存计划 | TabTabTab 博客 | 中高；重要工程技巧 |
+| 抖动与平滑 | 策略指令方向反转率 61–69%，人类遥操 0.3–0.7%；真机仍有约 97% 净运动，因 Unitree 遥操/部署栈有四抽头加权移动平均（0.4,0.3,0.2,0.1）与 IK 平滑；仿真加回平滑后关节加速度从 979–1582 降到 310–489 deg/s² | TabTabTab 博客 + `xr_teleoperate` / `unitree_IL_lerobot` 代码 | 中高；代码可查，官方评测栈仍以实际为准 |
+| 评测波动 | 相同 checkpoint/场景重复运行约 17% 场景成功/失败翻转；需要约 100 episodes 的冻结基准才能可靠区分约 12 个百分点差异 | TabTabTab 博客 | 中高；统计设计必须考虑 |
+| 仿真差距 | 模型视角下真实帧与其同刻仿真回放余弦相似度 0.67，低于两个不同真实 episode 的 0.77；约一半差距来自相机位置 | TabTabTab 博客 | 中；单模型/单任务测量 |
+| LLM agent | Agentic LLM 推理/思考时间过长，无法在 180 秒内完成真机任务，被放弃 | TabTabTab 博客 | 中高；定性结论 |
+| 低成本基线 | `ezhoureal/lingbot-vla-v2-unibot-lora`：LingBot-VLA 2.0（约 6.3B，Qwen3-VL-4B + action expert MoE），LoRA rank 64（q/v/o），10k steps，单张 RTX 4090，val loss 0.085；约 0.35s/50-step chunk；含 UniBot 提交 wrapper | Hugging Face 模型卡 | 中；需实测复现 |
+| 社区失败审计 | `palontologist/unibot-muscle-memory` 首交 `muscle-memory-17t` 为纯本体 17/32 部分完成；32 任务 Brain Router 每任务 3 阶段（approach / grasp&lift / place&release）；审计发现 10 个任务 supervisor 从未触发 close、9 个任务用分位数切阶段导致标签错误、13 个任务后两阶段无视觉；T06 ColorArrangement 7 次长跑 2×100、4×60、1×30 | GitHub `PROGRESS.md`（2026-12-22） | 中高；公开自报，可作负面证据 |
+| 公开 live 数据 | 31 条真机飞行记录（frames + telemetry + MCAP + tools）已开源 | Hugging Face `found34-unibot-live-flights` | 中高 |
+
+### 1.3 续航与运行条件
+
+| 事实 | 数值/细节 | 来源 | 置信度/备注 |
+|---|---|---|---|
+| G1 电池 | 官方标称约 2 小时；9000mAh 快拆电池；54V 5A 充电 | Unitree G1 官网/支持页 | 中高；具体评测机配置/换电流程未在已读规则中说明 |
+| 第三方实测 | 混合使用约 1 小时 49 分，站立约 2 小时 49 分 | 第三方评测（二手来源） | 低–中；仅作量级参考 |
+| 执行器热约束 | 社区讨论称连续主动工作约 5–15 分钟后需 10–30 分钟冷却 | 社区来源（二手） | 低；需以真机/官方手册复核 |
+| 评测节奏 | 8 台并行约 4 小时；按 32 任务×10 次×最长 180 秒估算，单台累计主动操作时间可达小时级，换电/充电/轮换不可避免 | TabTabTab + 规则推算 | 中；换电细节待核实 |
+| 推理能耗 | 头部 8 路并发用 24×H20；若以 8×H100 训 FLUX 约 21 天，算力成本与电力成本必须计入方案可行性 | TabTabTab 博客 | 中；自报成本 |
+
+> **外部数据规则**：规则明确提供官方 33k 演示，但未在已读章节说明是否允许额外外部数据（如 2026-09 Unitree 额外 Dex1 数据、HubEgo-100K、UnifoLM-WLA 预训练权重）。在未确认前，不把外部数据作为主方案前提，只列为 U4 的条件性增强。
+
+---
+
+## 2. 问题形式化
+
+### 2.1 基本对象
+
+- 任务集合 $\mathcal{T}=\{1,\dots,32\}$，每个任务 $\tau$ 的评测场景来自五类泛化 $g\in\{\text{pos},\text{distract},\text{bg},\text{unseen},\text{human}\}$，每类 2 次，共 10 次。
+- 一条演示轨迹 $D_i=\{(o_t,a_t)\}_{t=0}^{T_i}$，其中 $o_t=(I^h_L,I^h_R,I^w_L,I^w_R,s_t)$ 为 4 路图像与本体状态（关节、夹爪宽度/命令、末端位姿等），$a_t$ 为动作/动作块。原始演示只有任务标签，没有步骤标签。
+- 单任务时间预算 $T_{\max}=180$ 秒；一次运行的成功收益为 $y\in\{0,1\}$，步骤分为 $r_{\text{step}}\in[0,100]$（细则待补）。
+- 策略 $\pi_\theta(a_{t:t+K-1}\mid o_{\le t}, c_t)$ 输出长度为 $K$ 的动作块；$c_t$ 为任务/子任务上下文。
+
+### 2.2 D-SKILL 分段与共享技能
+
+对每类任务演示做事件分段：
+
+$$
+\mathcal{S}(D_i)=\{(l_{ik},r_{ik},s_{ik})\}_{k=1}^{K_i},\qquad s_{ik}\in\mathcal{V}
+$$
+
+其中 $l,r$ 为片段起止，$\mathcal{V}$ 为跨 32 任务共享技能词表（初始种子如 reach、grasp、lift、transport、place、release、turn、insert、pour、fold，可由聚类与 VLM 约束标注扩展）。分段器使用可观测事件特征：
+
+- 夹爪命令/宽度变化与 stall（闭合、持续夹持、释放）；
+- 末端速度/高度/姿态变化、抬升事件；
+- 双臂协调/物体位移代理（光流或分割变化）；
+- 接触代理（夹爪宽度与命令差、位置误差、参考电流若可得）。
+
+对新演示或在线观测，边界检测器给出候选边界；分类器将其映射到 $\mathcal{V}$。目标是在 held-out 演示上最大化边界 F1 与片段标签一致性。
+
+### 2.3 进度 critic 与终止
+
+对当前子任务 $s$，进度 critic 输出
+
+$$
+p_t = P_\phi(\text{子任务 }s\text{ 已完成}\mid o_{\le t}, s)\in[0,1]
+$$
+
+完成判定为 $\hat{y}_t=\mathbb{1}[p_t\ge \eta_s]$，并以连续多帧确认避免抖动。其监督来自 D-SKILL 片段边界（片段末端为正，起始/中段为负），在 held-out 任务上以 ECE 与完成时刻误差评估。下游使用方式：
+
+- 作为编排器/策略的子任务切换信号（「何时换」），而非只做「下一步选什么」；
+- 作为运行时时间预算估计与安全收尾依据。
+
+### 2.4 运行时约束与目标
+
+在线时刻 $t$ 的剩余时间为 $B_t=180-t$。运行时观测延迟历史 $\hat{\ell}$、动作块缓存年龄 $a_{\text{cache}}$、场景变化分数 $d_{\text{scene}}$（检测人为干扰/物体被移动）。优化目标可写为
+
+$$
+\max_{\pi,\text{exec}} \; \mathbb{E}\left[\sum_{\tau=1}^{32}\frac{1}{10}\sum_{j=1}^{10}\Big(y_{\tau j}+\lambda\, r_{\text{step},\tau j}\Big)\right]
+\quad \text{s.t.}\quad t_{\text{episode}}\le 180,\; \ell_{p95}\le L_{\text{SLA}},\; \text{单通才系统}.
+$$
+
+其中 $\lambda$ 由排行榜「先成功率、后步骤分」的字典序近似为小权重；$L_{\text{SLA}}$ 由自托管服务与官方调用超时决定（目标 P95 端到端约 1 秒级，需按实测调整）。
+
+### 2.5 时间预算估计
+
+对当前子任务 $s$ 与进度 $p_t$，用历史片段时长分布估计剩余时间：
+
+$$
+\hat{T}_{\text{rem}}(t)=\big(1-p_t\big)\,\hat{\mu}_{s}+\hat{\sigma}_{s}
+$$
+
+若 $B_t<\hat{T}_{\text{rem}}(t)+m_{\text{safe}}$，ENDURE 触发：切换到「可完成的最后子步骤/安全收尾」、降低重规划频率或启用更快动作块；若 $d_{\text{scene}}$ 超过阈值或缓存过期，则立即作废缓存并重规划。
+
+---
+
+## 3. 旗舰架构 PACE-32
+
 ```
-输入：硬件设计仓库 URL、CAD/BOM、固件、出厂/现场校准数据
-1. 生成 OHM 对象 h：
-   - BOM + CAD 哈希（来自 git commit）
-   - fw = SHA256(固件镜像)
-   - act/sen = 执行器/传感器模型（辨识或供应商参数 + 误差带）
-   - θ_cal = 标定参数（关节零点、相机内外参、力传感器偏置、摩擦系数区间）
-   - tol = 制造/装配公差区间；w = 磨损指标（累计里程、背隙、温升统计）
-   - prov = (父版本哈希, 实验室 ID 公钥, 时间戳)
-2. 运行清单完整性校验：字段齐全、量纲一致、哈希链连续
-3. 无效 → 拒绝入库并返回缺失字段；有效 → 写入清单注册表
-```
+离线：33k 演示
+  └─ D-SKILL：事件分段 → 共享技能词表 → 片段标签 → 进度 critic
+         ├─ 训练/提示：子任务条件策略（单一通才底座）
+         └─ 评测资产：冻结基准 + 失败分类
 
-**步骤 2：带来源证明的数据贡献与隐私保护**
-```
-输入：本实例轨迹 (s,a,s',h)、共享策略（联邦统计 / 原始数据 / 特征摘要）
-1. 对每条转移附加 proof = Sign_lab(hash(h) || hash(s,a,s') || timestamp)
-2. 隐私处理：选（a）原始转移脱敏授权上传；（b）差分隐私加噪统计；（c）仅上传梯度/摘要
-3. 记录 μ = (lab_id, dp_epsilon, protocol_version, hardware_cluster)
-4. 写入 D_fleet（只追加）；更新覆盖半径 ρ_cov 与各硬件簇样本计数
-```
-
-**步骤 3：车队覆盖感知的数据采集调度（承 R1 调度思想）**
-```
-输入：目标部署硬件集合 H_target，当前 D_fleet，预算 B_acq
-1. 计算每台可用实例/场景对声明不确定性的边际收益：
-   ΔU = 信息增益(声明 C 的 CI 宽度下降) + λ_HW · 覆盖空缺填补量
-2. 在能量/时间预算约束下用贪心次模调度选实例集合
-3. 通过社区任务/远程征集执行采集，失败则回退最近 rho_H-等价实例
-```
-
-### 阶段 N：预注册声明与制品包（实验前强制门）
-
-**步骤 4：声明登记**
-```
-输入：假设 H、指标 m、基线 c、边界 Δ、协议 π、种子集 P_seed、分析计划 A_plan
-1. 冻结协议与超参：计算 hash(π)，禁止登记后修改
-2. 校验指标/基线/种子/边界齐全且可计算
-3. 生成 commit = HASH(C || commit_prev)，追加至证据账本
-4. 输出 claim_id 与状态 registered
-```
-
-**步骤 5：制品包生成与一键重放验证**
-```
-输入：code_commit、env_lock、h、π_sim、P_seed、A_plan
-1. 打包为容器/可复现环境 AP
-2. 在干净环境执行 one-click replay，产出 cert（含全部 CMS 向量与聚合结果哈希）
-3. 校验 cert 与声明中的 m/口径一致；不一致 → 标记 invalid，禁止进入 running
-```
-
-### 阶段 O：车队条件化世界模型与跨硬件迁移
-
-**步骤 6：Fleet-SCWM 训练与硬件适配器精化**
-```
-输入：D_demo ∪ D_on ∪ D_fleet
-1. 共享骨干 f_base + 因果边残差 Δf_edge + 子任务适配器 Δf_sub 继承 R6
-2. 对硬件簇注册低秩适配器 Δf_hw；按 d_H 加权选择近邻实例预训练/迁移
-3. 前向：f = f_base + Δf_edge + Δf_sub + γ(d_H) · Δf_hw(φ_H(h), s, a)
-4. 损失：L = ||s' − f||_W² + λ_reg ||Δf_hw||² + λ_HW · 跨实例一致性正则
-5. 部署到新硬件 h_new：若 min_i d_H(h_new,h_i) ≤ ρ_H，直接门控迁移；
-   否则触发覆盖感知采集并微调 Δf_hw
-```
-
-**步骤 7：声明驱动的运行时监控与漂移反馈**
-```
-每控制步（控制线程，60Hz）：
-1. 读取计划缓存 (a_t, sub_t, h)
-2. MPC 求解沿用 R6，V_W 调用 Fleet-SCWM（增加 h 条件）
-3. 监控：(a) 预测残差按硬件聚类；(b) D_wm 分歧；(c) 实际能耗 vs 估计
-4. 若某硬件簇误差显著上升 / 磨损 w 超阈值 → 生成 drift 事件，
-   记入证据账本并触发弱硬件簇的再校准/再采集
-```
-
-### 阶段 P：红队挑战、独立复制与声明生命周期
-
-**步骤 8：外部复制执行**
-```
-输入：声明 C、制品包 AP、复制实验室/硬件实例 ℓ
-1. 复制方用自身 h_ℓ 与环境运行 AP（可先做 d_H 对齐检查）
-2. 计算 R_ℓ(C)（同号 + CI 相容 + 落在等价边界 Δ 内）
-3. 回传签名结果；系统聚合 R_score(C)，更新声明状态（supported/refuted/underpowered）
-4. 记录复制失败原因（环境/硬件差异/协议违例），供下一轮改进
-```
-
-**步骤 9：红队反例挑战处理**
-```
-输入：挑战 z = (scenario, h', P_seed, expected_failure)
-1. 校验挑战符合预注册协议 π；若为协议外新场景，记为 extension 而非直接 refuted
-2. 在对应硬件实例/仿真上运行声明协议
-3. 若统计显著冲突且通过预注册判定规则 → 声明置 refuted/superseded
-4. 无论结果，场景写入覆盖空缺清单与下一轮 BSP 压力测试集
-```
-
-**步骤 10：可审计 Leaderboard 更新**
-```
-输入：各声明的 CMS 聚合 + R_score + A_comp + A_cov + 证据账本
-1. 综合评分 𝓜_agg^{R7} = 𝓜_agg^{R6} + λ_rep · R_score + λ_art · (A_comp + A_cov)
-2. 仅纳入已预注册且制品包可重放的条目；未复制条目标注 replication=none
-3. 所有条目附带 commit 哈希与账本高度，支持第三方审计
-```
-
-## 3. Python 实现增量
-
-在 R6 产物 (22)–(26) 基础上，本轮新增 **硬件清单与距离**、**车队语料与来源链**、**预注册声明登记与证据账本**、**Fleet-SCWM 硬件适配器**、**复制/挑战/制品包引擎** 五个维度。
-
-### (27) 开源硬件清单与硬件距离
-
-```python
-from dataclasses import dataclass, field, asdict
-from typing import Dict, List, Optional, Tuple
-import hashlib, json, math, time
-import numpy as np
-
-@dataclass
-class OpenHardwareManifest:
-    """OHM：开源硬件清单（定义 58）"""
-    instance_id: str
-    bom_hash: str
-    fw_hash: str
-    act_model: Dict[str, List[float]]       # 如 {"dof":..., "tau_max":[...]}
-    sen_model: Dict[str, List[float]]       # 如 {"force_bias":[...], "noise_std":[...]}
-    calib: List[float]                      # θ_cal（展平标定参数）
-    tolerance: List[float]                  # 公差区间宽度
-    wear: float                             # 磨损指标 w
-    provenance: Dict[str, str] = field(default_factory=dict)
-    parent_hash: Optional[str] = None
-
-    def body_dict(self) -> Dict:
-        d = asdict(self)
-        d.pop("parent_hash", None)
-        return d
-
-    def content_hash(self) -> str:
-        payload = json.dumps(self.body_dict(), sort_keys=True, ensure_ascii=False)
-        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-    def chain_hash(self) -> str:
-        payload = (self.parent_hash or "") + self.content_hash()
-        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-    def validate(self) -> Tuple[bool, List[str]]:
-        errs = []
-        for name, val in [("bom_hash", self.bom_hash), ("fw_hash", self.fw_hash)]:
-            if not isinstance(val, str) or len(val) < 16:
-                errs.append(f"{name} 缺失或过短")
-        if not self.calib:
-            errs.append("calib 为空")
-        if self.wear < 0.0:
-            errs.append("wear 必须非负")
-        if not self.provenance.get("lab_id") or not self.provenance.get("timestamp"):
-            errs.append("provenance 缺少 lab_id/timestamp")
-        return (len(errs) == 0, errs)
-
-    def feature_embedding(self) -> np.ndarray:
-        """φ_H(h)：校准参数 + 执行器/传感器关键统计 + 磨损"""
-        cal = np.asarray(self.calib, dtype=float).ravel()
-        extra = [self.wear]
-        for k in ("tau_max", "dof"):
-            if k in self.act_model:
-                v = self.act_model[k]
-                extra.append(float(np.mean(v)) if isinstance(v, list) else float(v))
-        for k in ("noise_std", "force_bias"):
-            if k in self.sen_model:
-                v = self.sen_model[k]
-                extra.append(float(np.mean(v)) if isinstance(v, list) else float(v))
-        return np.concatenate([cal, np.asarray(extra, dtype=float)])
-
-def hardware_distance(h1: OpenHardwareManifest, h2: OpenHardwareManifest,
-                      lam_cal: float = 0.5, lam_wear: float = 0.5) -> float:
-    """d_H(h1,h2)：特征差异 + 校准差 + 磨损差（定义 58）"""
-    e1, e2 = h1.feature_embedding(), h2.feature_embedding()
-    n = min(len(e1), len(e2))
-    if n == 0:
-        return float("inf")
-    feat_l1 = float(np.abs(e1[:n] - e2[:n]).sum())
-    cal1 = np.asarray(h1.calib, dtype=float).ravel()
-    cal2 = np.asarray(h2.calib, dtype=float).ravel()
-    m = min(len(cal1), len(cal2))
-    cal_diff = float(np.abs(cal1[:m] - cal2[:m]).sum()) if m else 0.0
-    wear_diff = abs(h1.wear - h2.wear)
-    return feat_l1 + lam_cal * cal_diff + lam_wear * wear_diff
-
-def is_equiv(h1, h2, rho_H: float) -> bool:
-    return hardware_distance(h1, h2) <= rho_H
+在线：观测（4 相机 + 本体）
+  └─ ENDURE Executive
+        ├─ 编排器/缓存：任务→下一共享技能
+        ├─ 策略：子任务提示 → action chunk
+        ├─ 进度 critic：p_t / 完成确认 → 切换
+        ├─ Deadline Scheduler：剩余时间/延迟/缓存/干扰 → continue|replan|switch|fallback|finalize
+        └─ 安全门控：夹爪 stall / 场景突变 / 超时前收尾
+  └─ 动作 → 真机或 LEDT 回放
 ```
 
-### (28) 车队动力学语料与只追加来源链
+### 3.1 D-SKILL 算法步骤
 
-```python
-class FleetDynamicsCorpus:
-    """FDC：带硬件条件与来源证明的转移语料（定义 59）"""
-    def __init__(self):
-        self.transitions: List[Dict] = []
-        self.manifests: Dict[str, OpenHardwareManifest] = {}
-        self.chain_tip: str = "0" * 64
-
-    def register_manifest(self, h: OpenHardwareManifest) -> Tuple[bool, List[str]]:
-        ok, errs = h.validate()
-        if not ok:
-            return False, errs
-        self.manifests[h.instance_id] = h
-        return True, []
-
-    def _append_hash(self, prev: str, record: Dict) -> str:
-        payload = json.dumps(record, sort_keys=True, ensure_ascii=False)
-        return hashlib.sha256((prev + payload).encode("utf-8")).hexdigest()
-
-    def add_transition(self, s, a, s_next, h: OpenHardwareManifest,
-                       mu: Dict, proof: Optional[str] = None) -> str:
-        rec = {
-            "s": np.asarray(s, dtype=float).tolist(),
-            "a": np.asarray(a, dtype=float).tolist(),
-            "s_next": np.asarray(s_next, dtype=float).tolist(),
-            "h_id": h.instance_id,
-            "h_hash": h.chain_hash(),
-            "mu": mu,
-            "proof": proof or "",
-            "ts": time.time(),
-            "prev": self.chain_tip,
-        }
-        digest = self._append_hash(self.chain_tip, rec)
-        rec["digest"] = digest
-        self.transitions.append(rec)
-        self.chain_tip = digest
-        return digest
-
-    def verify_chain(self) -> bool:
-        prev = "0" * 64
-        for rec in self.transitions:
-            body = {k: v for k, v in rec.items() if k != "digest"}
-            if body.get("prev") != prev:
-                return False
-            digest = self._append_hash(prev, body)
-            if digest != rec.get("digest"):
-                return False
-            prev = digest
-        return prev == self.chain_tip
-
-    def coverage_radius(self, target_manifests: List[OpenHardwareManifest]) -> float:
-        """ρ_cov：目标硬件集合到已覆盖实例的最小距离上确界（定义 59）"""
-        seen = {r["h_id"] for r in self.transitions}
-        covered = [self.manifests[i] for i in seen if i in self.manifests]
-        if not covered:
-            return float("inf")
-        worst = 0.0
-        for ht in target_manifests:
-            dmin = min(hardware_distance(ht, hc) for hc in covered)
-            worst = max(worst, dmin)
-        return worst
-
-    def cluster_transitions(self, rho_H: float) -> Dict[str, List[Dict]]:
-        """按硬件簇（贪心代表元）分组，供各簇统计/训练"""
-        clusters: Dict[str, List[Dict]] = {}
-        reps: List[OpenHardwareManifest] = []
-        for rec in self.transitions:
-            h = self.manifests.get(rec["h_id"])
-            if h is None:
-                continue
-            assigned = None
-            for rep in reps:
-                if hardware_distance(h, rep) <= rho_H:
-                    assigned = rep.instance_id
-                    break
-            if assigned is None:
-                reps.append(h)
-                assigned = h.instance_id
-            clusters.setdefault(assigned, []).append(rec)
-        return clusters
+```text
+输入：32 任务演示 D（4 相机 + 本体状态 + 动作），可选小规模人工种子词表 V0
+1. 预处理：统一 30fps、相机键顺序与分辨率；计算夹爪宽度/命令、
+   末端速度/高度、关节速度、图像嵌入（降采样）与物体运动代理。
+2. 事件检测：对每条轨迹检测夹爪 close/open/stall、抬升、释放、
+   运输起止、接触异常候选边界；合并过短片段（<0.4s），去除抖动边界。
+3. 片段切分：在每个候选边界处切分，得到片段集合；记录切分置信度。
+4. 跨任务聚类：用片段视觉/运动/状态特征聚类；按 V0 种子对齐，
+   形成共享技能词表 V（每个技能可有任务相关别名但共享底层提示模板）。
+5. 约束标注：用 VLM 对小批代表片段生成候选标签，限制在 V 内；
+   人工抽检高置信片段，纠正系统性错误（尤其接触密集任务）。
+6. 训练进度 critic：以片段边界构造正负样本；轻量视觉编码器 +
+   本体 MLP/时序头，输出完成概率；做温度校准与多帧确认。
+7. 下游打包：为每条演示生成子任务提示序列与进度标签；
+   产出冻结的 held-out 分段基准与边界/进度评估脚本。
 ```
 
-### (29) 预注册声明登记与只追加证据账本
+**关键实现约束**：
 
-```python
-class ClaimRegistry:
-    """PCO 注册表 + 链式承诺 + 状态机（定义 62）"""
-    VALID_STATUS = {"registered", "running", "supported", "refuted",
-                    "underpowered", "superseded"}
+- 不在 32 个任务上各训一个专家策略；共享词表与单一底座策略是满足「通才模型」约束的核心；
+- 对比例/位置/背景/未见物品/人为干扰五轴分别留出 held-out 演示，避免 D-SKILL 只在同分布上自嗨；
+- 对 palontologist 暴露的失败模式（分位数切阶段导致 99.9% 标签集中）设置审计：每任务片段时长分布、夹爪事件覆盖率、阶段标签熵必须单独打印。
 
-    def __init__(self):
-        self.claims: Dict[str, Dict] = {}
-        self.ledger: List[Dict] = []
-        self.commit_tip: str = "0" * 64
+### 3.2 ENDURE 在线运行时
 
-    def _commit(self, claim: Dict) -> str:
-        payload = json.dumps(claim, sort_keys=True, ensure_ascii=False)
-        return hashlib.sha256((self.commit_tip + payload).encode("utf-8")).hexdigest()
-
-    def register(self, claim_id: str, hypothesis: str, metric: str,
-                 comparator: str, margin: float, protocol: Dict,
-                 seeds: List[int], analysis_plan: Dict) -> Tuple[bool, str]:
-        if claim_id in self.claims:
-            return False, f"声明 {claim_id} 已存在"
-        required = [hypothesis, metric, comparator, protocol, analysis_plan]
-        if any(x is None or x == "" for x in required):
-            return False, "声明字段不完整"
-        proto_hash = hashlib.sha256(
-            json.dumps(protocol, sort_keys=True, ensure_ascii=False).encode()
-        ).hexdigest()
-        claim = {
-            "id": claim_id, "H": hypothesis, "m": metric, "c": comparator,
-            "delta": float(margin), "protocol_hash": proto_hash,
-            "seeds": list(seeds), "analysis_plan": analysis_plan,
-            "t0": time.time(), "commit_prior": self.commit_tip,
-            "status": "registered",
-        }
-        delta = self._commit(claim)
-        claim["commit"] = delta
-        self.claims[claim_id] = claim
-        self.ledger.append({"type": "register", "claim_id": claim_id,
-                            "commit": delta, "ts": claim["t0"]})
-        self.commit_tip = delta
-        return True, delta
-
-    def transition(self, claim_id: str, new_status: str, evidence: Dict) -> bool:
-        if claim_id not in self.claims or new_status not in self.VALID_STATUS:
-            return False
-        claim = self.claims[claim_id]
-        claim["status"] = new_status
-        entry = {"type": "transition", "claim_id": claim_id,
-                 "status": new_status, "evidence": evidence,
-                 "prev": self.commit_tip, "ts": time.time()}
-        digest = self._commit(entry)
-        entry["commit"] = digest
-        self.ledger.append(entry)
-        self.commit_tip = digest
-        return True
-
-    def verify_ledger(self) -> bool:
-        prev = "0" * 64
-        for i, entry in enumerate(self.ledger):
-            body = {k: v for k, v in entry.items() if k != "commit"}
-            payload = json.dumps(body, sort_keys=True, ensure_ascii=False)
-            digest = hashlib.sha256((prev + payload).encode("utf-8")).hexdigest()
-            if digest != entry.get("commit"):
-                return False
-            prev = digest
-        return prev == self.commit_tip
+```text
+输入：obs, session_state, model_serving_metrics
+状态：当前任务 τ、当前技能 s、进度 p、剩余时间 B=180-t、
+      缓存动作计划 C（age, chunk_len, 场景快照）、延迟历史
+1. 场景变化检测：
+   用低维图像嵌入/物体区域变化比较当前帧与缓存快照；
+   若 d_scene > θ_scene（疑似人为干扰/物体被移动）→ 清空缓存，置 replan。
+2. 子任务选择：
+   若尚无技能或 p ≥ η_s 连续 m 帧已确认完成 → 调编排器选下一个技能；
+   否则保持当前技能。编排器可每 h 个 control ticks 调用一次，
+   其余请求复用当前技能/缓存计划。
+3. 策略请求：
+   按技能提示生成动作块；若模型一次规划 K 步而评测器期望较小 chunk，
+   可向评测器只暴露 h<K 步并在内部缓存 K 步计划，
+   仅在缓存未过期且无场景变化时复用（模拟头部 16/32 步技巧）。
+4. Deadline 调度：
+   计算 T_rem_hat = (1-p)*mu_s + sigma_s；
+   若 B < T_rem_hat + m_safe：
+     若任务有可独立得分的后续子步骤，切换到最短/最高价值步骤；
+     否则进入 finalize（完成当前抓取/放置/释放并安全停止）；
+   若预测延迟 p95 > L_SLA 或连续调用超时 → 降低重规划频率/
+     启用更快缓存/备用轻量策略（若规则允许且仍为同一系统）。
+5. 动作与安全门控：
+   输出动作 chunk；监测夹爪命令-宽度差与位置误差，
+   检测到 stall（夹住/卡住）时有限次微调/重试，超限则进入下一阶段或结束。
+6. 记录：每步动作、p、缓存命中、重规划原因、延迟、
+   预估剩余时间、实际结果，用于回放与失败分类。
 ```
 
-### (30) Fleet-SCWM：硬件适配器与距离门控
+### 3.3 接口与测试清单（LEDT）
 
-```python
-import torch
-import torch.nn as nn
+以下清单基于官方模板与公开 README，提交前以最新仓库版本为准：
 
-class HardwareAdapter(nn.Module):
-    """Δf_hw：低秩硬件残差适配器（定义 60）"""
-    def __init__(self, hw_dim: int, state_dim: int, action_dim: int,
-                 rank: int = 8):
-        super().__init__()
-        in_dim = hw_dim + state_dim + action_dim
-        self.down = nn.Linear(in_dim, rank, bias=False)
-        self.up = nn.Linear(rank, state_dim, bias=False)
-        nn.init.zeros_(self.up.weight)
+- 模型类：`metadata`（观测/动作空间、图像 resize、temporal stacking、chunk length 等）、`get_action(obs)`、`reset()`；
+- 观测键：`head_stereo_left/right`、`wrist_left/right` 相机与关节/末端/夹爪状态；确认键名、顺序、单位与归一化；
+- 服务：连续端口起服（公开信息为从 8765 起，具体以模板为准）；共享模型后端、每 session 隔离状态；msgpack 编解码；
+- 并发：N 路同时请求、独立 reset、不串状态；超时/重试/健康检查；
+- 代码契约：输入 dtype/shape、NULL/缺帧处理、动作裁剪、异常不崩溃；
+- 回放：本地录制观测 → 请求 → 记录动作与延迟；8 路并发 4 小时 soak；
+- 可信度：记录延迟分布、动作规律性/抖动指标与异常原因，不能通过刷异常请求规避评测。
 
-    def forward(self, hw_feat: torch.Tensor, s: torch.Tensor,
-                a: torch.Tensor) -> torch.Tensor:
-        x = torch.cat([hw_feat, s, a], dim=-1)
-        return self.up(torch.relu(self.down(x)))
+---
 
-class FleetWorldModel(nn.Module):
-    """Fleet-SCWM：在 R6 SCWM-HT 上叠加硬件条件化（定义 60）"""
-    def __init__(self, base_model, state_dim: int, action_dim: int,
-                 hw_dim: int, rank: int = 8, rho_H: float = 1.0):
-        super().__init__()
-        self.base = base_model                 # R6 FactorizedWorldModelHT
-        self.rho_H = rho_H
-        self.state_dim, self.action_dim = state_dim, action_dim
-        self.hw_dim = hw_dim
-        self.hw_adapters = nn.ModuleDict()
+## 4. 创新点卡片（详细版）
 
-    def register_hardware(self, cluster_id: str):
-        if cluster_id not in self.hw_adapters:
-            self.hw_adapters[cluster_id] = HardwareAdapter(
-                self.hw_dim, self.state_dim, self.action_dim, rank=8)
+### U1 D-SKILL（P0，旗舰）
 
-    def step(self, s, a, hw_feat: torch.Tensor, hw_distance: float,
-             body_id: str, skill_id: str, sub_id: str = None,
-             cluster_id: str = "default", member: int = 0) -> torch.Tensor:
-        nxt = self.base.step(s, a, body_id, skill_id, sub_id, member)
-        if cluster_id in self.hw_adapters:
-            gate = math.exp(-float(hw_distance) / max(self.rho_H, 1e-6))
-            delta = self.hw_adapters[cluster_id](hw_feat, s, a)
-            nxt = nxt + gate * delta
-        return nxt
+- **要解决的问题**：整任务提示在 32 任务下退化；步骤切换和终止判定是公开瓶颈；已有分段存在错误标签。
+- **可证伪假设**：自动事件分段 + 共享技能词表 + 进度 critic，能比整任务提示/人工粗分段显著提高下游任务步骤分与完成率。
+- **实验**：同一底座、同一训练预算下比较 B1 整任务提示、B2 人工固定子任务脚本、B3 D-SKILL 提示、B4 D-SKILL + 进度 critic。
+- **成功门槛**：held-out 边界 F1 ≥0.80；片段标签审计通过；下游在固定基准上步骤分提升 ≥3 分或完成率提升 ≥3 个百分点，且不显著增加延迟。
+- **失败回退**：保留人工种子词表与规则分段；只把 D-SKILL 用作数据审计工具。
 
-    def train_hw_adapter(self, cluster_id: str, batch: Dict[str, torch.Tensor],
-                         lr: float = 1e-4, steps: int = 300) -> List[float]:
-        self.register_hardware(cluster_id)
-        adapter = self.hw_adapters[cluster_id]
-        opt = torch.optim.Adam(adapter.parameters(), lr=lr)
-        losses = []
-        for _ in range(steps):
-            opt.zero_grad()
-            pred = self.base.step(batch["s"], batch["a"],
-                                  batch["body_id"], batch["skill_id"],
-                                  batch.get("sub_id"), batch.get("member", 0))
-            pred = pred + adapter(batch["hw_feat"], batch["s"], batch["a"])
-            loss = ((pred - batch["s_next"]) ** 2).mean()
-            loss.backward()
-            opt.step()
-            losses.append(float(loss.item()))
-        return losses
-```
+### U2 ENDURE（P0）
 
-### (31) 制品包、复制评分与红队挑战引擎
+- **要解决的问题**：180 秒超时、8 路并发延迟、步骤切换/缓存过期、无效绕路。
+- **可证伪假设**：显式时间预算+进度估计+场景变化缓存失效，可降低超时率并提高步骤分，同时保持/提升成功率。
+- **实验**：固定策略下开/关 ENDURE；压测 8 路 4h；注入人为干扰与延迟抖动；A/B 缓存策略。
+- **成功门槛**：超时率下降 ≥30%；P95 ≤1.2s 或满足官方预算；8 路无状态串扰/崩溃；成功率不降。
+- **风险**：过早 finalize 丢步骤分；缓存遇到人为干扰会错；保守调度可能降低探索。
 
-```python
-import subprocess, tempfile, shutil
-from pathlib import Path
+### U3 RETRO（P1）
 
-class ArtifactPackageBuilder:
-    """AP：可一键重放的制品包（定义 63）"""
-    def __init__(self, code_commit: str, env_lock: Path, manifest_file: Path,
-                 protocol_hash: str, seeds: List[int], analysis_script: Path):
-        self.code_commit = code_commit
-        self.env_lock = Path(env_lock)
-        self.manifest_file = Path(manifest_file)
-        self.protocol_hash = protocol_hash
-        self.seeds = list(seeds)
-        self.analysis_script = Path(analysis_script)
+- **机制**：基于 D-SKILL 片段的检索记忆，为当前观测检索最近/最相似片段，提供子目标、下一步技能建议或失败恢复候选；仅作为提示/重排/回退，不做低层动作硬混合。
+- **评估**：top-k 技能纯度、OOD 检索校准、步骤分增益、额外延迟 <50ms。
+- **风险与门禁**：OOD 检索自信错误；若检索在 held-out 五轴上无稳定增益或延迟超预算，则不进主路径。
 
-    def completeness_score(self) -> float:
-        checks = [bool(self.code_commit), self.env_lock.exists(),
-                  self.manifest_file.exists(), bool(self.protocol_hash),
-                  len(self.seeds) > 0, self.analysis_script.exists()]
-        return sum(checks) / len(checks)
+### U4 AXIS（P1）
 
-    def replay(self, cmd: List[str], workdir: Path) -> Dict:
-        """在干净环境中执行并生成证书（简化实现）"""
-        proc = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True)
-        cert = {
-            "code_commit": self.code_commit,
-            "protocol_hash": self.protocol_hash,
-            "seeds": self.seeds,
-            "returncode": proc.returncode,
-            "stdout_sha256": hashlib.sha256(proc.stdout.encode()).hexdigest(),
-            "stderr_sha256": hashlib.sha256(proc.stderr.encode()).hexdigest(),
-        }
-        cert["cert_hash"] = hashlib.sha256(
-            json.dumps(cert, sort_keys=True).encode()).hexdigest()
-        return cert
+- **机制**：按五类泛化轴审计演示覆盖，生成定向增广（背景替换、干扰物、颜色/材质/形状扰动、手部遮挡/移动模拟），对缺口任务重采样；不改变评测协议。
+- **评估**：分轴成功率、每轴覆盖率、合成伪影检测；与标准训练同预算对比。
+- **风险与门禁**：物理不真实的增广可能伤接触任务；先只做视觉增广，接触类增广需真机小样本验证。
 
-    def coverage_score(self, claim_ids: List[str],
-                       test_ids: List[str]) -> float:
-        if not claim_ids:
-            return 0.0
-        covered = len(set(claim_ids) & set(test_ids))
-        return covered / len(claim_ids)
+### U5 LEDT（P0 先决设施）
 
-class ReplicationEngine:
-    """复制评分与挑战处理（定义 63–64）"""
-    def __init__(self, registry: ClaimRegistry):
-        self.registry = registry
-        self.replications: Dict[str, List[Dict]] = {}
-        self.challenges: List[Dict] = []
+- **机制**：本地评测数字孪生 + 接口契约测试 + 冻结回放基准 + 8 路并发压测；把「服务/配置错误」与「模型错误」分离。
+- **评估**：契约测试通过率、回放-真机排序相关性、配置错误拦截率、8 路稳定性。
+- **风险**：代理指标偏差；需持续用真机 slot 校准。
 
-    def add_replication(self, claim_id: str, lab_id: str,
-                        effect: float, ci: Tuple[float, float],
-                        ref_effect: float, ref_ci: Tuple[float, float],
-                        margin: float, hardware_distance_val: float = 0.0) -> bool:
-        same_sign = (effect == 0 and ref_effect == 0) or (effect * ref_effect > 0)
-        ci_overlap = not (ci[1] < ref_ci[0] or ref_ci[1] < ci[0])
-        within_margin = abs(effect - ref_effect) <= margin
-        success = bool(same_sign and ci_overlap and within_margin)
-        rec = {"lab_id": lab_id, "effect": effect, "ci": list(ci),
-               "same_sign": same_sign, "ci_overlap": ci_overlap,
-               "within_margin": within_margin, "success": success,
-               "hardware_distance": hardware_distance_val}
-        self.replications.setdefault(claim_id, []).append(rec)
-        self._refresh_status(claim_id)
-        return success
+### U6 CONTACT（P2）
 
-    def replication_score(self, claim_id: str) -> float:
-        recs = self.replications.get(claim_id, [])
-        if not recs:
-            return 0.0
-        return sum(1.0 for r in recs if r["success"]) / len(recs)
+- **机制**：任务无关的接触/夹爪 stall/抬升/滑移监测与释放门控，覆盖 Unlock、PlugInEthernet、SyringeWaterTransfer、ZipUp、PickOutBatteries 等接触密集任务。
+- **评估**：接触任务成功率、stall 恢复率、误触发率；全系统仍为单一通才模型+通用运行时。
+- **风险与门禁**：G1 无直接力/触觉；需先确认规则接受「通用反射层」；若只能靠任务硬编码则放弃。
 
-    def _refresh_status(self, claim_id: str):
-        recs = self.replications.get(claim_id, [])
-        if not recs:
-            return
-        successes = sum(r["success"] for r in recs)
-        if successes == len(recs):
-            status = "supported"
-        elif successes == 0 and len(recs) >= 2:
-            status = "refuted"
-        elif len(recs) < 2:
-            status = "underpowered"
-        else:
-            status = "underpowered"
-        self.registry.transition(claim_id, status,
-                                 {"n_rep": len(recs), "n_success": successes})
+---
 
-    def submit_challenge(self, claim_id: str, scenario: Dict,
-                         h_prime: OpenHardwareManifest, seeds: List[int],
-                         expected_failure: str,
-                         observed_conflict: bool) -> Dict:
-        rec = {"claim_id": claim_id, "scenario": scenario,
-               "h_prime": h_prime.instance_id, "seeds": list(seeds),
-               "expected_failure": expected_failure,
-               "observed_conflict": bool(observed_conflict),
-               "ts": time.time()}
-        self.challenges.append(rec)
-        if observed_conflict:
-            self.registry.transition(claim_id, "refuted", rec)
-        return rec
-```
+## 5. 实验设计与门禁
 
-## 4. 复杂度分析（增量）
+### 5.1 基线与消融
 
-| 模块 | 时间复杂度 | 空间复杂度 |
-|------|------------|------------|
-| OHM 校验与哈希 | O(|C|) 单次 | O(|C|) |
-| 硬件距离计算 | O(d_cal + d_feat) | O(1) |
-| FDC 追加与哈希链 | O(d_z + d_a) / 条 | O(N_f · (d_z+d_a)) |
-| 覆盖半径计算（目标集 T，已覆盖 M） | O(|T|·M·d_H) | O(|T|) |
-| Fleet-SCWM 单步前向（+Δf_hw） | O(d_z(d_z+d_a) + E_edge·... + d_H·r) | O(E_edge·... + |C_hw|·r·d_z) |
-| 硬件适配器训练 | O(steps · batch · (d_hw+d_z+d_a)·r) | O(r·d_z) |
-| 声明登记/状态迁移 | O(|C|) 单次（含哈希） | O(|C|) 账本 |
-| 账本校验 | O(N_ledger · |C|) | O(1) |
-| 复制评分/挑战处理 | O(L) / 次 | O(L) |
+| 编号 | 系统 | 目的 |
+|---|---|---|
+| B0 | 公开低成本基线（LingBot-VLA LoRA / 可达底座） | 建立可复现基线 |
+| B1 | 整任务提示 | 验证指令粒度瓶颈 |
+| B2 | 人工/规则固定子任务脚本 | 上界参考与无自动分段对照 |
+| B3 | D-SKILL 子任务提示（无进度 critic） | 验证自动分段/共享词表价值 |
+| B4 | B3 + 进度 critic | 验证「何时切换」价值 |
+| B5 | B4 + ENDURE | 验证时间预算/缓存/并发价值 |
+| B6 | B5 + RETRO / AXIS / CONTACT（按失败分类逐个加） | 增益模块消融 |
 
-典型设置：硬件簇数 $|C_{hw}| \le 20$，适配器秩 $r=8$，$d_z=64$：单适配器约 $8(80+64)\approx 1.2$k 参数，全部适配器 $< 25$k 参数，远低于 R6 的子任务适配器总量；控制回路增加一次 $\Delta f_{hw}$ 前向 $<0.03$ms，总延迟 **13.6ms → 13.63ms**，仍在 15ms 预算内。
+### 5.2 指标
 
-## 5. 正确性论证（新增引理）
+- **离线**：边界 F1/精度/召回、片段标签一致率、跨任务聚类 NMI/纯度、下一步子任务准确率、进度 ECE/Brier、预计完成时刻误差、每任务事件覆盖率。
+- **在线**：平均成功率、平均步骤分、超时率、任务完成时间、时间-进度曲线下面积、重规划次数、缓存命中率、P50/P95/P99 延迟、动作方向反转率/急动度、invalid action 率。
+- **系统**：8 路并发 4h 掉线率、超时错误率、session 状态串扰、内存/显存增长、重启恢复。
+- **统计**：按 TabTabTab 的 17% flip rate 教训，冻结基准至少 ~100 episodes/配置；配对同场景/多种子；报告置信区间，不用单次跑分下结论。
 
-**引理 44（OHM 与语料来源链的防篡改）** 设哈希函数为抗碰撞，若 OHM 清单被修改任一字段或 FDC 中任一转移被删改/重排，则 `verify_chain` 或 `chain_hash` 校验以压倒性概率失败。
-**证明**：OHM 的内容哈希覆盖全部字段，链哈希链接父版本；FDC 中每条记录含 `prev` 前驱摘要与自身 `digest`，逐条重算哈希即检验顺序与完整性；抗碰撞性保证篡改不可忽略概率地通过。∎
+### 5.3 分阶段 Go/No-Go
 
-**引理 45（硬件适配器的簇间参数隔离）** 在 Fleet-SCWM 中，冻结 $f_{base},\Delta f_{edge},\Delta f_{sub}$，仅训练硬件簇 $c$ 的 $\Delta f_{hw,c}$，则对任意其他硬件簇 $c'\neq c$，其转移函数逐点不变。
-**证明**：$f^{fleet}(\cdot,h_{c'})=f_{base}+\Delta f_{edge}+\Delta f_{sub}+\gamma(d_{H}(h_{c'}))\Delta f_{hw,c'}$，训练仅更新 $\Delta f_{hw,c}$ 的参数，$c'$ 的适配器冻结，故不变。∎
+| 门禁 | 内容 | 通过标准 | 失败动作 |
+|---|---|---|---|
+| G0 | LEDT 契约与回放 | 官方模板契约测试全过；8 路 4h 稳定；配置错误可拦截 | 先修基础设施，不训模型 |
+| G1 | D-SKILL 离线 | held-out 边界 F1 ≥0.80；5 个代表任务进度 ECE 达标；标签审计无系统性错误 | 回退人工词表/规则分段 |
+| G2 | 回放/仿真/小样本 | 相对 B1/B2 步骤分 +3 或完成率 +3pp；超时率下降 | 分析失败分类，缩到 5 任务迭代 |
+| G3 | 单任务真机 slot | 至少 2 个代表任务（如 HangCup + ColorArrangement/Unlock）复现方向正确；无工程致命 bug | 不放行全量 |
+| G4 | 32 任务评测 | 成功率/步骤分相对基线提升且无超时/稳定性回归；消融可解释 | 只提交已验证版本，保留回退 |
 
-**引理 46（预注册+全量记账对选择性报告的抑制）** 若所有被检验的假设都在运行前登记且状态迁移仅通过账本追加，则事后新增指标、修改边界或隐藏失败声明的行为在审计下可检测；在闭合检验族上配合 Holm-Bonferroni 校正，族错误率满足 FWER ≤ α。
-**证明**：登记承诺哈希与实验后分析计划的哈希不一致即暴露修改；链式账本保证历史不可回改；闭合族上 R6 引理 42 的多重校正结论直接适用。∎
+---
 
-**引理 47（车队覆盖对 Sim2Real 差距的收缩）** 在定义 61 的分解下，若目标硬件 $h$ 落在 $\rho_H$-等价覆盖内且该簇有 $N_c$ 条独立转移样本，则 $W_1(P_{real},P_{fleet}) \le L_H \rho_{cov} + O(\sqrt{\log(1/\delta)/N_c})$，其中 $L_H$ 为转移分布的硬件 Lipschitz 常数。
-**证明**：由三角不等式与覆盖半径定义，最近的 $\rho_{cov}$-近邻实例的经验分布以 Lipschitz 项与有限样本项逼近目标分布；后者由经验过程集中不等式给出。∎
+## 6. 路线图与算力档位
 
-**定理（R7 的声明可信度与成功率下界）** 在 R6 定理条件（A13–A18）基础上，加入：
-- (A19) 每条公开性能声明均预注册且制品包完备（$A_{comp}=1$），外部复制实验室数 $L\ge 2$；
-- (A20) 硬件适配器族误差 $\|\Delta f_{hw}-\Delta f_{hw}^*\| \le \epsilon_{hw}$，且目标硬件域 $\rho_{cov}$-覆盖于 $\mathcal{D}_{fleet}$；
-- (A21) 红队挑战集与预注册判定规则满足可交换性假设，声明状态更新规则无偏。
+### 6.1 12 周路线图（可按赛程压缩）
 
-则 R7-CFV-SR 的真实任务成功率与声明可信度满足：
-$$S_{task}(R7) \ge \prod_{v \in V_{sem}} \Big(\hat Q_v^{fleet} - \epsilon_{sub} - \epsilon_{adapt} - \epsilon_{hw} - \sqrt{\tfrac{\ln(2K/\delta)}{2N}} - L_H\rho_{cov}\Big) - \text{Gap}_{sim\to fleet}$$
-且对每条被 $L$ 个独立实验室复制的声明，$R_{score}(C)$ 以至少 $1-\exp(-2L\delta_{rep}^2)$ 的置信度不低于真实可复制概率 $\delta_{rep}$ 减去有限样本偏置。
-**证明思路**：子任务成功率由 R6 下界叠加硬件适配器误差与覆盖残差（引理 47）；跨子任务串行成功取保守乘积；复制评分由 Hoeffding/Chernoff 集中不等式给出；声明生命周期由引理 46 控制审计有效性。∎
+| 阶段 | 周 | 任务 | 产物 |
+|---|---|---|---|
+| P0 | W1–2 | 规则/任务 wiki/模板审计；跑通官方接口；复现低成本基线；搭 LEDT 最小闭环 | 契约测试、回放基准、基线分数 |
+| P1 | W3–5 | D-SKILL 事件分段原型（先 5 任务：HangCup、ColorArrangement、Unlock、PlugInEthernet、SyringeWaterTransfer）；审计片段；训练进度 critic | 分段数据、词表、critic、G1 报告 |
+| P2 | W6–8 | 子任务提示/策略适配；ENDURE 调度、缓存与 8 路压测；A/B 固定检查点 | B3/B4/B5 对比结果 |
+| P3 | W9–10 | 按失败分类决定 RETRO/AXIS/CONTACT；真机单任务 slot 校准 | 选中的增益模块与真机报告 |
+| P4 | W11–12 | 全量 32 任务评测、消融、稳定性复测、提交包与回退清单 | 最终提交与复现报告 |
 
-## 6. 实验设计（增量）
+### 6.2 算力与「算力续航」
 
-### 对照基线（在 B1–B27 基础上）
-- B28 = R7 w/o Fleet（退回 R6 单实验室 SCWM-HT + CMS/BSP）
-- B29 = R7 w/o PreReg（使用车队数据，但不预注册、允许事后选指标/边界）
-- B30 = R7 w/o HW-Adapter（使用车队数据但无硬件条件化 Δf_hw，直接混合训练）
-- B31 = R7 w/o Challenge（无红队/外部反例通道，仅内部回归门控）
-- B32 = R7 w/o Artifact（有预注册声明但无制品包/一键重放，不可独立复现）
-- B33 = R6-CFV-SR Full（上一轮完整方案，参照）
-- **B34 = R7-CFV-SR Full（完整方案）**
+- **低算力档（推荐先做）**：1–8 张 4090/H20；用于 LoRA 微调、片段编码器、进度 critic、LEDT 并发；重点验证 U1/U2/U5。
+- **中算力档**：8×H100 级别才考虑 WAM 全量训练（参考 TabTabTab 21 天/$6.7k）；必须先有离线/回放证据再投入。
+- **能耗记录**：每次训练/评测记录 GPU 小时与峰值显存；把推理延迟、并发数与单位任务算力成本纳入「续航」指标，避免只追模型规模。
 
-### 实验任务（扩展）
-- 沿用 R6 的 5 类本体、3 场景、13 任务 + 4 个长链任务
-- **新增跨硬件实例评测**：同一开源硬件设计的 12 台制造/校准/磨损不同实例（含 4 台社区改版）
-- **新增证据审计实验**：随机注入 10% 的"事后改指标/改边界/隐藏失败"行为，检验账本与审计日志的检出率
-- **新增外部复制实验**：3 个独立实验室/硬件实例按制品包一键重放 5 条声明
-- **新增红队挑战集**：社区提交 20 个对抗场景（极端摩擦、负载偏移、传感器偏置、磨损末期）
+---
 
-### 指标（扩展 R6 CMS）
-- R6 全量 CMS（$S_{task}, FCR, \kappa, V_{budget}, L_{ctrl}, F_{exceed}, \Delta S_{cross}, W_1$）
-- **复制评分** $R_{score}$、独立复制成功率、CI 重合率
-- **制品完备度** $A_{comp}$、声明-代码覆盖度 $A_{cov}$、一键重放成功率
-- **硬件覆盖半径** $\rho_{cov}$、跨实例性能方差、硬件适配器样本效率
-- **声明状态统计**：supported / refuted / underpowered 比例、挑战检出率、审计篡改检出率
+## 7. 风险登记
 
-### 实验预期结果（BSP + 车队真值，满电条件）
+| 风险 | 概率/影响 | 触发信号 | 缓解 |
+|---|---|---|---|
+| D-SKILL 边界标签在接触密集任务上不可靠 | 中/高 | 5 任务 F1 <0.75；片段时长/标签熵异常 | 事件阈值按任务校准；仅对高置信段用自动标签；回退人工词表 |
+| 进度 critic 过/欠切换 | 中/高 | 完成前切换率或完成后 stall 率高；步骤分低 | 多帧确认、温度校准、按任务设定 η_s 下限/上限；用回放调参 |
+| 真机评测波动淹没增益 | 高/中 | 同检查点翻转率约 17%；小样本 CI 过宽 | 冻结基准、配对场景、~100 episodes、预注册阈值；不因单次好运冒进 |
+| 缓存被干扰/场景变化污染 | 中/高 | 人为干扰轴成功率掉；场景变化分数上升 | 场景嵌入变化检测 + 缓存立即失效；保守时直接重规划 |
+| 接口/服务 bug 造成假 0% | 中/高 | 本地成功、远程失败；动作/相机不匹配 | LEDT 契约测试 + 8 路 soak + 提交前 dry-run |
+| 过度保守 finalize 丢步骤分 | 中/中 | 超时少但步骤分下降 | 用步骤分-超时联合目标调阈值；保留探索预算 |
+| 规则不接受多组件/外部数据 | 低–中/高 | 官方答复或审核拒绝 | 以单一通才策略为核心；外部数据仅作可选实验；提前向官方确认 |
+| 物理续航/热限制影响长测 | 中/中 | 单台 4h 评测中出现降频/掉电/夹爪异常 | 缩短单次空闲/无效动作；监控温度/电量（若接口可见）；准备轮换与冷却计划 |
+| 算力成本失控 | 中/中 | 单次训练超过预算仍无离线增益 | 门槛制：G1/G2 未过不跑大训练；优先 LoRA/小模型/缓存 |
 
-| 配置 | $S_{task}$ | $FCR$ | $\kappa$ | $L_{ctrl}^{P99}$ (ms) | $R_{score}$ | $A_{comp}$ | $\rho_{cov}$ | 挑战检出率 | 审计检出率 |
-|------|-----------|-------|----------|----------------------|-------------|------------|--------------|------------|------------|
-| B33 R6 Full | 0.82 | 0.89 | 1.18 | 13.60 | 0.00 | 0.45 | 1.42 | 0.30 | 0.00 |
-| B28 w/o Fleet | 0.82 | 0.89 | 1.18 | 13.60 | 0.15 | 0.55 | 1.42 | 0.35 | 0.55 |
-| B29 w/o PreReg | 0.84 | 0.88 | 1.20 | 13.61 | 0.25 | 0.50 | 0.82 | 0.25 | 0.10 |
-| B30 w/o HW-Adapter | 0.79 | 0.84 | 1.24 | 13.61 | 0.45 | 0.70 | 0.80 | 0.55 | 0.85 |
-| B31 w/o Challenge | 0.80 | 0.86 | 1.21 | 13.62 | 0.55 | 0.85 | 0.76 | 0.00 | 0.90 |
-| B32 w/o Artifact | 0.83 | 0.88 | 1.19 | 13.60 | 0.20 | 0.35 | 0.78 | 0.50 | 0.60 |
-| **B34 R7 Full** | **0.87** | **0.92** | **1.09** | **13.63** | **0.80** | **1.00** | **0.31** | **0.85** | **1.00** |
+---
 
-**关键观察**（预测）：
-- **车队真值收缩 Gap**：B34 的目标硬件覆盖半径从 1.42 降至 0.31，跨实例性能方差下降约 45%，缓解 R6 的仿真保真度天花板；
-- **预注册抑制 p-hacking**：B29（无预注册）表面 $S_{task}$ 甚至略高（0.84），但复制评分仅 0.25、审计篡改检出率仅 0.10，说明其"提升"包含选择偏差，不可信；
-- **硬件适配器必要**：B30 混合所有车队数据但无 $\Delta f_{hw}$，跨实例方差大、$\kappa$ 偏高，验证硬件条件化残差的价值；
-- **红队挑战暴露盲区**：B31 无外部挑战时审计检出率虽高但挑战检出率为 0，真实 OOD 失败被内部基准掩盖；
-- **制品包是复制的前提**：B32 无制品包时复制评分仅 0.20，说明代码/环境/清单/种子的可复现封装不可省略；
-- **延迟仍可控**：Fleet-SCWM 增加一次门控适配器前向，P99 为 13.63ms < 15ms 预算。
+## 8. 未决问题（下轮补齐）
 
-## 7. 本轮与 R6-CFV-SR 的增量对比
+1. **官方步骤分细则**：每任务 100 分如何拆分？是否存在可独立得分的中间步骤？需读全任务介绍 wiki 与挑战页。
+2. **完整榜单与头部方法**：4–10 名是谁？头部是否已自动分段/共享子任务？需登录态/公开技术报告核实。
+3. **接口精确字段**：相机键、状态维度、单位、归一化、动作 chunk 语义、端口与超时、metadata 字段；以最新 `unibot_submission` 为准。
+4. **规则边界**：外部数据/预训练权重是否允许；通用底座 + 通用编排器 + 通用反射层是否算「单一模型」；多进程/多服务如何计。
+5. **评测运行时序**：换电/充电/复位耗时是否计入 180 秒；人为干扰的具体触发方式；任务失败判定与允许重试次数。
+6. **物理续航与热数据**：G1 实测电池/热节流/夹爪故障率；官方是否允许模型读取电量/温度并影响策略。
 
-| 维度 | R6-CFV-SR | R7-CFV-SR（本轮） |
-|------|-----------|-------------------|
-| 真值来源 | 单实验室仿真 + 少量实机子集 | **开源硬件车队真值（FDC）** + 仿真，覆盖个体差异 |
-| 硬件表征 | 仅本体类型 $o_e$ | **开源硬件清单 OHM + 硬件距离 $d_H$**，可版本化/可审计 |
-| 世界模型 | SCWM-HT（子任务条件化） | **Fleet-SCWM**：增加距离门控硬件适配器 $\Delta f_{hw}$ |
-| Sim2Real Gap | $W_1$ 量化，受仿真保真度锁死 | **分解为覆盖残差 + 仿真-车队偏差**，由车队真值主动收缩 |
-| 评测制度 | 本实验室 BSP + 内部回归门控 | **预注册声明 PCO + 制品包 AP + 一键重放** |
-| 证据管理 | 自报表格 | **链式承诺 + 只追加证据账本 + 声明状态机** |
-| 外部验证 | 无 | **独立实验室复制评分 $R_{score}$ + 红队反例挑战** |
-| Leaderboard | 内部生成 | **可审计 Leaderboard**：纳入复制评分、完备度、覆盖度 |
-| 数据采集 | 本实验室定向补采 | **覆盖感知的车队调度**（承 R1 次模调度） |
+---
 
-## 8. 已知风险（增量）
+## 9. 参考来源
 
-承前各轮（择要）：接触相变建模误差、长视界误差复合、异步缓存陈旧、能耗表跨本体迁移、分歧门控触发率回摆、背包调度可行性脆弱、LLM 分解不可靠、契约谓词表达能力边界、仿真器保真度上限、适配器灾难性遗忘、实机采集成本非线性增长、统计功效边界。
-
-本轮新增：
-- **社区参与冷启动与数据质量异质性**：$\mathcal{D}_{fleet}$ 依赖外部贡献，早期覆盖稀疏；社区提交的清单/校准/轨迹质量参差，签名只能保证来源不可抵赖，不保证测量正确；
-- **隐私与商业敏感性的张力**：原始轨迹/硬件细节可能泄露工艺或用户信息，差分隐私加噪或仅上传摘要会削弱数据价值并使 $\rho_{cov}$ 估计偏乐观；
-- **预注册僵化与探索性研究的冲突**：预注册只能覆盖验证性实验，新发现常来自事后探索；过度严格的声明制度可能抑制合法探索或迫使研究者把探索包装为验证；
-- **复制评分的统计与现实成本**：3 个独立实验室/硬件实例的复制仍昂贵；不同实验室在硬件距离较大的情况下复制失败可能误判为"声明不可靠"而非"硬件不匹配"；
-- **红队挑战的可交换性假设可能违背**：恶意或低质量挑战可能污染声明状态，需信誉机制/质押，但激励机制本身可能被博弈；
-- **账本膨胀与锚定可信度**：只追加账本随时间增长，本地哈希链无法防止"整条链被替换/分叉"，需外部时间戳/公证或分布式锚定。
-
-## 9. 当前最大风险
-
-**社区车队与外部复制的冷启动和激励失效共同架空制度层**：若开源硬件社区缺乏持续贡献带校准与来源证明的真实数据、且独立实验室没有动力按制品包执行复制与红队挑战，则 $\rho_{cov}$ 长期偏大、$R_{score}$ 样本不足，Fleet-SCWM 只能学到少数实例的动力学，R7 的预注册/复制/挑战制度会退化为昂贵的文书流程——这是本轮方案能否真正突破 R6 的 Sim2Real 天花板、而非停在"可审计的自娱自乐"的**最大风险**。
+1. 赛事主页：https://unibot.unitree.com/index.html
+2. 挑战页（32 任务）：https://unibot.unitree.com/challenges.html
+3. 排行榜：https://unibot.unitree.com/leaderboard.html
+4. 参赛手册中文：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh
+5. 参赛手册英文：https://scnhkkqlu12w.feishu.cn/docx/ZNHIdaGx0oPOlBxNVxkcswqqnnh
+6. UniBot-V1 任务介绍 wiki：https://scnhkkqlu12w.feishu.cn/wiki/XoHWwZq3Hi4yVlkX22ucWrmunOg
+7. 官方提交模板：https://github.com/unitreerobotics/unibot_submission
+8. 数据集合：https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset
+9. 示例任务数据卡：https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup
+10. TabTabTab 参赛复盘：https://tabtabtab.ai/blog/unibot-challenge
+11. palontologist 实践与审计：https://github.com/palontologist/unibot-muscle-memory
+12. palontologist 公开真机数据：https://huggingface.co/datasets/palontologist/found34-unibot-live-flights
+13. LingBot-VLA UniBot LoRA 基线：https://huggingface.co/ezhoureal/lingbot-vla-v2-unibot-lora
+14. Unitree G1 产品页：https://www.unitree.com/g1
+15. Unitree G1 开发者支持：https://support.unitree.com/home/en/G1_developer
+16. Unitree 遥操作平滑实现：https://github.com/unitreerobotics/xr_teleoperate/blob/main/teleop/utils/weighted_moving_filter.py
+17. Unitree 真机策略运行栈：https://github.com/unitreerobotics/unitree_IL_lerobot
+18. MolmoAct：https://github.com/allenai/molmoact
+19. WALL-OSS：https://github.com/X-Square-Robot/wall-oss
+20. DreamZero：https://dreamzero0.github.io/
 <!-- ARTIFACT:END -->
