@@ -1,0 +1,8 @@
+== kinematic KG audit (32 tasks / 94 official steps) ==
+semantic_kg: spear_skill=0.066 spear_obj=-0.085 top1_hit=0.094 top1_gain=-0.903 oracle=-0.096
+kinematic_graph: n_feat=37 spear=0.093 pearson=0.060 top1_gain=-0.713 oracle=-0.096 regret=0.617 hit=0.094
+nominal_copy_r2: mean=0.973 median=0.976
+ridge_transfer: cross_mean=0.650 frac_pos=0.968
+residual_ridge: cross_mean=-3.522 max=-0.323 frac_pos=0.000
+predicate_tags: {'grasp_contact': 33, 'support_stack': 18, 'placement': 50, 'insertion': 9, 'articulation': 33, 'deformable': 8, 'fluid_transfer': 3} untagged=0/94
+arm activity extremes:

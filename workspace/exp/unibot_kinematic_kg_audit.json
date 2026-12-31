@@ -1,0 +1,276 @@
+{
+ "n_tasks": 32,
+ "n_steps": 94,
+ "semantic_kg": {
+  "spearman_skill_jaccard_vs_transfer_gain": 0.06591727375835274,
+  "spearman_object_jaccard_vs_transfer_gain": -0.0852280638879101,
+  "mean_gain_skill_overlap_gt0": -0.9269219696299912,
+  "mean_gain_skill_overlap_eq0": -1.0883392436121122,
+  "n_pairs": 992,
+  "graph_top1_source_gain_mean": -0.9026047544483604,
+  "oracle_source_gain_mean": -0.09625257675621518,
+  "graph_top1_source_regret_mean": 0.8063521776921452,
+  "top1_source_hit_rate": 0.09375
+ },
+ "kinematic_descriptor_graph": {
+  "n_features": 37,
+  "feature_names": [
+   "left_stdx",
+   "left_stdy",
+   "left_stdz",
+   "left_rngx",
+   "left_rngy",
+   "left_rngz",
+   "left_vmean",
+   "left_vp95",
+   "left_amean",
+   "left_ap95",
+   "left_dir_ent",
+   "left_jerk",
+   "left_still",
+   "left_g_event",
+   "left_g_range",
+   "left_wmean",
+   "left_wp95",
+   "left_g_active",
+   "right_stdx",
+   "right_stdy",
+   "right_stdz",
+   "right_rngx",
+   "right_rngy",
+   "right_rngz",
+   "right_vmean",
+   "right_vp95",
+   "right_amean",
+   "right_ap95",
+   "right_dir_ent",
+   "right_jerk",
+   "right_still",
+   "right_g_event",
+   "right_g_range",
+   "right_wmean",
+   "right_wp95",
+   "right_g_active",
+   "lr_vel_corr"
+  ],
+  "spearman_vs_transfer_gain": 0.09252982140446056,
+  "pearson_vs_transfer_gain": 0.060207088500160204,
+  "top1_gain_mean": -0.713325,
+  "oracle_gain_mean": -0.09625312500000002,
+  "top1_regret_mean": 0.617071875,
+  "top1_hit_rate": 0.09375
+ },
+ "nominal_vs_residual": {
+  "state_to_action_copy_r2_mean": 0.9725014994171982,
+  "state_to_action_copy_r2_median": 0.9763619436963291,
+  "cross_task_ridge_r2_mean": 0.6502660912466752,
+  "cross_task_ridge_r2_frac_positive": 0.967741935483871,
+  "residual_cross_task_ridge_r2_mean": -3.521770763690012,
+  "residual_cross_task_ridge_r2_max": -0.3226212053958746,
+  "residual_cross_task_ridge_r2_frac_positive": 0.0
+ },
+ "predicate_tags_step_counts": {
+  "grasp_contact": 33,
+  "support_stack": 18,
+  "placement": 50,
+  "insertion": 9,
+  "articulation": 33,
+  "deformable": 8,
+  "fluid_transfer": 3
+ },
+ "untagged_steps": [],
+ "arm_stats": {
+  "T01": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 0.99375
+  },
+  "T02": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 1.0
+  },
+  "T03": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 0.3825,
+   "right_grip_active_frac": 0.68125
+  },
+  "T04": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 1.0
+  },
+  "T05": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 1.0
+  },
+  "T06": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 1.0
+  },
+  "T07": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 0.775
+  },
+  "T08": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 0.9675,
+   "right_grip_active_frac": 0.8125
+  },
+  "T09": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 0.7925,
+   "right_grip_active_frac": 0.95125
+  },
+  "T10": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 1.0
+  },
+  "T11": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 0.955
+  },
+  "T12": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 0.9225
+  },
+  "T13": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 1.0
+  },
+  "T14": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 1.0
+  },
+  "T15": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 1.0
+  },
+  "T16": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 0.76125,
+   "right_grip_active_frac": 0.9975
+  },
+  "T17": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 1.0
+  },
+  "T18": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 0.785,
+   "right_grip_active_frac": 0.785
+  },
+  "T19": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 0.96875,
+   "right_grip_active_frac": 0.70625
+  },
+  "T20": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 1.0
+  },
+  "T21": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 0.8366666666666667,
+   "right_grip_active_frac": 0.86
+  },
+  "T22": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 0.8575
+  },
+  "T23": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 0.0,
+   "right_grip_active_frac": 1.0
+  },
+  "T24": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 0.6675,
+   "right_grip_active_frac": 1.0
+  },
+  "T25": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 0.9966666666666667
+  },
+  "T26": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 0.90875
+  },
+  "T27": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 0.99875,
+   "right_grip_active_frac": 1.0
+  },
+  "T28": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 1.0
+  },
+  "T29": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 0.7633333333333333,
+   "right_grip_active_frac": 0.7733333333333333
+  },
+  "T30": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 0.26666666666666666,
+   "right_grip_active_frac": 1.0
+  },
+  "T31": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 0.6466666666666666
+  },
+  "T32": {
+   "left_active_frac": 1.0,
+   "right_active_frac": 1.0,
+   "left_grip_active_frac": 1.0,
+   "right_grip_active_frac": 1.0
+  }
+ }
+}
