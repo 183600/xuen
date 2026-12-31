@@ -307,12 +307,14 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
-    _validate_timeout(agent.timeout, "agent.timeout")
     if agent.command:
         from .agents import command_receives_prompt
         if not command_receives_prompt(agent.command):
             raise ValueError(
-                "agent.command: 必须包含会被实际替换的占位符")
+                "agent.command: 必须包含会被实际替换的占位符"
+                "（$prompt 或 $prompt_file）"
+            )
+    _validate_timeout(agent.timeout, "agent.timeout")
 
 
 def _validate_rounds(rounds: RoundConfig) -> None:
@@ -457,7 +459,9 @@ def _validate_judge_command(command: str) -> None:
         from .agents import command_receives_prompt
         if not command_receives_prompt(command):
             raise ValueError(
-                "rounds.judge_command: 必须包含会被实际替换的占位符")
+                "rounds.judge_command: 必须包含会被实际替换的占位符"
+                "（$prompt 或 $prompt_file）"
+            )
 
 
 def _validate_str_field(name: str, value: object) -> None:
@@ -512,17 +516,19 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if not has_valid_prompt_file:
         return
 
-    _META_RE = re.compile(r'[&|<>^"`]')
+    _META_RE = re.compile(r'[&|<>^"`%]')
     # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
     try:
-        resolved = os.path.realpath(workspace)
-        paths_to_check.append(resolved)
+        expanded = os.path.expanduser(workspace)
+        paths_to_check.append(expanded)
+        paths_to_check.append(os.path.realpath(expanded))
     except Exception:
         pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
+
 
 def _has_valid_prompt_placeholder(command: str) -> bool:
     """检查命令是否包含有效的 $prompt 占位符（Windows 规则）。"""

@@ -22619,9 +22619,9 @@
 {"event": "restored", "round": 0, "why": "启动时还原未完成轮次", "best": "20261231-025410-r1", "changed": ["artifact"], "ts": "2026-12-31 05:13:55"}
 {"event": "candidate", "id": "20261231-052055-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-31 05:20:55"}
 {"event": "verdict", "id": "20261231-052055-r1", "round": 1, "verifier": "ai", "score": 8.0, "result": "adopted", "reason": "AI 评分 8（阈值 7）", "ts": "2026-12-31 05:21:02"}
-{"event": "candidate", "id": "20261231-061954-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-31 06:19:54"}
-{"event": "verdict", "id": "20261231-061954-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-31 06:19:54"}
-{"event": "restored", "round": 1, "why": "候选待评分", "best": "20261231-052055-r1", "changed": ["idea", "artifact"], "ts": "2026-12-31 06:19:54"}
-{"event": "candidate", "id": "20261231-063610-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-31 06:36:10"}
-{"event": "verdict", "id": "20261231-063610-r1", "round": 1, "verifier": "ai", "score": 6.5, "result": "rejected", "reason": "AI 评分 6.5（阈值 7）", "ts": "2026-12-31 06:36:19"}
-{"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261231-052055-r1", "changed": ["idea", "artifact"], "ts": "2026-12-31 06:36:19"}
+{"event": "candidate", "id": "20261231-061739-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-31 06:17:39"}
+{"event": "verdict", "id": "20261231-061739-r1", "round": 1, "verifier": "ai", "score": null, "result": "pending", "reason": "评审员运行失败（超时或非零退出），等待用户评分", "ts": "2026-12-31 06:17:39"}
+{"event": "restored", "round": 1, "why": "候选待评分", "best": "20261231-052055-r1", "changed": ["idea", "artifact"], "ts": "2026-12-31 06:17:39"}
+{"event": "candidate", "id": "20261231-065135-r1", "round": 1, "changed": ["idea", "artifact"], "ts": "2026-12-31 06:51:35"}
+{"event": "verdict", "id": "20261231-065135-r1", "round": 1, "verifier": "ai", "score": 6.5, "result": "rejected", "reason": "AI 评分 6.5（阈值 7）", "ts": "2026-12-31 06:51:52"}
+{"event": "restored", "round": 1, "why": "候选被拒绝", "best": "20261231-052055-r1", "changed": ["idea", "artifact"], "ts": "2026-12-31 06:51:52"}
