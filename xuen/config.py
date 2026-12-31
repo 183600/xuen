@@ -508,8 +508,6 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         if not _META_RE.search(workspace):
             raise ValueError("必须包含会被实际替换的占位符")
     # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
-# cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
-# 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径})
     if has_valid_prompt and not has_valid_prompt_file:
         raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
     # 如果命令中含有 $ 标记但没有有效的 $prompt_file，也必须报错
