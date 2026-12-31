@@ -1,0 +1,65 @@
+{
+  "B20 R5 Full (sim-only)": {
+    "real_success": 0.7293,
+    "spearman_rho": 0.7957,
+    "transition_logit_err": 1.7056,
+    "teleop_burden": 0.0,
+    "auto_success_expected": 0.7299,
+    "energy_index": 1.0032,
+    "mu_hat_final": 0.55
+  },
+  "B22 R6 w/o Shared-Autonomy Gate (offline calib)": {
+    "real_success": 0.7755,
+    "spearman_rho": 0.927,
+    "transition_logit_err": 0.3939,
+    "teleop_burden": 0.0585,
+    "auto_success_expected": 0.7771,
+    "energy_index": 0.9934,
+    "mu_hat_final": 0.5378
+  },
+  "B23 R6 w/o Phase-Conditioned Residual": {
+    "real_success": 0.7386,
+    "spearman_rho": 0.7969,
+    "transition_logit_err": 0.4321,
+    "teleop_burden": 0.06,
+    "auto_success_expected": 0.7307,
+    "energy_index": 1.0044,
+    "mu_hat_final": 0.5863
+  },
+  "B25 R6 w/o Real-to-Sim SysID": {
+    "real_success": 0.7814,
+    "spearman_rho": 0.9314,
+    "transition_logit_err": 0.3413,
+    "teleop_burden": 0.0573,
+    "auto_success_expected": 0.7731,
+    "energy_index": 0.9966,
+    "mu_hat_final": 0.55
+  },
+  "B26 R6 w/o Info-Gain Query (random teleop)": {
+    "real_success": 0.7807,
+    "spearman_rho": 0.9297,
+    "transition_logit_err": 0.3633,
+    "teleop_burden": 0.058,
+    "auto_success_expected": 0.7742,
+    "energy_index": 0.9959,
+    "mu_hat_final": 0.5307
+  },
+  "B28 R6-SRT-CFV-SR Full": {
+    "real_success": 0.7848,
+    "spearman_rho": 0.9286,
+    "transition_logit_err": 0.3379,
+    "teleop_burden": 0.0577,
+    "auto_success_expected": 0.7717,
+    "energy_index": 1.0007,
+    "mu_hat_final": 0.5123
+  },
+  "B27 Always-Teleop (reference)": {
+    "real_success": 0.9331,
+    "spearman_rho": 0.8058,
+    "transition_logit_err": 0.6329,
+    "teleop_burden": 1.0,
+    "auto_success_expected": 0.7297,
+    "energy_index": 1.0016,
+    "mu_hat_final": 0.55
+  }
+}
