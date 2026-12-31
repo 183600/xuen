@@ -117,16 +117,10 @@ def load_config(path: str) -> Config:
     # Windows 环境下的 cmd 元字符校验：load_config 后统一执行，
     # 保证命令模板在真实运行环境（os.name）下被检查。
     if os.name == "nt":
-        # agent.command 和 rounds.judge_command 必须包含有效的 $prompt_file 占位符
-        # （不能是 $$prompt_file 这种字面量）
         if cfg.agent.command:
-            if not _has_valid_prompt_file_placeholder(cfg.agent.command):
-                raise ValueError(f"agent.command: 必须包含会被实际替换的 $prompt_file 占位符")
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
         if cfg.rounds.judge_command:
-            if not _has_valid_prompt_file_placeholder(cfg.rounds.judge_command):
-                raise ValueError(f"rounds.judge_command: 必须包含会被实际替换的 $prompt_file 占位符")
             _validate_windows_command("rounds.judge_command",
                                       cfg.rounds.judge_command,
                                       cfg.workspace)
@@ -501,9 +495,15 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     has_valid_prompt = _has_valid_prompt_placeholder(command)
     has_valid_prompt_file = _has_valid_prompt_file_placeholder(command)
 
-    # cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
+if not has_valid_prompt and not has_valid_prompt_file:
+         raise ValueError("必须包含会被实际替换的占位符")
     # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
+# cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
+# 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
     if has_valid_prompt and not has_valid_prompt_file:
+        raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
+    # 如果命令中含有 $ 标记但没有有效的 $prompt_file，也必须报错
+    if re.search(r'\\$', command) and not has_valid_prompt_file:
         raise ValueError(f"{field}: cmd.exe 无法安全接收 $prompt，请改用 $prompt_file")
 
     # 只有包含有效 $prompt_file 才做元字符校验（路径会被插入）
@@ -511,13 +511,22 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
         return
 
     _META_RE = re.compile(r'[&|<>"`]')
-    # 检查原始 workspace 与解析后的路径（使用 os.path.realpath 避免 pathlib 受 os.name 影响）
+    # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
     try:
-        resolved = os.path.realpath(workspace)
-        paths_to_check.append(resolved)
+        resolved = Path(workspace).resolve()
+        paths_to_check.append(str(resolved))
     except Exception:
-        pass
+        # If resolution fails, try to get the symlink target manually
+        try:
+            if Path(workspace).is_symlink():
+                target = Path(workspace).readlink()
+                # Resolve the target relative to the parent directory
+                target_path = Path(workspace).parent / target
+                paths_to_check.append(str(target_path))
+        except Exception:
+            # If still fails, continue (original path will be checked)
+            pass
     for path in paths_to_check:
         if _META_RE.search(path):
             raise ValueError(f"{field}: 元字符")
@@ -562,7 +571,7 @@ def _has_valid_placeholder(command: str, placeholder: str) -> bool:
             continue
         # 统计 name 前连续 $ 的个数
         dollar_count = 0
-        j = i - 1
+        j = i
         while j >= 0 and command[j] == "$":
             dollar_count += 1
             j -= 1
