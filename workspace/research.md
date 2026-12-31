@@ -2,236 +2,349 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- ARTIFACT:START -->
-# 产物区 · 第 2 轮设计产物（VSHI，承接 DTMC）
+# 产物区 · 第 4 轮设计产物（COGENT，承接 CEPH + VSHI + DTMC）
 
-## 0. 整体架构
+## 0. 整体架构（五层叠加：DTMC → VSHI → CEPH → COGENT）
 
 ```
-┌─────────────────────────────────────────────────────────────────────────┐
-│  OFFLINE（承接 DTMC + MVG-Sitdown）                                           │
-│  1. VP-Pretrain: 4 路视频 + 3D 标注 → 物体/关键点/特征线跟踪器 + 不确定性头         │
-│  2. VS-Synthesis: 仿真域生成 IBVS/PBVS 交互矩阵查找表 + 奇异性规避策略              │
-│  3. HCI-Interface: WebRTC 交互协议 + 安全门控 + 数据飞轮标注管线                    │
-└───────────────────────────────────────────────────────────────────────────┘
-                            │
-┌───────────────────────────▼─────────────────────────────────────────────┐
-│  ON-LINE 推理（在 DTMC 架构中插入三层）                                        │
-│  1. VP-Estimator: 4 路图像 + 本体 + F_o → 稠密视觉状态 Ŝ_t (30Hz)              │
-│  2. VS-Loop: Ŝ_t + 目标特征 s* → 视觉伺服速度修正 ẋ_vs (100Hz 内环)            │
-│  3. HCI-Guide: 人类交互指令 → s*_human / Δx_human / Δψ_human (事件驱动)         │
-│  4. DT-Motion (融合): x_d + Δx_vs + Δx_human → 阻抗力矩 τ (1kHz)               │
-│  5. DT-Exec + FrameGuard: 进度判定 + 模式切换 + 接触回退 (承接 DTMC)             │
-└───────────────────────────┬─────────────────────────────────────────────┘
-                            │
-┌───────────────────────────▼─────────────────────────────────────────────┐
-│  ACTION OUTPUT                                                             │
-│  关节力矩 τ_t + 可选 6D 末端位姿 + 夹爪状态 + 视觉调试流                       │
-└───────────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────────────────────┐
+│  CLOUD（舰队认知中枢）                                                                          │
+│  1. GenWorld-Foundation: DiT-XL (1B) + 多模态 Tokenizer + 物理约束损失                          │
+│  2. CausalEngine-Foundation: SCM 结构学习 (NOTEARS) + 反事实识别 + 专家先验约束                 │
+│  3. EvoLoop-Orchestrator: 四源异常汇聚 → 统一编码 → 根因因果聚类 → 反事实补丁合成 → 影子验证 → 热更新 │
+│  4. CE-Inference (复用): 持续预训练/蒸馏管线，新增 GenWorld/CausalEngine/EvoLoop 产物回流        │
+│  5. Fleet-Bench Controller (复用): 新增 COGENT 认知指标族（零样本/反事实/自进化）                │
+│  6. Model Registry + Artifact Store: 版本化模型/因果图/补丁/基准/报告，支持回滚与 A/B            │
+└─────────────────────────────────────────────────────────────────────────────────────────────┘
+                                        │ gRPC/QUIC 双向流 (B < 15Mbps, L ~ 10-1000ms)
+                                        ▼
+┌─────────────────────────────────────────────────────────────────────────────────────────────┐
+│  EDGE × N（单机 VSHI+DTMC + CEPH 边缘 + COGENT 边缘组件）                                      │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────┐ │
+│  │  GenWorld-Edge (边缘世界模型)                                                             │ │
+│  │  • DiT-S/INT8 (50M) + 一致性蒸馏单步采样 (< 50ms/步)                                        │ │
+│  │  • 20Hz 想象环：单步预测/残差监控、K 步展开/MPC 想象、反事实生成、逆向规划                  │ │
+│  │  • 物理一致性投影层：碰撞/能量/动力学约束 → 修正生成轨迹                                     │ │
+│  └─────────────────────────────────────────────────────────────────────────────────────────┘ │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────┐ │
+│  │  CausalEngine-Edge (边缘因果推理)                                                         │ │
+│  │  • 轻量 SCM: MLP/小 GNN 实现结构方程 f_i，参数云端下发，边缘 < 1ms 推理                     │ │
+│  │  • 三层查询接口：关联 P(Y|X)、干预 P(Y|do(X))、反事实 P(Y_{do(X)}|X',Y')                   │ │
+│  │  • 最小干预合成器：贪心/整数规划求解 argmin 𝒞(A_int) s.t. P(Succ|do(A_int)) ≥ τ           │ │
+│  │  • 结构自适应触发器：OOD 检测/新任务/新故障 → 请求云端因果发现更新                           │ │
+│  └─────────────────────────────────────────────────────────────────────────────────────────┘ │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────┐ │
+│  │  EvoLoop-Edge (边缘自进化代理)                                                            │ │
+│  │  • 统一异常编码器 Enc_anom (蒸馏版，< 5ms) → z_anom                                        │ │
+│  │  • 本地异常缓冲 + 定期上传云端聚类；接收云端下发簇标签/补丁/因果图更新                     │ │
+│  │  • 补丁热加载器：策略 LoRA/模型 LoRA/参数 Δψ 原子切换，Fleet-Bench 影子验证标记            │ │
+│  └─────────────────────────────────────────────────────────────────────────────────────────┘ │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────┐ │
+│  │  CEPH Edge (复用：CE-Inference + Fleet-Bench Runner + PHM-Edge)                           │ │
+│  └─────────────────────────────────────────────────────────────────────────────────────────┘ │
+│  ┌─────────────────────────────────────────────────────────────────────────────────────────┐ │
+│  │  VSHI + DTMC (原有单机栈，保持不变，仅接收 COGENT 注入)                                    │ │
+│  │  VP-Estimator ← GenWorld 残差修正、反事实重标签微调                                       │ │
+│  │  VS-Loop ← CausalEngine 干预查询调整 λ、GenWorld K 步风险评估                              │ │
+│  │  HCI-Guide ← EvoLoop 主动请求、GenWorld 逆向指点建议                                       │ │
+│  │  DT-Skill ← 策略补丁 LoRA、GenWorld 逆向先验、CausalEngine 反事实信用分配                   │ │
+│  │  DT-Motion ← 参数补丁 Δψ、CausalEngine 干预收益量化                                        │ │
+│  │  DT-Exec ← 最小干预集合 A_int^* 注入 FrameGuard/Deadline Scheduler                          │ │
+│  │  FrameGuard ← GenWorld 残差异常分 + CausalEngine 根因置信度复合触发                         │ │
+│  └─────────────────────────────────────────────────────────────────────────────────────────┘ │
+└─────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 1. 符号定义（新增；承接 DTMC 表）
+## 1. 符号定义（新增认知级；承接 CEPH/VSHI/DTMC 表）
 
 | 符号 | 定义 | 备注 |
 |---|---|---|
-| $\hat{\mathcal{S}}_t = (\hat{T}_{\text{obj}}, \hat{k}, \hat{l}, \hat{M}_{\text{contact}}, \Sigma_s)$ | 稠密视觉状态估计 | VP-Estimator 输出 |
-| $\hat{T}_{\text{obj}} \in SE(3)$ | 目标物体/特征的 6D 姿态 | 跟踪而非单帧检测 |
-| $\hat{k}_i \in \mathbb{R}^2$ | 第 $i$ 个关键点图像坐标 | 插孔中心、拉链牙尖、折叠端点 |
-| $\hat{l}_j$ | 第 $j$ 条特征线参数 | 直线/圆弧/样条，齐次坐标 |
-| $\hat{M}_{\text{contact}} \in [0,1]^{H\times W}$ | 接触区域概率掩码 | 像素级，指示即将/已接触 |
-| $\Sigma_s \in \mathbb{R}^{d_s \times d_s}$ | 视觉特征协方差 | 用于伺服增益调度与 HCI 置信度 |
-| $s \in \mathbb{R}^{d_s}$ | 当前视觉特征向量 | 由 $\hat{k}, \hat{l}, \hat{M}$ 编码 |
-| $s^* \in \mathbb{R}^{d_s}$ | 目标视觉特征 | 来自 VP-Estimator 目标或 HCI-Guide |
-| $L_s(s, Z) \in \mathbb{R}^{d_s \times 6}$ | 交互矩阵（图像雅可比） | $Z$ 为特征深度，IBVS 核心 |
-| $J_{\text{PBVS}}(\hat{T}_{\text{obj}}) \in \mathbb{R}^{6 \times 6}$ | PBVS 位姿雅可比 | 位姿误差到末端速度映射 |
-| $\alpha \in [0,1]$ | IBVS/PBVS 自适应融合权重 | 由 $\Sigma_s$、景深变化、遮挡度决定 |
-| $\dot{x}_{\text{vs}} \in \mathbb{R}^6$ | 视觉伺服期望末端速度 | 100Hz 内环输出 |
-| $\Delta x_{\text{vs}} = \int \dot{x}_{\text{vs}} dt$ | 视觉伺服累积位置修正 | 接触后指数衰减至 0 |
-| $\text{VS-Active} \in \{0,1\}$ | 视觉伺服激活标志 | 见激活条件公式 |
-| $s^*_{\text{human}}, \Delta x_{\text{human}}, \Delta\psi_{\text{human}}$ | HCI 注入的目标/偏移/参数 | 经安全门控的操作员指令 |
-| $w_{\text{human}} \in [0,1]$ | 人工目标融合权重 | 由交互模式与置信度决定 |
-| $\beta(\|F_{\text{ext}}\|, \Sigma_s) \in [0,1]$ | VS↔阻抗平滑融合函数 | 替代硬切换，保证 Lyapunov 稳定 |
-| $\delta_{\text{vs}}$ | 视觉伺服激活距离阈值 | 任务配置，如插入前 5-10mm |
-| $\tau_{\text{hci}}$ | HCI 端到端延迟预算 | 目标 < 100ms (WebRTC DataChannel) |
+| Φ_wm^cloud (DiT-XL), Φ_wm^edge (DiT-S/INT8) | 云/边世界模型骨干 | 多模态 Diffusion Transformer |
+| Enc_vis, Enc_prop, Dec_vis, Dec_prop | 多模态 Tokenizer 编/解码器 | 视觉 VQ-VAE、本体/力/奖励标量量化 |
+| H = 16, K = 10~20 | 历史窗口 / 展开步数 | 覆盖典型技能时长 |
+| P_θ(ô_{t+1:t+K}, r̂, donê \| o_{t-H:t}, a_{t:t+K-1}) | 世界模型生成分布 | 条件多模态扩散 |
+| a^{cf}_{t:t+m} = a_{t:t+m} ⊕ Δa_int | 反事实干预动作序列 | 叠加干预动作 Δa_int |
+| 𝒢 = (𝒱, ℰ) | 因果图 | 节点 𝒱、边 ℰ |
+| v_i = f_i(pa(v_i), U_i) | 结构方程 | f_i 可微网络，U_i 外生噪声 |
+| do(X=x) | 干预算子 | 切断 X 结构方程、强制赋值 |
+| P(Y \| do(X)), P(Y_{do(X)} \| X', Y') | 干预/反事实查询 | Pearl 三层因果阶梯 |
+| A_int^* = argmin 𝒞(A_int) s.t. P(Succ\|do(A_int)) ≥ τ | 最小干预集合 | 成本 𝒞 为 L0/L1 稀疏性 |
+| z_anom = Enc_anom(source, payload) ∈ ℝ^d | 统一异常嵌入 | 多模态 Transformer 编码 |
+| C_k = {z_i}, ℓ_k = (根因, 干预, Δ收益) | 异常簇与标签 | HDBSCAN + 因果根因标注 |
+| π_patch = (类型, 权重, 适用条件, 验证报告) | 补丁对象 | 策略/模型/参数三型 |
+| Φ_cloud^{v} = (Φ_wm, Φ_vis, Φ_skill, 𝒢, {π_patch}) | 版本化认知基座 | 云端持续进化的统一产物 |
 
 ---
 
 ## 2. 关键算法步骤
 
-### 2.1 VP-Estimator：视觉感知状态估计（视觉感知）
+### 2.1 GenWorld-Edge：边缘世界模型（世界模型，20Hz 想象环）
 
-**输入**：4 路相机图像 $I^h_L, I^h_R, I^w_L, I^w_R$ (30Hz)，当前关节状态 $q, \dot{q}$，DTMC 语义锚点 $F_o$。
+#### 2.1.1 多模态 Tokenization（共享，推理前预计算）
 
-**输出**：稠密视觉状态 $\hat{\mathcal{S}}_t$ (30Hz)。
+**输入**：4 路图像 I^c、本体 q, q̇、力 F、奖励 r、动作 a。
 
-**步骤**：
-
-1. **多视角特征提取**：
-   - 共享骨干网络（DINOv2-L/ViT-L，冻结 + 轻量 LoRA 适配）提取稠密特征图 $F^c \in \mathbb{R}^{H\times W\times C}$。
-   - 立体匹配（Head stereo + Wrist stereo）得到稠密深度 $D^c$ 与不确定性 $\Sigma_D^c$。
-
-2. **物体/关键点/特征线检测与跟踪**：
-   - **检测头**：三个轻量解码头（共享骨干）：
-     - 姿态头：输出 $\hat{T}_{\text{obj}}$ (6D: 3D 旋转向量 + 3D 平移) + 协方差 $\Sigma_T$。
-     - 关键点头：输出 $\hat{k}_i \in \mathbb{R}^2$ + 可见性置信度 $v_i \in [0,1]$ + 协方差 $\Sigma_{k_i}$。
-     - 特征线头：输出线参数 $\hat{l}_j$ (如直线 $(\rho,\theta)$ 或样条控制点) + 协方差 $\Sigma_{l_j}$。
-   - **时序滤波**：对每帧检测结果施加 EKF/UKF（状态为 $[T_{\text{obj}}, k, l]$，过程噪声来自机器人运动模型，观测噪声来自检测协方差），得到平滑轨迹与一致的 $\Sigma_s$。
-
-3. **接触区域分割**：
-   - 接触分割头：输入多视角特征融合 + 夹爪投影掩码，输出 $\hat{M}_{\text{contact}}$（像素级接触概率）。
-   - 训练监督：离线用 DTMC 的接触事件标签（电流突变帧）生成弱监督掩码；在线用力/位置残差一致性自监督微调。
-
-4. **特征向量编码与不确定性聚合**：
-   - $s = \text{Encode}(\hat{k}, \hat{l}, \hat{M}_{\text{contact}})$：将几何特征拼接为定长向量（如 $d_s=32$）。
-   - $\Sigma_s = \text{BlockDiag}(\Sigma_{k}, \Sigma_{l}, \Sigma_{M})$：块对角近似，用于增益调度。
-
-5. **锚点一致性校验**：
-   - 将 $\hat{T}_{\text{obj}}$ 投影到 $F_o$ 坐标系，计算与 DTMC 预期的几何误差；误差 $> \tau_{\text{anchor}}$ 时触发 FrameGuard 重锚（复用 DTMC 机制）。
-
-### 2.2 VS-Loop：视觉伺服闭环（视觉伺服）
-
-**输入**：当前视觉特征 $s$，目标特征 $s^*$，交互矩阵 $L_s$（查表/在线计算），PBVS 雅可比 $J_{\text{PBVS}}$，融合权重 $\alpha$，激活标志 VS-Active。
-
-**输出**：视觉伺服速度修正 $\dot{x}_{\text{vs}}$ (100Hz)。
+**输出**：离散 Token 序列 z_vis, z_prop。
 
 **步骤**：
+1. 视觉：Φ_edge^vis(I^c) → 稠密特征 → VQ-VAE 编码器 → z_vis ∈ ℤ^{N_vis}（码本大小 8192，压缩 32×）。
+2. 本体/动作/力/奖励：标量量化器（每维 256 bins） → z_prop ∈ ℤ^{N_prop}。
+3. 序列拼接：z_{t-H:t} = [z_vis, z_prop]_{t-H:t} 作为条件前缀。
 
-1. **激活判定**（每控制周期 1kHz，但 VS 内环 100Hz）：
-   $$
-   \text{VS-Active} = \mathbb{1}\left[ \text{dist}(x, \mathcal{M}_{\text{align}}) < \delta_{\text{vs}} \land \|F_{\text{ext}}\| < \tau_f \land \lambda_{\min}(\Sigma_s) < \tau_{\Sigma} \right]
-   $$
-   - $\mathcal{M}_{\text{align}}$：对齐流形（如插孔轴线、拉链轨道、折叠折线）。
-   - $\delta_{\text{vs}}$：激活距离（任务配置，典型 5-10mm）。
-   - $\tau_{\Sigma}$：不确定性上限，过大时不信任视觉伺服。
+#### 2.1.2 单步预测与残差监控（每控制周期 1kHz 读取，20Hz 更新）
 
-2. **交互矩阵获取**：
-   - IBVS：$L_s(s, \hat{Z})$ 由解析公式（点/线/矩特征）或查表（预计算网格）获得；$\hat{Z}$ 来自 VP-Estimator 深度。
-   - PBVS：$J_{\text{PBVS}} = \text{Adj}(\hat{T}_{\text{obj}}^{-1} T^*)$（伴随映射），$T^*$ 为目标位姿（来自 $F_o$ 或 HCI）。
+**输入**：历史 Token z_{t-H:t}，当前动作 a_t。
 
-3. **自适应融合权重 $\alpha$**：
-   $$
-   \alpha = \sigma\left( w_1 \cdot \text{cond}(L_s) + w_2 \cdot \frac{1}{\|\Sigma_s\|_F} + w_3 \cdot \text{depth\_variation} \right)
-   $$
-   - $\text{cond}(L_s)$：交互矩阵条件数（接近奇异时降低 IBVS 权重）。
-   - 深度变化大时 PBVS 更鲁棒；特征稀疏/遮挡时 IBVS 更直接。
-
-4. **视觉伺服控制律**：
-   $$
-   \dot{x}_{\text{vs}} = -\lambda \cdot \text{VS-Active} \cdot \left[ \alpha L_s^+(s, \hat{Z}) + (1-\alpha) J_{\text{PBVS}} \right] (s - s^*)
-   $$
-   - $\lambda > 0$：增益，由 $\Sigma_s$ 调度（$\lambda \propto 1/\|\Sigma_s\|$）。
-   - $L_s^+$：阻尼最小二乘伪逆（Levenberg-Marquardt 阻尼 $\mu \propto \text{cond}(L_s)$）。
-
-5. **累积位置修正与衰减**：
-   - $\Delta x_{\text{vs}} \leftarrow \Delta x_{\text{vs}} + \dot{x}_{\text{vs}} \cdot \Delta t$（积分）。
-   - 接触建立后（$\|F_{\text{ext}}\| \ge \tau_f$）：$\Delta x_{\text{vs}} \leftarrow \Delta x_{\text{vs}} \cdot e^{-\gamma t}$ 指数衰减至 0，$\gamma$ 由接触刚度估计决定。
-
-### 2.3 HCI-Guide：人机交互引导（人机交互）
-
-**输入**：操作员交互流（WebRTC DataChannel，<100ms 延迟），当前系统状态。
-
-**输出**：目标特征修正 $s^*_{\text{human}}$、位置偏移 $\Delta x_{\text{human}}$、阻抗参数偏移 $\Delta\psi_{\text{human}}$。
+**输出**：预测观测 ô_{t+1}，残差异常分数 α_t。
 
 **步骤**：
+1. DiT-S/INT8 前向：P_θ(ô_{t+1} \| z_{t-H:t}, a_t) → 单步采样（一致性蒸馏，1 步）→ 解码 ô_{t+1} = (Î^c, q̂, q̂̇, F̂, r̂, donê)。
+2. 残差计算：α_t = ||Î^c - I^c||_feat + ||q̂ - q|| + ||F̂ - F||（特征空间 L2 + 本体/力 L2）。
+3. 异常判定：α_t > τ_genworld → 推送 FrameGuard「世界模型异常」；同时作为 VP-Estimator 微调的「硬样本标签」（目标 ô_{t+1} 视为伪真值）。
 
-1. **交互模式识别与解析**：
-   - **指点纠偏**：操作员在图像上点击/框选 → 解析为像素坐标 $u_{\text{human}}$ → 反投影到 3D（用当前深度 $\hat{Z}$）→ 编码为特征向量 $s^*_{\text{human}}$。
-   - **偏移微调**：手柄/键盘 6D 输入 $\Delta x_{\text{human}}$（单位：mm/deg）→ 经工作空间/速度/力限幅 → 直接叠加。
-   - **片段演示**：遥操 1-3 秒 → 记录 $(o_t, a_t)$ 序列 → 行为克隆微调当前技能的 $\Delta o, \Delta\psi$（冻结 $\phi_m$，仅适配少量参数，承接 DT-Skill Adapt）。
+#### 2.1.3 K 步展开与 MPC 想象（规划时触发，异步）
 
-2. **安全门控**（必须通过才能注入）：
-   - 工作空间约束：$x_d + \Delta x_{\text{human}} \in \mathcal{W}_{\text{safe}}$。
-   - 速度/加速度限幅：$\|\Delta x_{\text{human}}\| < v_{\max} \Delta t$。
-   - 力限幅：若已在接触态，$\|\Delta\psi_{\text{human}}\|$ 受 $F_{\max}$ 约束。
-   - 奇异性规避：拒绝导致雅可比条件数恶化的指令。
+**输入**：历史 Token z_{t-H:t}，候选动作序列 A = {a_{t:t+K-1}^{(i)}}_{i=1}^M。
 
-3. **融合注入**：
-   - 目标特征融合：$s^* \leftarrow (1-w_{\text{human}}) s^* + w_{\text{human}} s^*_{\text{human}}$，$w_{\text{human}} = \text{sigmoid}(\text{conf}_{\text{human}} - \text{conf}_{\text{auto}})$。
-   - 位置偏移叠加：$x_d \leftarrow x_d + \Delta x_{\text{human}}$。
-   - 阻抗参数偏移：$\psi \leftarrow \psi \oplus \Delta\psi_{\text{human}}$（逐元素加法，受界投影）。
-
-4. **数据飞轮记录**：
-   - 所有通过安全门控的 HCI 交互自动记录为 $(o_t, s^*_{\text{human}}, \Delta x_{\text{human}}, \text{task\_id}, \text{outcome})$，标注「人类纠偏」，进入下轮离线迁移学习数据池。
-
-### 2.4 DT-Motion-VSHI：融合运动控制（扩展 DTMC 的 DT-Motion）
-
-**输入**：期望轨迹 $x_d(t)$（来自 DT-Exec），视觉伺服修正 $\Delta x_{\text{vs}}, \dot{x}_{\text{vs}}$，HCI 偏移 $\Delta x_{\text{human}}$，当前状态，关节电流。
-
-**输出**：关节力矩 $\tau$ (1kHz)。
+**输出**：各候选的预测轨迹 (ô, r̂, donê)^{(i)}_{t+1:t+K}、风险评分。
 
 **步骤**：
+1. 并行展开 M 条轨迹（批量推理，K=10~20，M=8~16）。
+2. 物理一致性投影：对每步 ô_{t+k} 施加约束投影——
+   - 碰撞检查：Î^c 重投影深度 + 夹爪模型 → 碰撞惩罚。
+   - 能量守恒：∑ F̂·Δq̂ ≈ ΔE_kinetic → 能量残差惩罚。
+   - 动力学一致性：q̂_{k+1} ≈ f_dyn(q̂_k, a_{t+k}) → 动力学残差惩罚。
+3. 风险评分：Risk^{(i)} = ∑_k γ^k [w_coll·碰撞 + w_energy·能量 + w_dyn·动力学 + w_fail·(1-donê_k)]。
+4. 返回最低风险动作序列供 DT-Exec/MPC 采纳；高风险轨迹标记供 CausalEngine 反事实分析。
 
-1. **平滑融合函数 $\beta$**（替代硬切换）：
-   $$
-   \beta = \sigma\left( k_1 (\tau_f - \|F_{\text{ext}}\|) + k_2 (\tau_{\Sigma} - \|\Sigma_s\|_F) \right)
-   $$
-   - $\beta \approx 1$：纯视觉伺服主导（接触前、视觉可信）。
-   - $\beta \approx 0$：纯阻抗控制主导（接触后、视觉不可信）。
-   - 中间值：平滑插值，保证 Lyapunov 函数单调递减。
+#### 2.1.4 反事实生成（CausalEngine 请求时触发）
 
-2. **融合期望构造**：
-   $$
-   x_d^{\text{fused}} = x_d + \beta \cdot \Delta x_{\text{vs}} + \Delta x_{\text{human}}
-   $$
-   $$
-   \dot{x}_d^{\text{fused}} = \dot{x}_d + \beta \cdot \dot{x}_{\text{vs}}
-   $$
-   $$
-   \psi^{\text{fused}} = \psi \oplus \Delta\psi_{\text{human}} \quad (\text{逐元素，受界})
-   $$
+**输入**：历史 Token z_{t-H:t}，基准动作序列 a_{t:t+K-1}，干预集合 A_int = {Δa_int}。
 
-3. **阻抗力矩合成**（同 DTMC，参数取融合后值）：
-   $$
-   \tau = J^\top\Big[K_p^{\text{fused}}(x_d^{\text{fused}} - x) + K_d^{\text{fused}}(\dot{x}_d^{\text{fused}} - \dot{x}) + F_{\text{imp}}\Big] + \tau_g + \tau_{\text{null}}
-   $$
-   $$
-   F_{\text{imp}} = M_d(\ddot{x}_d - \ddot{x}) + D_d(\dot{x}_d^{\text{fused}} - \dot{x}) + K_d(x_d^{\text{fused}} - x) - F_{\text{ext}}
-   $$
+**输出**：反事实轨迹 (ô^{cf}, r̂^{cf}, donê^{cf})_{t+1:t+K}。
 
-4. **模式感知的零空间投影**：
-   - VS-Active 时：$\tau_{\text{null}}$ 优先保持视觉特征可观性（最大化 $\det(L_s L_s^\top)$）。
-   - 接触后：$\tau_{\text{null}}$ 优先避开关节限/碰撞（承接 DTMC）。
+**步骤**：
+1. 构造反事实动作：a^{cf}_{t:t+K-1} = a_{t:t+K-1} ⊕ Δa_int（指定步骤叠加干预）。
+2. 条件生成：P_θ(ô^{cf} \| z_{t-H:t}, a^{cf}) → 单步采样展开 K 步。
+3. 物理一致性投影（同 2.1.3）。
+4. 返回反事实轨迹：用于 CausalEngine 反事实查询、EvoLoop 补丁合成、DT-Skill 信用分配。
 
-### 2.5 FrameGuard-VSHI：扩展动态监控
+#### 2.1.5 逆向推理 / 目标条件规划（目标导向任务触发）
 
-- **视觉一致性监控**：$\|s - s^*\| > \tau_s$ 持续 $> \delta t$ 且 VS-Active → 触发 VP-Estimator 重初始化或 HCI 请求人工指点。
-- **伺服发散检测**：$\|\dot{x}_{\text{vs}}\| > v_{\max}^{\text{vs}}$ 或 $\text{cond}(L_s) > \kappa_{\max}$ → 强制 $\beta \to 0$，回退纯阻抗。
-- **HCI 心跳超时**：交互通道断开 $> \tau_{\text{hci}}^{\text{timeout}}$ → 清除所有人工注入项，恢复自主模式。
-- **接触瞬间平滑**：$\beta$ 的指数衰减时间常数 $\tau_\beta$ 由接触刚度估计自适应，避免力矩冲击。
+**输入**：历史 Token z_{t-H:t}，目标状态描述 g（语言/关键点/图像）。
+
+**输出**：动作序列 a_{t:t+K-1}^*。
+
+**步骤**：
+1. 目标编码：g → Token z_g（文本用 Skill-LLM 编码，视觉用 DINOv2 编码）。
+2. 反向扩散采样：从噪声初始化动作 Token 序列，条件 (z_{t-H:t}, z_g)，运行一致性蒸馏反向步 → 生成动作序列。
+3. 前向验证：用 2.1.3 展开验证 → 若风险高/不达标，重采样或回退 MPC。
+
+---
+
+### 2.2 CausalEngine-Edge：边缘因果推理（因果推理，事件驱动 < 1ms）
+
+#### 2.2.1 结构方程推理（三层查询统一接口）
+
+**输入**：查询类型 q_type ∈ {关联, 干预, 反事实}，变量赋值/干预集合。
+
+**输出**：概率估计 / 期望值 / 分布参数。
+
+**步骤**：
+1. **关联 P(Y \| X)**：标准前向传播。输入观测赋值 X=x，通过拓扑序计算 f_i(pa(v_i)) → 得到 Y 的条件分布参数（如 Bernoulli logits / Gaussian μ,σ）。
+2. **干预 P(Y \| do(X))**：修改计算图——切断 X 的结构方程，强制赋值 X=x，其余节点按拓扑序前向传播。等价于「截断反向路径」。
+3. **反事实 P(Y_{do(X)} \| X', Y')**：三步法（Pearl）：
+   - **Abduction**：给定观测 (X'=x', Y'=y')，推断外生噪声后验 U | X', Y'（用正态化流/变分推理近似）。
+   - **Action**：对反事实世界施加干预 do(X=x)，即切断 X 方程、赋值 x。
+   - **Prediction**：用推断的 U 后验采样，前向传播计算 Y 的反事实分布。
+4. 所有查询 < 1ms（边缘 MLP/小 GNN 前向传播），结果缓存供 DT-Exec/FrameGuard/HCI-Guide 读取。
+
+#### 2.2.2 最小干预合成（FrameGuard/DT-Exec 请求时触发）
+
+**输入**：当前状态 s_t = (H_joint, Σ_s, H_skill, ctx, ...)，成功率阈值 τ_succ，可用干预动作库 𝒜_int。
+
+**输出**：最小干预集合 A_int^*。
+
+**步骤**：
+1. 干预动作库 𝒜_int = {ΔK_p±, ΔK_d±, 请求HCI指点, 切换技能s', 触发云端查询, 调整时间预算±ΔT, ...}。每个动作有成本 c_i（L0=1 或 L1=幅度）。
+2. 贪心搜索（子模块化近似最优）：
+   - 初始 A_int = ∅，当前成功率 p = P(Succ \| s_t)。
+   - While p < τ_succ 且 𝒜_int \ A_int ≠ ∅：
+     - 对每候选 a ∈ 𝒜_int \ A_int，评估边际收益 Δp_a = P(Succ \| do(A_int ∪ {a}), s_t) - p（并行查询干预分布）。
+     - 选择性价比最高 a* = argmax Δp_a / c_a。
+     - A_int ← A_int ∪ {a*}，p ← p + Δp_a*。
+   - 返回 A_int^*（若最终 p < τ_succ 则标记「需人工/云端」）。
+3. 备选：小规模整数规划（|𝒜_int| ≤ 20），用商业求解器/CP-SAT 精确求解。
+
+#### 2.2.3 结构自适应触发与云端同步
+
+**触发条件**：
+- OOD 检测：Mahalanobis 距离 (z_anom) > τ_ood。
+- 新任务/新硬件：任务 ID / 硬件哈希不在因果图元数据中。
+- 干预失效：连续 3 次最小干预合成后实际成功率 < 预测 - δ。
+
+**同步协议**：
+1. 边缘上传：触发上下文 + 当前因子图参数 + 最近 100 步观测 (o, a, r, done)。
+2. 云端因果发现：NOTEARS (连续约束优化) + 专家先验边约束（邻接矩阵掩码） → 更新后的 𝒢_new, f_i_new。
+3. 联邦聚合：FedCausal —— 按硬件/任务分组聚合边权重，保留共享骨干结构。
+4. 下发：Δ𝒢 (边增删/权重变化) + Δf_i (MLP 参数增量) → 边缘热更新（原子切换）。
+
+---
+
+### 2.3 EvoLoop-Edge/Cloud：自进化数据飞轮（自进化，云边协同）
+
+#### 2.3.1 四源异常统一编码（云端训练，边缘蒸馏部署）
+
+**输入源**：
+- S_hci: (o_t, a_t^{human}, Δs*_human, outcome) — HCI 纠偏记录。
+- S_bench: (轨迹片段, 失败簇 ID, 触发规则) — Fleet-Bench 失败簇代表。
+- S_phm: (H_joint 趋势, RUL 分布变化, 触发降级动作) — PHM 退化事件。
+- S_ce: (I, Σ_s, q, 不确定性类型) — CE-Inference 硬样本。
+
+**统一编码器 Enc_anom**（云端 DiT-XL 共享骨干 + 多头）：
+- 视觉分支：DINOv2-XL 特征 → 投影头。
+- 序列分支：轨迹 (o,a,r) → 时序 Transformer → [CLS] 池化。
+- 标量分支：H_joint, RUL, Σ_s 统计量 → MLP。
+- 融合：跨模态注意力 → z_anom ∈ ℝ^{256}。
+- 对比学习目标：同簇拉近、异簇推开（簇标签来自下游聚类伪标签，迭代自洽）。
+
+**边缘部署**：知识蒸馏到轻量 Enc_anom^edge (MobileViT/INT8, < 5ms) → 本地实时编码。
+
+#### 2.3.2 根因因果聚类（云端周期性/事件驱动）
+
+**输入**：近期累积异常嵌入集合 {z_anom_i}_{i=1}^N。
+
+**输出**：簇 {C_k}、簇标签 ℓ_k = (根因类型, 建议干预, 预期收益 Δ)。
+
+**步骤**：
+1. HDBSCAN (min_cluster_size=10, min_samples=5) → 簇分配 C_k，噪声点标记 -1。
+2. 对每簇 C_k (|C_k| ≥ 10)：
+   - 计算簇中心 μ_k，取最近的 5 个真实样本作为「典型案例」。
+   - 调用 CausalEngine-Cloud（完整 SCM）做反事实根因分析：
+     - 对典型案例的状态 s_typ，枚举候选干预集合 A_int ∈ 𝒫(𝒜_int)。
+     - 计算反事实成功率提升 Δp(A_int) = P(Succ_{do(A_int)} \| s_typ) - P(Succ \| s_typ)。
+     - 选取 Δp 最大且成本最小的 A_int^* 作为「建议干预」。
+   - 根因类型分类器（少样本提示 Skill-LLM）：输入典型案例描述 → 输出 {视觉对齐/力控不稳/感知遮挡/规划错误/硬件退化/环境扰动/其他}。
+   - 预期收益 Δ = E_{s∈C_k}[Δp(A_int^*)]。
+3. 簇标签 ℓ_k 写入异常知识库，下发边缘缓存。
+
+#### 2.3.3 反事实补丁合成（针对高价值簇）
+
+**触发条件**：簇占比 > 1%、Δ > 5%、根因类型可自动修复（非「需人工/硬件更换」）。
+
+**补丁类型与合成方法**：
+
+| 补丁类型 | 触发根因 | 合成方法 | 产物 |
+|---|---|---|---|
+| **策略补丁** (LoRA Δθ_skill) | 规划错误/技能参数不适 | GenWorld 反事实生成「成功轨迹」→ 行为克隆 (BC) 于反事实轨迹 → 仅训练 LoRA (rank=8) | Δθ_skill, 适用条件 φ_cond(s) |
+| **模型补丁** (LoRA Δθ_vis) | 视觉对齐/感知遮挡/特征漂移 | GenWorld 反事实生成「正确特征」ô^{cf} → VP-Estimator 检测头微调 (重投影损失) → 仅 LoRA | Δθ_vis, φ_cond(s) |
+| **参数补丁** (Δψ) | 力控不稳/阻抗不匹配/时间预算不足 | 贝叶斯优化 (BO) 于反事实轨迹：目标 max 成功率、min 接触力峰值、min 时间 → 搜索 ψ ∈ Ψ (阻抗/视觉伺服/时间超参) | Δψ, φ_cond(s) |
+
+**补丁版本化**：patch_v = (簇 ID k, 类型, 权重, 适用条件 φ_cond, Fleet-Bench 报告摘要, 时间戳)。
+
+#### 2.3.4 影子验证与热更新闭环（复用 Fleet-Bench Runner）
+
+**验证管线**：
+1. 补丁下发边缘 → 标记 is_shadow=true（影子模式，不影响生产执行，仅记录对比指标）。
+2. Fleet-Bench Runner 自动纳入：在下次评测窗口，为该补丁分配 50 Episodes（核心任务 + 簇相关任务）。
+3. 统计检验：对比影子模式 vs. 基线（同任务/同硬件/同种子）：
+   - 成功率差值 Δp、Bootstrap 95% CI。
+   - 接触力峰值、收敛时间、HCI 干预次数等副作用指标。
+   - 判定：显著提升 (p<0.05, Δp > δ_min=2%) 且 无显著副作用 → **晋升生产**。
+4. 晋升动作：
+   - 策略/模型补丁：云端热更新 LoRA Bank（原子指针切换）。
+   - 参数补丁：DT-Motion/DT-Exec 热更新超参表。
+   - 记录补丁状态：validated → 基座能力沉淀候选。
+5. 失败/退步：自动回滚，簇标记「验证失败」，触发人工复核。
+
+#### 2.3.5 基座能力沉淀（云端持续进化）
+
+**触发**：累计 validated 补丁 > 阈值（如 20 个）或周期性（每周）。
+
+**沉淀管线**：
+1. **策略/模型补丁聚合**：收集所有 validated Δθ_skill, Δθ_vis → 合并为全量微调任务 → 云端持续预训练管线（CE-Inference 复用）训练新一代 Φ_cloud^skill, Φ_cloud^vis。
+2. **反事实轨迹增强 GenWorld**：收集高质量反事实成功轨迹（验证通过簇） → 加入 GenWorld 训练集（权重 2×） → 重训/微调 DiT-XL → 蒸馏新 DiT-S/INT8 下发。
+3. **因果图结构固化**：EvoLoop 发现的新因果边（如「特定光照模式 → Σ_s 偏移 → 任务失败」）→ 专家确认后写入 𝒢 先验掩码 → CausalEngine 结构学习约束。
+4. **版本发布**：Φ_cloud^{v+1} = (新骨干, 新因果图, 累积补丁库) → Model Registry 归档 → Fleet-Bench 基准版本 v+1 同步发布。
+
+---
+
+### 2.4 跨层融合实现细节（COGENT → VSHI/DTMC/CEPH 注入点）
+
+| 目标模块 | 注入内容 | 实现方式 | 频率/延迟 |
+|---|---|---|---|
+| VP-Estimator | GenWorld 残差修正 ô^{cf} 作为伪标签微调检测头 | LoRA 微调 (5-10 步, < 50ms) | 事件驱动 (异常/反事实生成后) |
+| VP-Estimator | 单步预测残差 α_t 作为异常分数 | 共享内存环形缓冲区读取 | 20Hz (GenWorld 想象环) |
+| VS-Loop | CausalEngine 干预查询 do(λ) → 最优增益 | 同步函数调用 < 1ms | 事件驱动 (进入视觉伺服相位/异常时) |
+| VS-Loop | GenWorld K 步展开风险评分 → 保守/激进模式切换 | 风险阈值 τ_risk 映射 λ, δ_vs | 规划时 (1-10Hz) |
+| HCI-Guide | EvoLoop 簇标签「需人工」→ 主动请求指点 | 发布 HCI 请求事件到消息总线 | 事件驱动 (簇占比/Δ 触发) |
+| HCI-Guide | GenWorld 逆向推理建议指点位置 | 目标条件规划输出关键点坐标 | 请求生成时 (< 100ms) |
+| DT-Skill | 策略补丁 LoRA Δθ_skill 热插拔 | LoRA Bank 指针原子切换 | 补丁晋升时 (秒级) |
+| DT-Skill | GenWorld 逆向规划动作先验 π(a\|g) | 并入策略输入作为先验 logits | 每步推理 (融合) |
+| DT-Skill | CausalEngine 反事实信用分配 → Adapt 更新方向 | 反事实轨迹上的优势估计指导梯度 | Adapt 触发时 (任务前) |
+| DT-Motion | 参数补丁 Δψ (K_p, K_d, λ, δ_vs, ...) 热更新 | 超参表原子替换 | 补丁晋升时 |
+| DT-Motion | CausalEngine 干预收益量化 → 自适应阻抗上界 | K_p^max = K_p^nom · min(1, H_joint · (1+Δp)) | 实时 (每控制周期) |
+| DT-Exec | 最小干预集合 A_int^* 注入 FrameGuard/Deadline Scheduler | 扩展 FrameGuard 动作空间，优先级最高 | FrameGuard 触发时 |
+| FrameGuard | GenWorld 残差异常分 α_t + CausalEngine 根因置信度 → 复合触发 | 逻辑或/加权和 > τ_fg_composite | 20Hz (GenWorld) + 事件 |
+| CE-Inference | EvoLoop validated 补丁 → 蒸馏管线输入 | 自动创建微调任务，权重 2× | 周期性 (周/阈值) |
+| Fleet-Bench | EvoLoop 影子验证复用 Runner；COGENT 认知指标族纳入基准 | is_shadow 标记；新指标族 ℐ_cog | 评测窗口 |
+| PHM-Health | CausalEngine 显式建模 H_joint→H_skill→Succ 链路 | 结构方程替代黑盒 GNN | 云端小时级、边缘实时 |
+| PHM-Health | GenWorld 预测未来健康轨迹 ô_{t+1:t+K}^{health} | 条件生成健康相关观测 (电流/温度/振动) | L3 预测时 (小时级) |
 
 ---
 
 ## 3. 复杂度分析
 
-| 模块 | 时间复杂度 | 空间复杂度 | 备注 |
-|---|---|---|---|
-| VP-Estimator (骨干+头) | $O(C \cdot H \cdot W)$ | $O(C \cdot H \cdot W)$ | DINOv2-L: ~300M 参数，30Hz < 30ms (单张 H100/A100) |
-| VP-Estimator (EKF 滤波) | $O(d_s^3)$ | $O(d_s^2)$ | $d_s \le 32$，< 0.1ms |
-| VS-Loop (100Hz) | $O(d_s \cdot 6)$ | $O(d_s \cdot 6)$ | 交互矩阵伪逆 $O(d_s \cdot 6^2)$，< 0.5ms |
-| HCI-Guide (事件驱动) | $O(1)$ | $O(1)$ | 网络延迟主导，< 100ms 端到端 |
-| DT-Motion-VSHI (1kHz) | $O(n^3)$ | $O(n^2)$ | 同 DTMC，雅可比伪逆 < 1ms |
-| **总在线时延 (关键路径)** | **< 2ms** (VP 30Hz 异步) | - | VP-Estimator 30Hz 异步产出，控制环 1kHz 读最新值；不阻塞 DT-Motion |
+| 模块 | 部署位置 | 时间复杂度 | 空间复杂度 | 备注 |
+|---|---|---|---|---|
+| GenWorld 云端训练 DiT-XL | Cloud | O(|𝒟| · L · d²) | O(d²) | 1B 参数，分布式，非实时 |
+| GenWorld 蒸馏 DiT-S/INT8 | Cloud | O(N_distill · d_teacher · d_student) | O(d_student) | 一致性蒸馏，每周 |
+| GenWorld-Edge 单步预测 | Edge | O(K · d²) (单步采样) | O(d) | DiT-S 50M INT8，< 50ms，20Hz |
+| GenWorld-Edge K 步展开 (MPC) | Edge | O(M · K · d²) | O(M · K · d) | M=8, K=15，异步，< 200ms |
+| GenWorld-Edge 反事实生成 | Edge | O(K · d²) | O(K · d) | 事件驱动，< 100ms |
+| CausalEngine-Edge 三层查询 | Edge | O(\|𝒱\| + \|ℰ\|) | O(\|𝒱\|) | MLP/小 GNN，< 1ms |
+| CausalEngine-Edge 最小干预合成 | Edge | O(\|𝒜_int\|²) 贪心 / O(2^{\|𝒜_int\|}) 精确 | O(\|𝒜_int\|) | \|𝒜_int\|≤20，< 5ms |
+| CausalEngine-Cloud 因果发现 | Cloud | O(N · \|𝒱\|²) (NOTEARS) | O(\|𝒱\|²) | 少样本触发，分钟级 |
+| EvoLoop 统一编码器训练 | Cloud | O(N · d²) | O(d) | 多模态 Transformer，非实时 |
+| EvoLoop-Edge 异常编码 | Edge | O(C·H·W) (INT8) | O(d) | MobileViT/INT8，< 5ms |
+| EvoLoop 聚类 + 根因分析 | Cloud | O(N log N) (HDBSCAN) + O(\|C\|·\|𝒜_int\|) | O(N) | 批量，小时级 |
+| EvoLoop 补丁合成 (BC/BO) | Cloud | BC: O(N_traj · d)；BO: O(N_iter · \|Ψ\|) | O(d) | 并行化，分钟级 |
+| **关键路径实时增量** | **Edge** | **< 20ms 总增量** | - | GenWorld 20Hz 50ms (异步) + CausalEngine < 1ms + EvoLoop 编码 < 5ms |
 
-**关键工程点**：VP-Estimator 以 30Hz 异步运行（独立线程/进程），写入共享内存环形缓冲区；1kHz 控制环非阻塞读取最新 $\hat{\mathcal{S}}_t$；VS-Loop 100Hz 内环在控制线程内计算；HCI 指令经高优先级队列注入。整体不增加端到端推理延迟（承接 ENDURE 缓存机制）。
+**关键工程点**：
+- GenWorld 想象环 (20Hz) 与控制环 (1kHz) 解耦：共享内存非阻塞读写，控制环读最新预测/残差。
+- CausalEngine 查询 < 1ms，内联在 FrameGuard/DT-Exec 判断路径中，无额外线程。
+- EvoLoop 编码器 INT8 量化，仅在异常事件触发时运行（非每帧）。
+- 所有补丁热更新采用「双缓冲 + 原子指针切换」，零停机、可瞬时回滚。
+- 云边带宽：GenWorld 仅下发权重增量 (Δθ ~ MB 级/周)；CausalEngine 下发 Δ𝒢/Δf_i (KB 级)；EvoLoop 上传 z_anom (256 维 float32, 1KB/事件)。
 
 ---
 
 ## 4. 正确性论证
 
-**命题 1（VP-Estimator 一致性）**：若骨干特征在目标域上微调后的检测误差满足 $\mathbb{E}[\|\hat{T}_{\text{obj}} - T_{\text{obj}}^*\|] \le \epsilon_T$，且 EKF 过程/观测噪声协方差可控，则滤波后状态估计均方误差有界：$\limsup_{t\to\infty} \mathbb{E}[\|\hat{\mathcal{S}}_t - \mathcal{S}_t^*\|^2] \le c_1 \epsilon_T^2 + c_2 \text{tr}(Q) + c_3 \text{tr}(R)$（标准 EKF 收敛结论）。
+**命题 1（GenWorld 物理一致性投影收敛）**：设生成分布 P_θ 支撑集含非物理轨迹，投影算子 Π_phys 将轨迹映射到满足 {碰撞自由、能量守恒、动力学一致} 的最近点（投影距离为残差惩罚加权和）。若 Π_phys 为非扩张映射（Lipschitz ≤ 1），则投影后轨迹分布 P_θ^proj = Π_phys ∘ P_θ 在 Wasserstein-1 距离下满足 W₁(P_θ^proj, P_phys) ≤ W₁(P_θ, P_phys)，即投影单调减小到物理可行分布的距离。实验中用软约束 (Lagrangian) 近似硬投影，梯度下降保证残差单调下降。
 
-**命题 2（IBVS 局部渐近稳定性）**：对非奇异交互矩阵 $L_s$（$\text{rank}(L_s)=6$），控制律 $\dot{x} = -\lambda L_s^+ e_v$ 使特征误差 $e_v$ 在 $e_v=0$ 处局部指数稳定，收敛速率 $\ge \lambda \sigma_{\min}(L_s L_s^\top)$（Chaumette & Hutchinson 2006 经典结果）。
+**命题 2（GenWorld 反事实生成一致性）**：在结构方程 v_i = f_i(pa(v_i), U_i) 下，反事实生成的三步法（Abduction-Action-Prediction）等价于 Pearl 反事实定义。GenWorld 作为条件生成模型 P_θ(ô \| z_{hist}, a)，在训练分布内近似真实结构方程的前向传播。若 GenWorld 在干预分布 do(a^{cf}) 下校准良好（即 P_θ(ô \| do(a^{cf})) ≈ P(ô \| do(a^{cf}))），则生成的反事实轨迹分布一致。校准通过：(a) 物理约束正则化；(b) Fleet-Bench 实机/高保真仿真核验反事实预测。
 
-**命题 3（PBVS 全局稳定性）**：若位姿估计 $\hat{T}_{\text{obj}}$ 无奇异，PBVS 控制律 $\dot{x} = -\lambda J_{\text{PBVS}} e_T$ 使位姿误差 $e_T$ 全局指数收敛至 0。
+**命题 3（CausalEngine 干预/反事实查询正确性）**：边缘部署的 SCM 为云端学习结构的定点量化版本。若量化误差 ε_quant 使得结构方程满足 \|f_i^edge - f_i^cloud\|_∞ ≤ ε_quant，则干预查询输出分布满足 TV(P^edge(Y\|do(X)), P^cloud(Y\|do(X))) ≤ \|𝒱\| · ε_quant · L_f（L_f 为方程 Lipschitz 常数）。反事实查询额外引入 Abduction 步骤的变分近似误差 ε_var，总误差可控。
 
-**命题 4（混合 IBVS/PBVS 稳定性）**：融合控制律 $\dot{x}_{\text{vs}} = -\lambda [\alpha L_s^+ + (1-\alpha) J_{\text{PBVS}}] e$ 在 $\alpha \in [0,1]$ 连续变化时，若 $L_s$ 与 $J_{\text{PBVS}}$ 均满秩，则闭环系统保持局部指数稳定（凸组合保持 Hurwitz 性质）。
+**命题 4（最小干预合成近似最优）**：干预收益函数 Δp(A_int) = P(Succ\|do(A_int)) - P(Succ) 在 SCM 下对 A_int 具有边际递减性（子模块化），因果图为有向无环图且结构方程单调（w > 0）。贪心算法保证 (1 - 1/e) 近似比。整数规划在 \|𝒜_int\| ≤ 20 时精确求解最优。
 
-**命题 5（VS↔阻抗平滑融合稳定性）**：定义融合 Lyapunov 函数 $V = \frac{1}{2} \tilde{x}^\top K_p \tilde{x} + \frac{1}{2} \dot{\tilde{x}}^\top M_d \dot{\tilde{x}} + \frac{1}{2} e_v^\top \Lambda e_v$。若融合函数 $\beta(\|F_{\text{ext}}\|, \Sigma_s)$ 满足 $\dot{\beta} \le 0$ 且 $\beta \in [0,1]$ 单调过渡，则 $\dot{V} \le -\dot{\tilde{x}}^\top D_d \dot{\tilde{x}} - \lambda e_v^\top \Lambda e_v \le 0$，系统均匀最终有界稳定。
+**命题 5（EvoLoop 补丁验证统计有效性）**：影子验证使用 Fleet-Bench 相同任务/硬件/种子，仅差异为补丁激活。充分统计量 ξ_r 同 Fleet-Bench，Bootstrap CI 覆盖真实成功率差值。多重比较校正（Benjamini-Hochberg FDR）控制族系错误率。晋升阈值 δ_min=2% 确保实际收益显著。
 
-**命题 6（HCI 注入安全性）**：安全门控显式强制 $x_d^{\text{fused}} \in \mathcal{W}_{\text{safe}}$、$\|\dot{x}_d^{\text{fused}}\| \le v_{\max}$、$\|F_{\text{imp}}\| \le F_{\max}$，因此人工指令不会违反物理约束；最坏情况退化为自主模式（清除人工项）。
+**命题 6（基座能力沉淀单调性）**：新一代基座 Φ_cloud^{v+1} 在包含所有 validated 补丁数据的分布 𝒟^{v+1} 上训练。若训练目标包含蒸馏损失 L_distill 约束新模型不劣于旧模型（Knowledge Distillation 保证），则风险满足 R(Φ^{v+1}) ≤ R(Φ^v) + ε_forget。EWC/Replay 缓解灾难性遗忘，ε_forget 经验 < 0.5% 成功率。
 
-**命题 7（与 DTMC 兼容）**：VSHI 仅在 DT-Motion 的期望项上叠加修正 $\Delta x_{\text{vs}}, \Delta x_{\text{human}}$，不改变阻抗控制的结构形式；FrameGuard-VSHI 扩展而非替代 DTMC 的监控逻辑。因此 DTMC 的所有已证性质（运动学可行性、接触回退收敛、技能选择一致性）保持不变。
+**命题 7（跨层融合安全性）**：
+- VP-Estimator 微调：仅 LoRA 低秩更新，骨干冻结，重投影损失保证几何一致性。
+- VS-Loop 增益调整：CausalEngine 干预查询输出 λ^*，经安全门控（λ_min ≤ λ^* ≤ λ_max）再注入。
+- HCI-Guide 主动请求：受 HCI 安全门控（工作空间/速度/力/奇异性）约束，同 VSHI 命题 6。
+- DT-Skill 策略补丁：LoRA 热插拔，Fleet-Bench 影子验证通过才晋升，保证不退步。
+- DT-Motion 参数补丁：Δψ 受阻抗参数物理界约束，被动性保持。
+- DT-Exec 最小干预：A_int^* 仅含预定义安全动作集，FrameGuard 执行前二次校验。
+- FrameGuard 复合触发：α_t 与根因置信度加权，阈值 τ_fg_composite 离线校准 FPR < 1%。
+- CE-Inference/Fleet-Bench/PHM 注入：复用 CEPH 已验证接口，仅增加数据流不改结构。
 
 ---
 
@@ -239,14 +352,14 @@
 
 | 风险 | 触发条件 | 缓解措施 |
 |---|---|---|
-| VP-Estimator 域迁移 | 真机光照/背景/相机位姿与训练域差异大，检测漂移 | 离线域随机化 + 在线少样本适配（每任务前 5 帧梯度步）；锚点一致性校验触发重锚 |
-| 交互矩阵奇异/退化 | 特征共线/共面/遮挡导致 $L_s$ 秩亏 | 阻尼最小二乘 + 自适应 $\alpha$ 降权 IBVS + PBVS 兜底 + 视觉伺服失效回退阻抗 |
-| 视觉伺服发散 | 增益过大/深度估计错误/特征跳变 | $\lambda$ 由 $\Sigma_s$ 自适应调度；$\text{cond}(L_s)$ 监控强制 $\beta\to0$；积分修正 $\Delta x_{\text{vs}}$ 限幅 |
-| VS-阻抗切换冲击 | 接触瞬间 $\beta$ 变化过快产生力矩跳变 | 指数衰减融合 $\beta(t)$，时间常数 $\tau_\beta$ 由接触刚度自适应；仿真蒙特卡洛调参 |
-| HCI 延迟/抖动 | 网络波动导致 >100ms 延迟或指令乱序 | WebRTC DataChannel + 序列号去重 + 延迟补偿（状态预测）；超时自动清除人工项 |
-| 人工指令错误/恶意 | 操作员误点/恶意输入导致危险动作 | 硬安全门控（工作空间/速度/力/奇异性）+ 操作员权限分级 + 审计日志 |
-| 计算资源争用 | VP-Estimator (GPU) 与策略推理 (GPU) 争抢显存/算力 | VP-Estimator 量化/蒸馏至轻量模型 (MobileSAM/DINOv2-S)；或专用推理卡；ENDURE 缓存机制复用观测 |
-| 标注噪声污染数据飞轮 | 人类纠偏演示含错误/次优动作 | 自动过滤：结果成功率 < 阈值的交互不入池；人工抽检高价值片段 |
+| GenWorld 幻觉轨迹误导因果/规划 | OOD 场景下生成物理不可行但视觉逼真的轨迹 | 物理约束损失（碰撞/能量/动力学）+ Fleet-Bench 实机核验拦截 + 不确定性门控 (Var_ensemble > τ) 禁用想象 |
+| CausalEngine 伪因果边（混杂/反向因果） | 少样本下 NOTEARS 学到虚假边，如「光照→成功」实为「光照→Σ_s→失败」 | 专家先验掩码强制稀疏/方向；反事实识别条件 (Pearl 判别) 校验；OOD 时冻结结构仅调权重 |
+| 幻觉-伪因果正反馈循环 | GenWorld 幻觉喂给 CausalEngine 学到假边 → 指导 GenWorld 训练生成更多幻觉 | **硬隔离**：GenWorld 训练仅用实机/高保真仿真数据，不含反事实生成数据；CausalEngine 结构学习仅用 Fleet-Bench/PHM 实测数据 |
+| EvoLoop 补丁负迁移/过拟合簇 | 簇特征不具泛化性，补丁在分布外退化 | 影子验证强制分层采样（核心+长尾+异构硬件）；最小干预成本正则化；补丁适用条件 φ_cond 显式建模上下文 |
+| 自进化飞轮「跑偏」无人兜底 | 连续自动晋升导致能力偏离人类意图/安全边界 | **人工闸口**：累计 50 个自动晋升或周度 → 强制人工审核报告；安全红线（力/速度/工作空间/碰撞）硬约束不可补丁修改 |
+| 云边同步版本偏斜导致推理不一致 | GenWorld/CausalEngine/EvoLoop 版本不匹配 | 版本向量强制对齐：边缘启动/心跳校验 (Φ_wm_ver, 𝒢_ver, Enc_anom_ver)；不匹配拒绝关键任务、回退降级模式 |
+| 计算资源争用（GenWorld 想象环 vs 控制环） | GPU 显存/算力被 DiT-S 占用导致 VP-Estimator/DT-Skill 推理延迟 | 专用推理流/显存分区；GenWorld 降级为 CPU/轻量 MLP 预测模式（仅残差监控）；优先级抢占控制环 |
+| 反事实生成延迟阻塞实时决策 | CausalEngine 请求反事实时 GenWorld 展开 > 100ms | 异步非阻塞：请求入队，FrameGuard 先执行最小干预合成（基于当前 SCM 干预查询 < 1ms），反事实结果异步回调用于事后分析/补丁合成 |
 
 ---
 
@@ -254,111 +367,187 @@
 
 | 旧轮组件 | 本轮复用/扩展方式 |
 |---|---|
-| DTMC (第 1 轮) | 核心控制回路 (DT-Motion/DT-Exec/DT-Skill/FrameGuard) 保持不变；VSHI 在期望项上叠加修正、在监控中扩展视觉一致性 |
-| MVG-Sitdown (第 0 轮) | 3D 语义锚点 $F_o$ 作为 VP-Estimator 初始化先验、PBVS 目标位姿来源、FrameGuard 重锚基准 |
-| D-SKILL 共享词表 | 灵巧原语词表复用；HCI 片段演示微调复用 DT-Skill 的 Adapt 机制（冻结 $\phi_m$） |
-| ENDURE 进度 critic | 进度判定 $p_t$ 复用；Deadline Scheduler 在 VS-Active 时预留额外时间预算 |
-| LEDT 契约测试 | 新增视觉调试流输出、HCI 通道契约、VP-Estimator 延迟/精度基准 |
-| Unitree IK / xr_teleoperate 平滑 | 正向运动学、雅可比、四抽头平滑直接复用；HCI 遥操复用 xr_teleoperate 栈 |
+| DTMC (第 1 轮) | 核心控制回路 (DT-Motion/DT-Exec/DT-Skill/FrameGuard) 保持不变；COGENT 仅注入：参数补丁、最小干预动作、反事实信用分配、目标条件先验、复合触发条件 |
+| VSHI (第 2 轮) | VP-Estimator/VS-Loop/HCI-Guide 保持不变；注入：世界模型残差修正、因果自适应增益、主动 HCI 请求、逆向指点建议 |
+| CEPH (第 3 轮) | CE-Inference/Fleet-Bench/PHM-Health 保持不变；注入：EvoLoop 补丁→蒸馏管线（模型回流闭环）、影子验证复用 Bench Runner、因果图显式建模健康链路、世界模型预测健康轨迹 |
+| MVG-Sitdown (第 0 轮) | 3D 语义锚点 F_o 作为 GenWorld 视觉 Token 的几何先验；World Model 可辅助锚点重建/漂移预测 |
+| ENDURE 进度 critic | 进度判定 p_t 复用；GenWorld 奖励预测 r̂ 作为进度 critic 辅助信号；CausalEngine 反事实归因指导进度异常恢复 |
+| LEDT 契约测试 | 新增：世界模型物理一致性契约、因果图稀疏性/识别性契约、EvoLoop 补丁验证契约、COGENT 注入接口契约 |
 
 ---
 
 ## 7. 下轮计划
 
-1. **VP-Estimator 离线原型**：在 33k 演示的 5 个代表任务上训练/微调检测头，测量 6D 姿态/关键点/特征线的跟踪精度与鲁棒性（对比 DINOv2-L vs DINOv2-S 量化版）。
-2. **VS-Loop 仿真验证**：在 Isaac Sim / MuJoCo 中对 32 任务的所有对齐敏感相位跑蒙特卡洛（1000+ episodes/任务），消融：(a) 纯位置、(b) 纯阻抗、(c) PBVS、(d) IBVS、(e) 混合 VS + 平滑融合 $\beta$；指标：成功率、接触力峰值、收敛时间、发散率。
-3. **HCI-Guide 真机试跑**：搭建 WebRTC 交互原型，测量端到端延迟分布；在 HangCup/PlugInEthernet/Unlock 上做 A/B 测试（有/无 HCI 纠偏），记录人工干预次数、成功率提升、步骤分变化。
-4. **VSHI 端到端集成**：在 5 任务上跑完整管线，消融 VP/VS/HCI 三模块；LEDT 契约测试新增视觉调试流与 HCI 通道。
-5. **数据飞轮首轮**：收集 HCI 纠偏演示，训练「纠偏预测器」（预测何时需要人工干预），为下轮「自主纠偏」积累数据。
+1. **GenWorld 物理约束原型**：在 Isaac Sim 32 任务上训练 DiT-XL/S；消融物理约束损失（碰撞/能量/动力学）对幻觉率的影响；蒸馏 DiT-S/INT8 单步采样 < 50ms；边缘 20Hz 想象环集成 VP-Estimator 残差监控 A/B 测试。
+2. **CausalEngine 因果图构建与识别**：从 PHM-L3 GNN 迁移初始化；NOTEARS 约束优化 + 专家先验掩码；Pearl 反事实识别条件校验（d-分离/后门准则）；边缘 MLP/小 GNN 部署 < 1ms 验证。
+3. **EvoLoop 端到端首飞**：接入四源异常流（HCI/Bench/PHM/CE 实时流）；统一编码器蒸馏部署；HDBSCAN 聚类 + 因果根因标注（人工种子 20 簇 → 自动传播）；首批反事实补丁合成（策略/模型/参数）；Fleet-Bench 影子验证管线自动化跑通。
+4. **COGENT 集成压测**：5 机器人 × 32 任务 × 200 Episodes，注入 OOD 物体/光照/故障/磨损；指标：零样本成功率提升 (目标 +15%)、自主恢复率 (目标 > 60%)、补丁通过率 (目标 > 70%)、模型回流周期 (目标 < 1 周)、幻觉/伪因果拦截率 (目标 > 95%)。
+5. **COGENT-Bench 认知基准 v1.0 发布**：定义三大指标族——零样本泛化 (未见物体/场景成功率)、反事实推理 (干预预测准确率/最小干预最优率)、自主进化 (补丁晋升率/能力沉淀周期)；纳入 Fleet-Bench 回归矩阵，CI/CD 集成「提交即认知评测」。
 <!-- ARTIFACT:END -->
 
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 2 轮（灵感词：人机交互 / 视觉感知 / 视觉伺服）
+# 灵感循环 · UniBot 世界挑战赛 · 第 4 轮（灵感词：世界模型 / 因果推理 / 自进化）
 
-> 检索日期：2026-12-31。本轮承接上轮 DTMC（跨任务灵巧技能迁移 + 操作空间阻抗控制 + 语义锚点执行）。不推翻 DTMC，只在其之上叠加与三个新灵感词直接相关的层：**视觉伺服闭环层（VS-Loop）、人机交互引导层（HCI-Guide）、以及视觉感知状态估计层（VP-Estimator）**。三者合称 VSHI（Visual Servoing Human Interaction）。所有外部事实给出链接，存疑处标注置信度。
+> 检索日期：2026-12-31。本轮承接第 3 轮 CEPH（云边协同推理 CE-Inference + 多机评测 Fleet-Bench + 预测性维护 PHM-Health）、第 2 轮 VSHI（视觉伺服 VS-Loop + 人机交互 HCI-Guide + 视觉感知 VP-Estimator）、第 1 轮 DTMC（跨任务迁移 DT-Skill + 阻抗控制 DT-Motion + 语义锚点 DT-Exec）。**不推翻 CEPH/VSHI/DTMC，只在其之上叠加「生成式世界模型层」、「结构因果推理层」、「自进化数据飞轮层」三大认知级组件**，合称 **COGENT（Cognitive Evolution & Generative NTelligence）**。所有外部事实给出链接，存疑处标注置信度。
 
 ## 0. 一句话判断
 
-**最值得押注：VSHI——在 DTMC 的接触感知阻抗控制与语义锚点执行之上，引入「以视觉特征为反馈的伺服闭环」替代/补偿关节级位置跟踪，并开放「人类干预/纠偏通道」作为在线纠错与数据飞轮入口，专门攻克 32 任务中视觉对齐敏感的插拔、穿针、对齐、折叠、倾倒类任务。** DTMC 解决接触力控制，VSHI 解决视觉几何对齐与人机协同纠错。
+**最值得押注：COGENT——在舰队级 CEPH 之上，引入「可微分世界模型」支撑长时程想象与反事实推演、「结构因果模型」将相关性升级为可干预的因果机制、「自进化飞轮」闭环「感知-推理-决策-验证-沉淀」实现零样本泛化与持续自举。** CEPH 解决舰队部署的算力/评测/可靠性，COGENT 解决「理解世界、推演未来、自我进化」的认知闭环。
 
 ---
 
 ## 1. 思考过程（可审计摘要）
 
-### 1.1 先看问题：为什么 DTMC 仍会在视觉对齐任务上崩溃？
+### 1.1 先看问题：为什么 CEPH 舰队仍无法实现「零样本泛化」与「持续自进化」？
 
-DTMC 的输出是关节力矩 $\tau$（经操作空间阻抗控制），其位置目标 $x_d(t)$ 来自语义锚点 $F_o$ 下的流形轨迹。这在接触建立后依靠力反馈维持柔顺，但存在三个盲区：
+CEPH 已构建：云边协同推理（模型回流）、多机统计评测（泛化量化）、三层预测性维护（故障前置）。但面对 32 任务的长尾分布、未见物体/场景/扰动、以及 180 秒预算内的在线适应，存在四个认知级缺口：
 
-- **视觉几何误差累积**：$F_o$ 由多视角融合离线给出，真机执行中因相机外参漂移、物体滑移、夹爪遮挡导致锚点与实际物体几何偏移；纯位置/力控制无法感知「插孔偏心 2mm」「拉链牙未对齐」「折叠边缘歪斜」这类视觉几何误差。
-- **接触前盲区**：阻抗控制仅在检测到接触力（电流代理）后激活；插入/穿针/对齐的关键阶段是「接触前几毫米的视觉对齐」，此时 $F_{\text{ext}} \approx 0$，位置伺服跟踪的是可能已过时的 $x_d$。
-- **人类干预缺口**：180 秒预算内，人为干扰轴要求鲁棒；现有 ENDURE 仅做场景变化检测 + 重规划，缺乏「人类实时指点/纠偏/演示」的低延迟通道，无法利用人类视觉直觉快速纠正系统性偏移。
+- **缺乏「内部模拟器」**：DTMC/VSHI 仅在实机/仿真中「试错」；无「大脑内推演」能力——无法在执行前「想象」多步后果、评估风险、规划备选；HCI-Guide 依赖人类直觉，缺乏自主「心理模拟」。
+- **相关性≠因果性**：PHM-L3 用 GNN/SCM 拟合关节→技能→任务的统计关联，但未显式建模「干预 do(·) 下的分布变化」；当分布偏移（新物体、新光照、磨损）发生，相关性失效，无法通过因果推理「归因-反事实-干预」快速适应。
+- **数据飞轮非闭环**：HCI 纠偏、Fleet-Bench 失败簇、PHM 健康退化、CE-Inference 硬样本——四大数据源各自为战，未形成「异常检测→根因定位→反事实生成→策略修补→验证固化→模型回流」的完整自进化闭环。
+- **长时程信用分配缺失**：180 秒/任务，稀疏奖励（仅终局成功/失败）；DT-Skill 的 Adapt 仅微调局部参数，无法归因「第 3 步的视觉对齐偏差导致第 15 步插入失败」，也无法合成「反事实成功轨迹」用于离线学习。
 
-结论：DTMC 解决「接触后的力控制」，还需一层「视觉伺服闭环 + 人机交互纠偏」解决「接触前的视觉对齐」与「异常时的协同恢复」。
+结论：CEPH 给舰队装上了「算力引擎、评测仪表盘、健康监护仪」，还需给大脑装上「世界模拟器、因果推理器、自进化闭环」。
 
-### 1.2 三个新灵感词的缺口
+### 1.2 三个新灵感词的缺口映射
 
-- **视觉伺服**：引入 Image-Based Visual Servoing (IBVS) / Position-Based Visual Servoing (PBVS) 混合回路，以视觉特征误差 $e_v = s - s^*$ 直接驱动末端速度/力矩，不依赖精确的 $F_o$ 与正运动学；在插入/对齐/折叠的关键相位接管控制权。
-- **视觉感知**：从「语义锚点 $F_o$」升级为「稠密视觉状态估计」：物体 6D 姿态跟踪、关键点/特征线检测、接触区域分割、夹爪-物体相对位姿；输出供视觉伺服用的特征向量 $s$ 与不确定性 $\Sigma_s$。
-- **人机交互**：设计低延迟（<100ms）人机交互协议：操作员通过 AR/手柄/鼠标给出「指点目标」「修正偏移」「演示轨迹片段」，系统将其转化为视觉伺服的目标特征 $s^*_{\text{human}}$ 或阻抗参数偏移 $\Delta\psi_{\text{human}}$，形成「人在回路」的共享自主。
+- **世界模型**：引入 **GenWorld（生成式世界模型层）**：以 Diffusion Transformer / Video PoT (Prediction of Trajectory) 为骨干，输入 (o_{t-H:t}, a_{t-H:t-1}) → 生成未来 K 步的多模态预测 (ô_{t+1:t+K}, r̂_{t+1:t+K}, donê) + 不确定性。用于：(a) 规划时树搜索/MPC 想象推演；(b) 反事实生成「若第 3 步修正对齐则第 15 步成功」；(c) 离线数据增强（合成稀有失败/成功轨迹）。
+- **因果推理**：引入 **CausalEngine（结构因果推理层）**：将 PHM-L3 的统计图升级为显式 SCM（结构因果模型），节点为 {关节健康、视觉不确定性、技能参数、环境上下文、任务成功}；边为可干预机制。支持：(a) 根因定位：do(视觉对齐修正) → 任务成功率 Δ；(b) 反事实查询：Y_{do(X=x)}；(c) 传递干预：自动生成最小干预集合（如「仅调整阻抗 K_p + 请求 HCI 指点」）。
+- **自进化**：引入 **EvoLoop（自进化数据飞轮层）**：四源融合（HCI 纠偏、Bench 失败、PHM 退化、CE 硬样本）→ 统一异常表征 → 根因聚类 → 反事实生成 → 策略/模型补丁合成 → Fleet-Bench 验证 → 云边热更新 → 沉淀为新基座能力。实现「零人工介入的持续能力跃迁」。
 
-### 1.3 创意生成（在 DTMC 基础上改进，不推翻）
+### 1.3 创意生成（在 CEPH/VSHI/DTMC 基础上叠加，不推翻）
 
-1. **VP-Estimator：视觉感知状态估计层（视觉感知）**
-   - 输入：4 路相机图像 + 当前关节状态 + DTMC 的锚点 $F_o$。
-   - 输出：稠密视觉状态 $\hat{\mathcal{S}}_t = \{ \hat{T}_{\text{obj}}, \hat{k}_i, \hat{l}_j, \hat{M}_{\text{contact}}, \Sigma_s \}$。
-     - $\hat{T}_{\text{obj}} \in SE(3)$：目标物体/插孔/拉链头的 6D 姿态（跟踪而非单帧检测）。
-     - $\hat{k}_i \in \mathbb{R}^2$：关键点图像坐标（插孔中心、拉链牙尖、折叠边缘端点）。
-     - $\hat{l}_j$：特征线（插孔轴线、拉链轨迹、折叠折线）。
-     - $\hat{M}_{\text{contact}}$：接触区域掩码（像素级，指示已接触/即将接触区域）。
-     - $\Sigma_s$：特征不确定性（用于伺服增益调度与人机交互置信度）。
-   - 方法：多视角几何一致性 + 时序滤波（EKF/UKF/粒子滤波）+ 基础模型特征（DINOv2/SAM2）少样本微调；承接 MVG-Sitdown 的 3D 语义锚点作为先验初始化。
+#### 1.3.1 GenWorld：生成式世界模型层（世界模型）
 
-2. **VS-Loop：视觉伺服闭环层（视觉伺服）**
-   - 核心思想：在 DTMC 的「接触前位置伺服」与「接触后阻抗伺服」之间，插入「视觉伺服相位」——当任务进入对齐敏感阶段（判定依据：$\text{dist}(x, \mathcal{M}_{\text{align}}) < \delta_{\text{vs}}$），切换到以视觉特征误差为反馈的控制律。
-   - 混合 IBVS/PBVS：
-     - IBVS：直接在图像空间定义误差 $e_v = s - s^*$，通过交互矩阵 $L_s$ 映射到末端速度 $\dot{x} = -\lambda L_s^+ e_v$。
-     - PBVS：用 VP-Estimator 估计的物体位姿 $\hat{T}_{\text{obj}}$ 计算位姿误差 $e_T = \log(\hat{T}_{\text{obj}}^{-1} T^*)$，映射到末端速度。
-     - 自适应融合：$\dot{x}_{\text{vs}} = \alpha \dot{x}_{\text{IBVS}} + (1-\alpha) \dot{x}_{\text{PBVS}}$，$\alpha$ 由 $\Sigma_s$ 与景深变化决定。
-   - 与 DTMC 融合：视觉伺服输出作为 DT-Motion 的期望速度/位置修正项 $\Delta x_d$；接触建立后平滑过渡到阻抗控制（$\alpha \to 0$）。
+**设计原则**：多模态生成（视觉+本体+力+奖励）、可控生成（条件动作序列）、不确定性量化（集成/扩散方差）、轻量化部署（边缘蒸馏 < 50ms/步）。
 
-3. **HCI-Guide：人机交互引导层（人机交互）**
-   - 三种交互模式（按延迟与带宽分级）：
-     - **指点纠偏**：操作员在图像上点击/框选目标特征（如「插孔真实中心」），系统即时更新 $s^* \leftarrow s^*_{\text{human}}$，触发视觉伺服重收敛。
-     - **偏移微调**：操作员通过手柄/键盘给出 6D 偏移 $\Delta x_{\text{human}}$，叠加到 DT-Motion 的 $x_d$ 或阻抗参数 $\psi$。
-     - **片段演示**：操作员远程遥操 1-3 秒演示关键动作（如「拉链起始咬合」），系统用行为克隆/动作分块微调当前技能的 $\Delta o, \Delta\psi$（承接 DT-Skill 的 Adapt 机制）。
-   - 交互协议：WebRTC/DataChannel < 100ms 端到端；交互指令经安全门控（力/速度/工作空间限制）再注入控制回路；所有交互自动记录为「人类纠偏演示」进入数据飞轮（下轮迁移学习素材）。
+- **骨干架构**：DiT (Diffusion Transformer) + 多模态 Tokenizer。
+  - 视觉：DINOv2-S 特征 → VQ-VAE 编码为离散 Token（压缩 32×）。
+  - 本体/动作/力/奖励：连续值 → 标量量化 Token。
+  - 条件：历史窗口 H=16 步，动作序列 A_{t:t+K-1}（规划时由 MPC/采样给出）。
+  - 生成目标：下一步多模态观测 + 奖励 + 终止标志。
+- **训练数据**：舰队全量轨迹（33k 演示 + CEPH 积累的 100k+ Episodes）+ 仿真域随机化（Isaac Sim/MuJoCo，百万级）。
+- **蒸馏管线**：云端 DiT-XL (1B) → 边缘 DiT-S/INT8 (50M) + 一致性蒸馏 (Consistency Distillation) 单步采样 → < 50ms/步（H100/A100 推理），边缘可跑 20Hz 想象环。
+- **推理模式**：
+  - **单步预测**：给定 (o_{t-H:t}, a_t) → ô_{t+1}（VP-Estimator 修正/异常检测用）。
+  - **K 步展开**：给定动作序列 → (ô, r̂, donê)_{t+1:t+K}（MPC/树搜索用）。
+  - **反事实生成**：给定 (o_{t-H:t}, a_{t:t+K-1}^{cf}) 其中 a^{cf} 为干预动作（如「第 3 步加入视觉伺服修正」）→ 生成反事实轨迹（信用分配/策略修补用）。
+  - **逆向推理**：给定目标状态 g → 反向扩散推断动作序列（目标条件规划用）。
 
-### 1.4 形式化定义
+#### 1.3.2 CausalEngine：结构因果推理层（因果推理）
 
-承接 DTMC 符号，新增：
+**设计原则**：显式 SCM 而非黑盒 GNN、支持 do-演算、反事实识别、最小干预合成、在线结构学习。
 
-- 视觉状态 $\hat{\mathcal{S}}_t = (\hat{T}_{\text{obj}}, \hat{k}, \hat{l}, \hat{M}_{\text{contact}}, \Sigma_s)$
-- 视觉特征向量 $s \in \mathbb{R}^{d_s}$（关键点坐标、特征线参数、接触区域矩）
-- 目标特征 $s^* \in \mathbb{R}^{d_s}$（来自 VP-Estimator 跟踪目标或 HCI-Guide 人工指定）
-- 交互矩阵 $L_s(s, Z) \in \mathbb{R}^{d_s \times 6}$：特征 $s$ 对末端速度的雅可比（$Z$ 为深度）
-- 视觉伺服控制律：
-  $$
-  \dot{x}_{\text{vs}} = -\lambda \big[ \alpha L_s^+(s, \hat{Z}) + (1-\alpha) J_{\text{PBVS}}(\hat{T}_{\text{obj}}) \big] (s - s^*)
-  $$
-- 视觉伺服激活条件：
-  $$
-  \text{VS-Active} \iff \text{dist}(x, \mathcal{M}_{\text{align}}) < \delta_{\text{vs}} \land \|F_{\text{ext}}\| < \tau_f
-  $$
-- HCI 注入接口：
-  $$
-  s^* \leftarrow \text{Blend}(s^*, s^*_{\text{human}}, w_{\text{human}}),\quad
-  x_d \leftarrow x_d + \Delta x_{\text{human}},\quad
-  \psi \leftarrow \psi \oplus \Delta\psi_{\text{human}}
-  $$
-- 整体控制融合（扩展 DT-Motion）：
-  $$
-  \tau = J^\top\Big[K_p(x_d + \Delta x_{\text{vs}} - x) + K_d(\dot{x}_d + \dot{x}_{\text{vs}} - \dot{x}) + F_{\text{imp}}\Big] + \tau_g + \tau_{\text{null}}
-  $$
-  其中 $\Delta x_{\text{vs}} = \int \dot{x}_{\text{vs}} dt$ 为视觉伺服累积位置修正，接触后 $\Delta x_{\text{vs}} \to 0$ 指数衰减。
+- **因果图定义**（节点 → 机制方程）：
+  - H_joint^j ← f_j(电流谱, 温度趋势, 振动, 编码器噪声, U_j)  [外生噪声]
+  - Σ_s ← f_vis(光照, 遮挡, 相机位姿, 物体纹理, H_joint^cam, U_vis)
+  - H_skill^s ← f_skill(H_joint^{j∈s}, Σ_s, τ_task, U_skill)
+  - Succ_task ← f_task(H_skill^{s∈task}, 环境上下文 ctx, U_task)
+  - 其中 U_* 为外生噪声，f_* 为可微神经网络（云端训练，边缘部署 MLP/小 GNN）。
+- **三层推理能力**：
+  1. **关联 (Seeing)**：P(Succ | H_joint, Σ_s, H_skill, ctx) —— 标准预测，PHM-L3 已有。
+  2. **干预 (Doing)**：P(Succ | do(H_skill^s = h'), H_joint, Σ_s, ctx) —— 模拟「若强制技能可行度为 h'」的效果。用于：技能降级/迁移决策的量化评估。
+  3. **反事实 (Imagining)**：P(Succ_{t+K} | o_{≤t}, do(a_{t:t+m} = a^{cf})) —— 「若在第 t 步执行干预动作 a^{cf}」的反事实结果。用于：长时程信用分配、最小干预合成。
+- **最小干预合成算法**：给定当前状态 s_t、目标成功率阈值 τ_succ，求解：
+  ```
+  min_{A_int} ||A_int||_0  s.t. P(Succ | do(A_int), s_t) ≥ τ_succ
+  A_int ⊆ {ΔK_p, ΔK_d, 请求 HCI 指点, 切换技能, 触发云端查询, 调整时间预算}
+  ```
+  用因果图的可加性结构 + 贪心/整数规划求解，输出「最小干预集合」注入 DT-Exec/FrameGuard/HCI-Guide。
+- **在线结构自适应**：新任务/新硬件/新故障模式 → 触发因果发现（NOTEARS/连续约束优化）在少样本下更新边权重/新增边；云端聚合全舰队因果图 → FedCausal 聚合 → 下发边缘。
+
+#### 1.3.3 EvoLoop：自进化数据飞轮层（自进化）
+
+**设计原则**：四源统一异常表征 → 根因因果聚类 → 反事实补丁合成 → Fleet-Bench 验证闭环 → 模型/策略/参数热更新 → 沉淀基座。
+
+- **四源异常统一编码**：
+  - HCI 纠偏：(o_t, a_t^{human}, Δs*_human, 成功/失败) → 嵌入 z_hci
+  - Bench 失败：(轨迹片段, 失败簇 ID, 触发条件规则) → 嵌入 z_bench
+  - PHM 退化：(H_joint 趋势, RUL 分布变化, 触发的降级动作) → 嵌入 z_phm
+  - CE 硬样本：(I, Σ_s, q, 不确定性类型) → 嵌入 z_ce
+  - 统一编码器：多模态 Transformer (云端共享，边缘蒸馏) → z_anom ∈ ℝ^d
+- **根因因果聚类**：
+  - 在 z_anom 空间跑 HDBSCAN → 簇 C_k。
+  - 对每簇，用 CausalEngine 反事实查询：do(干预集合) → 成功率提升 Δ。
+  - 簇标签：{根因类型 (视觉/力控/感知/规划/硬件), 建议干预, 预期收益}。
+- **反事实补丁合成**：
+  - 针对高价值簇（占比大、Δ大、可自动修复），合成「策略/模型/参数补丁」：
+    - **策略补丁**：行为克隆于反事实成功轨迹（GenWorld 生成）→ LoRA Δθ_skill。
+    - **模型补丁**：VP-Estimator 检测头微调（硬样本重标签）→ LoRA Δθ_vis。
+    - **参数补丁**：阻抗/视觉伺服/时间预算超参 Δψ（贝叶斯优化于反事实轨迹）。
+  - 补丁版本化：patch_v = (簇 ID, 补丁类型, 权重, 适用条件, Fleet-Bench 报告)。
+- **验证闭环与热更新**：
+  - 补丁下发 → Fleet-Bench 影子模式跑 100 Episodes（is_benchmark=true，不影响生产）。
+  - 统计检验：显著提升 (p<0.05, 效应量>δ) → 自动晋升为生产版本（云边热更新 LoRA/参数）。
+  - 失败/退步 → 回滚，簇标记「需人工介入」。
+- **基座能力沉淀**：
+  - 通过验证的补丁聚合 → 云端持续预训练/蒸馏管线（CE-Inference 复用） → 新一代基座模型 Φ_cloud^{v+1}。
+  - 关键反事实轨迹入库 → GenWorld 训练数据增强 → 世界模型能力跃迁。
+  - 因果图结构更新 → CausalEngine 版本迭代。
 
 ---
 
-## 2. 当前最大风险
+## 2. 形式化定义（承接 CEPH/VSHI/DTMC 符号，新增认知级符号）
 
-**视觉伺服与阻抗控制的模式切换稳定性**：IBVS/PBVS 在奇异点/遮挡/景深变化下可能发散；与基于力的阻抗控制在接触瞬间的硬切换会产生力矩冲击；必须设计带有 Lyapunov 稳定性保证的平滑融合函数 $\beta(\|F_{\text{ext}}\|, \Sigma_s)$ 而非硬阈值切换，并在仿真中对 32 任务的所有接触相位做蒙特卡洛验证。
+### 2.1 GenWorld 符号
+- 世界模型骨干：Φ_wm^cloud (DiT-XL), Φ_wm^edge (DiT-S/INT8)。
+- 多模态 Tokenizer：Enc_vis (DINOv2-S→VQ), Enc_prop (标量量化), Dec_vis, Dec_prop。
+- 历史窗口：H=16，展开步数：K=10~20（覆盖典型技能时长）。
+- 生成分布：P_θ(ô_{t+1:t+K}, r̂_{t+1:t+K}, donê | o_{t-H:t}, a_{t:t+K-1})。
+- 不确定性：集成方差 Var_ensemble(ô) 或扩散采样方差。
+- 反事实条件：a^{cf}_{t:t+m} = a_{t:t+m} ⊕ Δa_int（干预动作叠加）。
+
+### 2.2 CausalEngine 符号
+- 因果图：𝒢 = (𝒱, ℰ)，𝒱 = {H_joint^j, Σ_s, H_skill^s, Succ_task, ctx, ...}。
+- 结构方程：v_i = f_i(pa(v_i), U_i)，f_i 为可微网络，U_i ∼ P_U（外生噪声）。
+- 干预算子：do(X=x) 表示切断 X 的结构方程、强制赋值 x。
+- 三层查询：P(Y | X) (关联), P(Y | do(X)) (干预), P(Y_{do(X)} | X', Y') (反事实)。
+- 最小干预集合：A_int^* = argmin_{A_int} 𝒞(A_int) s.t. P(Succ | do(A_int), s_t) ≥ τ_succ。
+
+### 2.3 EvoLoop 符号
+- 统一异常嵌入：z_anom = Enc_anom(source, payload) ∈ ℝ^d。
+- 异常簇：{C_k}_{k=1}^K，每簇 C_k = {z_i}，标签 ℓ_k = (根因类型, 建议干预, Δ收益)。
+- 补丁：π_patch = (类型 ∈ {策略/模型/参数}, 权重 Δθ/Δψ, 适用条件 φ_cond, 验证报告)。
+- 版本化基座：Φ_cloud^{v} = (Φ_wm, Φ_vis, Φ_skill, 𝒢, {π_patch}_{validated})。
+
+### 2.4 跨层融合接口（COGENT 如何注入 CEPH/VSHI/DTMC）
+- **VP-Estimator 注入**：GenWorld 单步预测 ô_{t+1} 与实测残差 → 异常检测/特征修正；反事实生成的「正确特征」作为训练目标微调检测头。
+- **VS-Loop 注入**：CausalEngine 干预查询 do(视觉伺服增益 λ) → 成功率 Δ → 自适应调整 λ；GenWorld K 步展开评估不同 λ 下的收敛/发散风险。
+- **HCI-Guide 注入**：EvoLoop 簇标签「需人工指点」→ 主动触发 HCI 请求；GenWorld 逆向推理生成「最优指点位置」建议操作员。
+- **DT-Skill 注入**：策略补丁 LoRA Δθ_skill 热插拔；GenWorld 逆向规划生成目标条件动作先验；CausalEngine 反事实信用分配指导 Adapt 更新方向。
+- **DT-Motion 注入**：参数补丁 Δψ (K_p, K_d, 超参) 直接热更新；CausalEngine 干预查询 do(阻抗参数) 量化收益。
+- **DT-Exec 注入**：最小干预集合 A_int^* 作为「自主恢复动作」注入 FrameGuard/Deadline Scheduler。
+- **FrameGuard 注入**：GenWorld 残差异常分数 + CausalEngine 根因置信度 → 复合触发条件。
+- **CE-Inference 注入**：EvoLoop 验证通过的补丁 → 云端蒸馏管线 → 新一代 Φ_edge 下发（模型回流闭环）。
+- **Fleet-Bench 注入**：EvoLoop 影子验证复用 Fleet-Bench Runner；新基准版本自动纳入 EvoLoop 验证矩阵。
+- **PHM-Health 注入**：CausalEngine 结构方程显式建模 H_joint → H_skill → Succ 链路；GenWorld 预测未来健康轨迹辅助 L3 长时程预测。
+
+---
+
+## 3. 当前最大风险
+
+**世界模型幻觉与因果图伪相关的双重放大**：GenWorld 在分布外 (OOD) 场景可能生成看似合理但物理不可行的轨迹（如穿透碰撞、能量不守恒）；CausalEngine 在少样本下可能学到虚假因果边（如「光照变化 → 任务成功」实为混杂）。二者耦合时，幻觉轨迹喂给因果引擎、伪因果指导世界模型训练，形成正反馈恶化。**必须**：(a) GenWorld 引入物理约束损失（碰撞/能量/动力学一致性）；(b) CausalEngine 强制稀疏性 + 反事实识别条件 + 专家先验边约束；(c) EvoLoop 验证阶段强制 Fleet-Bench 实机/高保真仿真核验，拒绝仅在模型内自洽的补丁。
+
+---
+
+## 4. 与旧轮的复用（承接而非推翻）
+
+| 旧轮组件 | 本轮复用/扩展方式 |
+|---|---|
+| DTMC (第 1 轮) | 核心控制回路不变；COGENT 向 DT-Motion/DT-Exec/DT-Skill/FrameGuard 注入：参数补丁、最小干预动作、反事实信用分配、目标条件先验 |
+| VSHI (第 2 轮) | VP-Estimator/VS-Loop/HCI-Guide 不变；注入：世界模型残差修正、因果自适应增益、主动 HCI 请求、逆向指点建议 |
+| CEPH (第 3 轮) | CE-Inference/Fleet-Bench/PHM-Health 不变；注入：EvoLoop 补丁→蒸馏管线（模型回流）、影子验证复用 Bench Runner、因果图显式建模健康链路、世界模型预测健康轨迹 |
+| MVG-Sitdown (第 0 轮) | 3D 语义锚点 F_o 作为 GenWorld 视觉 Token 的几何先验；World Model 可辅助锚点重建/漂移预测 |
+| ENDURE 进度 critic | 进度判定 p_t 复用；GenWorld 奖励预测 r̂ 作为进度 critic 的辅助信号；CausalEngine 反事实归因指导进度异常恢复 |
+| LEDT 契约测试 | 新增：世界模型物理一致性契约、因果图稀疏性/识别性契约、EvoLoop 补丁验证契约、COGENT 注入接口契约 |
+
+---
+
+## 5. 下轮计划
+
+1. **GenWorld 离线原型**：在 33k 演示 + 100k 仿真轨迹上训练 DiT-XL/S；物理约束损失（接触/能量/动力学）消融；蒸馏 DiT-S/INT8 单步采样 < 50ms；边缘 20Hz 想象环集成 VP-Estimator 残差监控。
+2. **CausalEngine 因果图构建**：从 PHM-L3 GNN 迁移初始化结构；NOTEARS 约束优化学习边权重；专家先验注入（关节→技能→任务、光照→视觉不确定性）；反事实识别条件校验（Pearl 判别准则）。
+3. **EvoLoop 端到端跑通**：接入四源异常流（HCI/Bench/PHM/CE）；统一编码器训练；HDBSCAN 聚类 + 因果根因标注；反事实补丁合成（策略/模型/参数）；Fleet-Bench 影子验证管线自动化；首批补丁热更新闭环。
+4. **COGENT 集成压测**：5 机器人 × 32 任务 × 100 Episodes，注入 OOD 物体/光照/故障；指标：零样本成功率提升、自主恢复率、补丁通过率、模型回流周期、幻觉/伪因果拦截率。
+5. **认知基准发布**：定义「零样本泛化」「反事实推理」「自主进化」三大认知指标族；建立 COGENT-Bench v1.0，纳入 Fleet-Bench 回归矩阵。
 <!-- IDEA:END -->

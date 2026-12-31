@@ -495,8 +495,8 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     has_valid_prompt = _has_valid_prompt_placeholder(command)
     has_valid_prompt_file = _has_valid_prompt_file_placeholder(command)
 
-if not has_valid_prompt and not has_valid_prompt_file:
-         raise ValueError("必须包含会被实际替换的占位符")
+    if not has_valid_prompt and not has_valid_prompt_file:
+        raise ValueError("必须包含会被实际替换的占位符")
     # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
 # cmd.exe 无法安全接收内嵌多行的 $prompt：提示词包含换行、&、% 等
 # 会被 cmd 解释/执行，必须改用 $prompt_file（写入临时文件、命令只接收路径）
@@ -571,7 +571,7 @@ def _has_valid_placeholder(command: str, placeholder: str) -> bool:
             continue
         # 统计 name 前连续 $ 的个数
         dollar_count = 0
-        j = i
+        j = i - 1
         while j >= 0 and command[j] == "$":
             dollar_count += 1
             j -= 1

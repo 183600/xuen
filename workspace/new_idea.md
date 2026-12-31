@@ -1,52 +1,137 @@
-# 灵感循环 · 本轮（灵感词：碰撞检测 / 实例分割 / 同步定位与建图）
+# 灵感循环 · UniBot 世界挑战赛 · 第 3 轮（灵感词：云边协同 / 多机评测 / 预测性维护）
 
-> 检索日期：2026-12-22。本轮承接 QUASAR-ROL 的全部积累（双速率 MLLM、精度级联、量化感知共形、开放词表语义图），提出 **SLAM-ROBUST：Spatial-Linguistic-Adaptive Multi-modal Mapping with Instance-aware Collision Avoidance for Online Robust locomotion**。核心主张：QUASAR-ROL 的慢系统计划是「语义-地图导向」的，却在动态物体、实例级碰撞与同步定位误差上不够稳健；本轮把 **实例分割** 作为「即时碰撞」检测的像素级锚点，把 **同步定位与建图** 作为「全局一致」约束，把 **碰撞检测** 升级为「时空-实例-语义」三层保险，形成「当前帧实例障碍 → 同步SLAM全局约束 → 语义图规划 → 保守碰撞回避」的递进式安全链路，使机器人在人员密集、快速动态环境下也能安全执行开放指令。
+> 检索日期：2026-12-31。本轮承接第 2 轮 VSHI（视觉伺服闭环 VS-Loop + 人机交互引导 HCI-Guide + 视觉感知状态估计 VP-Estimator）与第 1 轮 DTMC（跨任务灵巧技能迁移 + 操作空间阻抗控制 + 语义锚点执行）。**不推翻 VSHI/DTMC，只在其之上叠加「云边协同推理层」、「多机评测基准层」、「预测性维护健康层」三大舰队级组件**，合称 **CEPH（Cloud-Edge Predictive Health）**。所有外部事实给出链接，存疑处标注置信度。
 
-**直觉解释（先给画面，再给定义）**：
-- **实例分割**：每一帧 RGB 图像都「切成像素」，像素被标记为「水龙头」「行人」「可通行地面」；这些标签不只是「类别」，更带像素坐标，让机器人知道「水龙头」恰好在前方 0.8 米、左侧 0.3 米；实例分割是「瞬间的、像素级的碰撞警报器」。
-- **同步定位与建图**：机器人不满意「我当前在哪儿」的答案，它会「同时」问多个传感器——里程计、视觉里程计、LiDAR、IMU——并把所有答案「拼成一幅画》；拼图时如果哪张子图和其它子图不对齐，就会「报警」——这就是「同步SLAM」的魂：「不对齐，就不要相信」。
-- **碰撞检测**：传统碰撞是「等 Distance」的缓冲球——只要障碍物在半径 0.5 米内，就说「可能撞」；而本轮的碰撞检测是「层层递进」的防护：**像素碰撞**（实例分割+局部避让）→**几何碰撞**（点云+语义图几何）→**全局碰撞**（同步SLAM+全局一致性）；越往后保护越全局，越往前响应越快。
+## 0. 一句话判断
 
-**本轮动机**：
-- QUASAR-ROL 依赖语义图与点云配准的「宏观一致性」，但在快速动态场景（行人穿梭、轻物抖动）中，实例级的「像素碰撞」检测不足，可能在配准前发生碰撞。
-- 同步定位与建图为 SLAM 链路提供「全局一致性锚点」，可纠正里程计漂移、纠正语义图因配准漂移产生的「幻觉障碍」；SLAM 置信度可直接进入质量向量 $q_t$，与量化误差、配准置信度形成「三位一体」的可信度评估。
-- 实例分割+碰撞检测可在像素级提前规划「绕行路径」，并注入扩散策略的「安全势 $\Phi_{safe}$」，形成「感知-规划-执行」的闭环。
+**最值得押注：CEPH——在单机 VSHI+DTMC 之上，构建「云边协同推理」分担 VP-Estimator 骨干与技能基座模型算力、「多机评测基准」建立舰队级统计显著性的泛化指标、「预测性维护健康层」将关节/技能/系统级退化纳入统一预后框架，实现「训练在云、推理在边、评测在群、维护在前」的舰队智能闭环。** VSHI 解决单机视觉对齐与人机纠偏，CEPH 解决舰队规模化部署的算力分摊、泛化验证与可靠性保障。
 
-**本轮核心判断**：
-1. **实例分割作为瞬时碰撞锚点**：每帧 RGB 通过 Mask2Former/RLE 提取实例 $\{\mathcal I_{t,i}\}$；实例类目映射到 VLA 共享 token 空间 $\mathcal T^{inst}$；像素到 3D 通过深度/点云投影，形成 $\mathcal P_{safe,t} = \{ (p_j, d^{inst}_j, m_j) \}_{j\in\mathcal I}$；若任意像素 $m_j=1$ 且 $d^{inst}_j < d_{safe}$，立即触发「像素碰撞模式」→局部避让基元。
-2. **同步定位与建ق作为全局一致器**：SLAM 滀卡尔曼 $\{\mu^{ SLAM }, \Sigma^{ SLAM }\}$ 同步融合里程计、视觉、 LiDAR；若 $\|\mu - \hat\mu_{map}\| > \tau_{SLAM}$ 或 $\text{tr}(\Sigma)$ 突增，标记为「全局不一致」；SLAM 置信度 $\gamma_{SLAM}$ 进入 $q_t$，供 QUASAR-ROL 的降级判断。
-3. **时空-实例-语义碰撞检测**：$\Phi_{safe}$ 新增三层项：$\Phi_{pixel}$（实例+深度违约惩罚）、$\Phi_{geom}$（点云/语义图几何）、$\Phi_{global}$（SLAM 全局一致）；权重 $\omega_{pixel}(t)$ 随 $\min(\gamma_{SLAM}, \gamma_{reg})$ 动态调节，实现「全局不稳定时，优先像素保险」。
-4. **实例-语义联合写图**：若实例 $\mathcal I_{t,i}$ 类目为「人」且 $\gamma_{inst}>0.9$，写入动态体素 $\{\mathcal B^{(dyn)}_t\}$；语义图 $\mathcal M^{sem}_t$ 维护「静态/动态」标签，规划时避让动态障碍；若 SLAM 检测到该体素位置被「反复撞板」则标记为「可移动」→可通行。
-5. **精度-实例-共形闭环**：低比特慢系统 $\pi^-$ 生成的计划若与实例障碍冲突，$Verify(\cdot)$ 需通过「实例-代数」检查；若 $\hat\epsilon_{quant}$ 高或 $\gamma_{SLAM}$ 差、实例检测 OOD，触发「精度+置信度联合升级」或「G4 最小风险基元」。
+---
 
-**形式化框架（全新编号 119–135）**：
-119. **实例分割**：$\mathcal I_t = \{(\tilde p_{t,k}, m_{t,k}, c_{t,k})\}_{k=1}^{K_t}$，$\tilde p_{t,k}\in\mathbb R^2$ 为像素坐标，$m_{t,k}\in\{0,1\}$ 为分割掩码，$c_{t,k}\in\mathcal Y_{inst}$ 为实例类别。
-120. **实例-语义映射**：$\mathcal T^{inst}: \mathcal Y_{inst}\to\mathcal T_{VLA}$，将实例类目映射到 VLA 统一 token 空间，实现「实例语义桥接」。
-121. **像素-3D 投影**：$\mathcal P_{safe,t} = \mathrm{Project}(\mathcal I_t, PC_t, \mathcal M^{sem}_{t-1})$，得到 $\{p_j, d^{inst}_j, m_j\}$；$d^{inst}_j$ 为深度估计，$m_j$ 为碰撞命中标记。
-122. **同步SLAM 状态**：$\mathcal S^{SLAM}_t=(\mu_t, \Sigma_t)$ 为卡尔曼状态与协方差；$\gamma_{SLAM,t} = 1 - \mathrm{tr}(\Sigma_t)/\mathrm{tr}(\Sigma_0)$ 为置信度。
-123. **全局一致性检验**：$\chi_t = \mathbf{1}\big[\|\mu_t - \hat\mu_{map,t}\| > \tau_{SLAM} \lor \mathrm{tr}(\Sigma_t) > \tau_\Sigma\big]$；若 $\chi_t=1$，进入降级；$\gamma_{SLAM}$ 进入 $q_t$。
-124. **时空碰撞势**：$\Phi_{safe} = \lambda_p \Phi_{pixel} + \lambda_g \Phi_{geom} + \lambda_s \Phi_{global}$，其中：
-   - $\Phi_{pixel} = \sum_j \max(0, d_{safe} - d^{inst}_j) \cdot m_j$；
-   - $\Phi_{geom} = \sum_i \max(0, d_{safe} - \hat d^{map}_i)$（继承 SENSE-ROL）；
-   - $\Phi_{global} = \| \mu_t - \hat\mu_{map,t}\|^2 + \mathrm{tr}(\Sigma_t)$。
-125. **实例-几何融合权重**：$\omega_{pixel}(t) = \min(\gamma_{SLAM,t}, \gamma_{reg}, 1-\hat\epsilon_{quant})$；$\omega_{geom}(t) = \gamma_{reg}\bar c_{map}$；$\omega_{global}(t) = \gamma_{SLAM}$。
-126. **动态障碍图**：$\mathcal B^{dyn}_t = \{ (b_k, v_k, \tau_k) \}$，动态体素、速度、存活时刻；若 $\gamma_{SLAM}$ 低则清空 $\mathcal B^{dyn}_t$ 以防误判。
-127. **实例冲突验证**：$\mathrm{Verify}_{inst}(A)$ 检查计划 $\mathcal A$ 中每条轨迹 $\tau$ 是否与 $\mathcal P_{safe,t}$ 交叉；若交叉且 $\omega_{pixel}>\tau_{pixel}$，返回「升级」或「拒绝」。
-128. **降级映射扩展**：若 $\gamma_{SLAM}<\tau_{SLAM}$ 或实例检测 $\mathrm{mAP}<0.5$，触发 $G_{SLAM}$ → 仅保留传感器本地碰撞检测，静止。
-129. **量化感知实例共形**：$s_i^{(\pi,inst)} = \ell_{task} + \kappa\epsilon_{quant} + \beta(1-\mathrm{mAP})$；阈值 $\hat q_{1-\delta}^{(\pi,inst)}$ 保证像素级碰撞检测在低比特下仍具备有效覆盖。
-130. **联合损失**：$\mathcal L = \mathcal L_{QUASAR} + \lambda_{slam}\mathcal L_{slam} + \lambda_{inst}\mathcal L_{inst} + \lambda_{sync}\mathcal L_{sync-consist}$；其中 $\mathcal L_{sync-consist} = \|\mu_t - \hat\mu_{map}\|^2$ 约束全局一致性。
-131. **实例写入策略**：若 $c_{inst}>\tau_c$ 且 $d^{inst}<d_{safe}$，写入 $\mathcal B^{dyn}$；若 5 帧内 $\mathcal B^{dyn}_t$ 中 $>80\%$ 点云检测不到，标记为「消失」并删除；SLAM 置信度低时暂停写入。
-132. **精度-实例调度**：事件触发 $\Gamma = \mathbf{1}[\chi_t=1] + \mathbf{1}[\mathrm{mAP}_{inst}<\tau_{mAP}] + \mathbf{1}[|\gamma_{SLAM}-\gamma_{prev}|>\Delta_\gamma]$；若 $\Gamma=1$，切换至 $\pi^+$ 或 $G_{SLAM}$。
-133. **评测扩展**：rosbag2 增记 /slam/confidence、/instance/mAP、/instance/collision_pixels、/collision/pixel_depth_violation、/sync/chi_flag；反事实：若实例检测延迟 $k$ 帧/SLAM 置信度下调 $\Delta c$，碰撞率如何变化？
-134. **推理时延模型**：$T_{total} \approx \max(T_{reg}, T_{inst}, T_{SLAM}) + T_{QUASAR}$；实例分割 $T_{inst}\approx 30-50$ms（YOLOv8），SLAM $T_{SLAM}\approx 20-40$ms（ORB-SLAM3），与 QUASAR-ROL 串行或并行构成可调架构。
-135. **风险界**：在高 OMR（Object Motion Rate）环境下，实例分割的时序错位可能导致「漂移的像素碰撞误报」；若 SLAM 与配准同时失效，$\Phi_{safe}$ 降至仅剩传感器距离，触发 $G_{SLAM}$。
+## 1. 思考过程（可审计摘要）
 
-**下轮遗留**：
-- 实例分割的实时性能与低功耗部署（边缘AI芯片下的 INT8/YOLO5s）；
-- SLAM-地图-语义图的「一致性融合」器设计：如何把 SLAM 位姿的「概率不确定性」注入地图的几何占据概率？
-- 动态障碍物在实例分割与SLAM中的「时序对齐」：帧率差异如何产生「幻影碰撞」或「漏报碰撞」？
-- 跨模态 token 空间的「实例-语义-规划」桥接：实例 token 与 VLA 计划 token 如何共存而不冲突？
-- 级联触发的「惯性保持」策略：SLAM 降级后如何优雅地从「全局规划」回退到「局部躲闪」？
-- 真实人机交互：若机器人检测到「行人意图」冲突，如何用自然语言表达「让开」？
+### 1.1 先看问题：为什么单机 VSHI+DTMC 无法直接规模化部署？
 
-**本轮最大风险**：实例分割与同步SLAM的时序错位（比如实例分割是30fps、SLAM是10fps），可能导致「全局认为安全、局部危险」的误判；若此时量化误差又高，QUASAR-ROL 的精度升级也可能因延迟被迫使用保守的 G4 基元，长此以往削弱任务完成能力；必需在硬件上实现「实例→SLAM→地图」的「零拷贝同步通道」，确保时序一致。
+VSHI+DTMC 在单机上实现了：视觉几何对齐（VS-Loop）、稠密视觉状态估计（VP-Estimator）、人机交互纠偏（HCI-Guide）、接触感知阻抗控制（DT-Motion）、语义锚点执行（DT-Exec）、跨任务技能迁移（DT-Skill）。但面对 32 任务 × N 机器人 × 长周期运营的真实挑战，存在四个舰队级缺口：
+
+- **算力孤岛与模型漂移**：VP-Estimator 骨干（DINOv2-L ~300M）与 DT-Skill 基座策略（Transformer ~100M）仅在单机边缘推理，无法享受云端大规模持续预训练、领域自适应、蒸馏压缩；边缘模型随环境光照/背景/磨损漂移，缺乏云端「模型回流」机制。
+- **单机评测统计功效不足**：单机 1000 episodes 仅能给出点估计成功率，无法量化「机器人间差异」「任务间迁移方差」「长尾失模式」；缺乏舰队级 A/B 测试框架、异构硬件对齐基准、联邦评测协议。
+- **故障被动响应**：关节电机过温/电流异常/编码器漂移、VP-Estimator 特征退化、技能成功率下降均属「事后告警」；无「关节健康度→技能可行度→任务成功率」的因果预后链路，无法在故障前主动迁移/降级/维护。
+- **数据飞轮断层**：HCI-Guide 产生的「人类纠偏演示」仅存本地，未上云聚合训练「纠偏预测器」；VP-Estimator 在线适配的 LoRA 权重未联邦平均回云端；技能 Adapt 参数 Δo, Δψ 未跨机器共享。
+
+结论：单机智能已成熟，舰队智能缺「云边协同推理分工」「多机统计评测标准」「预测性健康预后体系」三大基建。
+
+### 1.2 三个新灵感词的缺口映射
+
+- **云边协同**：将「重骨干、轻头、在线适配、云端蒸馏」形式化为 **CE-Inference（云边协同推理层）**：云端持有 Foundation Backbone (DINOv2-XL, Skill-LLM) + 持续预训练管线 + 蒸馏教师；边缘持有 Quantized Backbone (DINOv2-S/INT8) + LoRA Adapter + 轻量蒸馏学生；双向通道：边缘上传「硬样本/不确定性高/分布偏移」触发云端微调，云端下发「蒸馏权重/适配器/超参」实现模型回流。
+- **多机评测**：将「单机成功率」升级为 **Fleet-Bench（多机评测基准层）**：定义舰队级指标族（任务成功率分布、机器人间方差、迁移泛化 Gap、长尾失模式聚类、硬件异构鲁棒性指数）；建立联邦评测协议（本地跑 Episode → 上传统计量 → 云端聚合置信区间 → 下发基准版本）；引入「评测即服务」：新算法/新硬件/新任务自动纳入回归矩阵。
+- **预测性维护**：将「关节电流/温度告警」升级为 **PHM-Health（预测性维护健康层）**：三层预后体系——（L1 关节级）电机健康度 H_joint ∈ [0,1]（电流谱熵、温度趋势、振动包络、编码器噪声）→ RUL 剩余寿命分布；（L2 技能级）技能可行度 H_skill ∈ [0,1]（成功率滑窗、力轨迹 KL 散度、视觉特征不确定性均值）→ 技能降级/迁移策略；（L3 系统级）任务成功率预测 H_task(t) → 动态调度/维护窗口/舰队冗余重配。
+
+### 1.3 创意生成（在 VSHI+DTMC 基础上叠加，不推翻）
+
+#### 1.3.1 CE-Inference：云边协同推理层（云边协同）
+
+**设计原则**：云端「重训练、强蒸馏、长周期」，边缘「轻推理、快适配、硬实时」；通信带宽 < 10 Mbps/机，延迟容忍秒级（非控制回路）。
+
+- **云端组件**：
+  - **Foundation Backbone Pool**：DINOv2-XL (1B)、Skill-LLM (7B)、World Model (1B) —— 持续预训练（每日/每周），领域自适应（新场景/新物体/新光照）。
+  - **Distillation Teacher**：定期（如每 6h）从 Backbone Pool 蒸馏出 Edge-Student（DINOv2-S/INT8 + LoRA rank=16）+ 量化感知训练。
+  - **Hard Sample Mining**：收集边缘上传的高不确定性帧（Σ_s > τ_Σ）、失败 Episode、分布偏移检测触发帧；构建「舰队难例池」驱动 Backbone 微调。
+  - **Federated Adapter Aggregation**：边缘在线 LoRA 适配产生 Δθ_edge；云端运行 FedAvg/FedProx 聚合 → 全局 Δθ_global → 下发边缘热更新（无需重启推理）。
+
+- **边缘组件**（在 VSHI VP-Estimator/DT-Skill 内复用）：
+  - **Quantized Backbone**：DINOv2-S/INT8 (~20M 参数，< 10ms 推理) + Skill-Tiny (DistilBERT/INT8)。
+  - **LoRA Adapter Bank**：每任务/每场景一个 LoRA (rank=8~16)，热插拔切换；在线 SGD 适配（每任务前 5-10 帧，< 50ms）。
+  - **Uncertainty Gate**：VP-Estimator 输出 Σ_s；若 λ_max(Σ_s) > τ_uncertain → 触发「云端查询」（上传关键帧 + 上下文，云端跑大模型回传伪标签/修正特征）。
+  - **Distillation Loss Online**：边缘推理时同步计算 L_distill = ||f_student - f_teacher||^2（Teacher 来自云端周期性下发的软标签缓存），定期上传梯度统计量供云端监控蒸馏质量。
+
+- **云边同步协议**（gRPC/QUIC，双向流）：
+  - **下行**：模型权重（分块增量）、蒸馏软标签缓存、超参配置、全局 LoRA 聚合结果 —— 秒级~分钟级。
+  - **上行**：硬样本（图像+不确定性+本体）、LoRA 梯度统计量、蒸馏损失统计量、健康遥测 —— 事件驱动/周期上报。
+
+#### 1.3.2 Fleet-Bench：多机评测基准层（多机评测）
+
+**设计原则**：统计显著性优先、异构硬件对齐、联邦执行、可复现基准版本化。
+
+- **指标族定义**（舰队级，非单机点估计）：
+  - **Task Success Distribution**：每任务在 N 机器人上跑 M episodes → 成功率分布 Beta(α,β) → 报告 95% CI、机器人间方差 σ²_robot、任务间方差 σ²_task。
+  - **Transfer Generalization Gap**：源任务集 S 上训练 → 目标任务 T 零样本/少样本 → Gap = Succ(T|S) - Succ(T|∅)；跨任务矩阵可视化迁移拓扑。
+  - **Long-Tail Failure Mode Clustering**：失败 Episode 向量化（状态序列 + 动作序列 + 视觉特征） → 聚类（HDBSCAN） → 每簇占比、典型触发条件、建议对策。
+  - **Heterogeneity Robustness Index (HRI)**：同算法在不同硬件（臂型/夹爪/相机/算力卡）上成功率方差归一化；HRI > τ_HRI 触发硬件专用适配器训练。
+  - **Sample Efficiency Curve**：成功率 vs. 演示数量/训练步数/云边同步轮次，拟合幂律/对数律，量化数据飞轮收益。
+
+- **联邦评测协议**：
+  - **Bench Controller（云端）**：维护基准版本 v = (任务集、Episode 种子、指标定义、硬件清单)、下发评测任务、聚合统计量、发布榜单/报告。
+  - **Bench Runner（边缘每机）**：拉取基准版本、本地执行 Episode（复用 DT-Exec/VSHI 管线）、计算充分统计量（∑x, ∑x², ∑I_success, 失败嵌入向量）→ 上传；不上传原始轨迹（隐私/带宽）。
+  - **统计聚合**：云端仅用充分统计量计算分布参数、置信区间、方差分量分解（ANOVA）；支持序贯分析（提前停止/扩充样本）。
+
+- **回归矩阵自动化**：
+  - 新算法提交 → 自动触发全矩阵（32 任务 × N 硬件 × K 种子）或分层采样（核心任务全跑、长尾任务抽样）。
+  - 结果与基线统计检验（Bootstrap/置换检验） → 自动判定「显著提升/退步/无差异」 → 更新基准版本。
+
+#### 1.3.3 PHM-Health：预测性维护健康层（预测性维护）
+
+**设计原则**：三层因果链路（关节→技能→任务）、概率预后（RUL 分布）、决策导向（降级/迁移/维护/调度）。
+
+- **L1 关节健康度 H_joint**：
+  - **多模态传感融合**：电流波形（1kHz）→ STFT 谱熵 + 谱质心 + 谱通量；温度（10Hz）→ 趋势斜率 + 过零率；振动（可选 IMU/麦克风）→ 包络谱峰值因子；编码器噪声（位置差分高频分量）。
+  - **健康度建模**：多任务时序网络（TCN/Transformer）输入多模态窗口 → 输出 H_joint ∈ [0,1] + RUL 分布（Weibull 形状/尺度参数）。
+  - **训练监督**：离线加速寿命实验数据 + 在线伪标签（人工维护记录对齐时间戳）；迁移学习跨电机型号。
+
+- **L2 技能可行度 H_skill**：
+  - **输入特征**：近 W 个 Episode 的成功率滑窗 p̂_success；力/位置轨迹与标准库 KL 散度 D_KL(τ||τ_ref)；VP-Estimator 平均不确定性 tr(Σ_s)；HCI 干预频率 λ_hci。
+  - **映射函数**：H_skill = σ(w₁ p̂_success - w₂ D_KL - w₃ tr(Σ_s) - w₄ λ_hci)；阈值分级：H_skill > 0.8 正常、0.5~0.8 降级（增大阻抗柔顺/缩小工作空间/请求 HCI）、< 0.5 禁用（触发技能迁移/重训练）。
+
+- **L3 任务成功率预测 H_task(t)**：
+  - **因果结构**：H_task = f(H_joint[all], H_skill[active], 环境上下文)。用图神经网络/结构因果模型建模关节→技能→任务的传播路径。
+  - **输出**：未来 T 步内任务成功率分布 P(Succ_{t:t+T} | 历史)；风险量化 VaR_α(失败成本)。
+  - **决策接口**：
+    - **动态调度器**：舰队层面，将高风险任务分配给高 H_skill 机器人。
+    - **维护窗口规划器**：联合优化 ∑ RUL_joint⁻¹ + 生产计划约束 → 最小化停机损失。
+    - **冗余重配**：关键关节 H_joint < τ_critical 时，自动切换到冗余机器人/备用技能/人工接管。
+
+- **云边协同 PHM**：
+  - 边缘：L1/L2 轻量推理（TCN-INT8，< 5ms/步），实时输出 H_joint, H_skill。
+  - 云端：L3 重模型（GNN/SCM），聚合全舰队健康史，训练/更新预后模型，下发参数/阈值；长周期（小时/天）重标定。
+
+---
+
+## 2. 形式化定义（承接 VSHI+DTMC 符号，新增舰队级符号）
+
+### 2.1 舰队与云边拓扑
+- 舰队机器人集合：ℛ = {r₁, ..., r_N}，每机器人 r 拥有异构硬件配置 h_r ∈ ℋ（臂型、夹爪、相机、算力卡）。
+- 云端计算集群：𝒞 = {GPU 集群、对象存储、模型注册表、编排器}。
+- 云边通道：双向流 gRPC/QUIC，带宽 B_up, B_down，延迟 L_ce ∼ 10-1000ms。
+
+### 2.2 CE-Inference 符号
+- 云端骨干：Φ_cloud^vis (DINOv2-XL), Φ_cloud^skill (Skill-LLM), Φ_cloud^wm (World Model)。
+- 边缘学生：Φ_edge^vis = Quantize(Distill(Φ_cloud^vis)) + LoRA_vis(Δθ_vis)，Φ_edge^skill 同理。
+- 不确定性门控：g_uncertain(Σ_s) = 1[λ_max(Σ_s) > τ_uncertain]。
+- 硬样本三元组：𝒟_hard = {(I, Σ_s, q, â)} 上传云端。
+- 联邦 LoRA 聚合：Δθ_global = FedAvg({Δθ_r}_{r∈ℛ})，下发热更新。
+
+### 2.3 Fleet-Bench 符号
+- 基准版本：v = (𝒯_tasks, 𝒮_seeds, ℳ_metrics, ℋ_hw_manifest)。
+- 充分统计量（边缘上传）：ξ_r = (n_r, ∑x_r, ∑x²_r, ∑I_succ_r, {z_fail_r})。
+- 指标族：ℐ = {SuccDist, TransferGap, FailureClusters, HRI, SampleEffCurve}。
+- 统计聚合算子：Agg({ξ_r}) → {θ̂_ℐ, CI_ℐ, σ²_robot, σ²_task}。
+
+### 2.4 PHM-Health 符号
+- 关节健康度：H_joint^j(r,t) ∈ [0,1]，RUL 分布：RUL^j(r,t) ~ Weibull(k,λ)。
+- 技能可行度：H_skill^s(r,t) = σ(wᵀ φ_skill(r,t))，φ_skill = [p̂_succ, D_KL, tr(Σ_s), λ_hci]。
+- 任务成功率预测：H_task(r,t; T) = P(Succ_{t:t+T} | H_joint, H_skill, ctx)。
+- 决策动作空间：𝒜_pm = {继续, 降级(阻抗/工作空间/HCI), 迁移技能, 重训练, 维护窗口, 冗余切换, 人工接管}。
+
+### 2.5 跨层融合接口（关键：CEPH 如何注入 VSHI+DTMC）
+- **VP-Estimator 注入**：Φ_edge^vis 替换原 DINOv2-L；Σ_s 门控触发云端大模型查询 → 回传修正特征 ŝ*_cloud → 融合 s* ← (1-ω)s* + ωŝ*_cloud。
+- **DT-Skill 注入**：Φ_edge^skill 替换原策略骨干；LoRA Adapter Bank 热插拔 Δo, Δψ；联邦聚合 Δθ_global 定期同步。
+- **DT-Motion 注入**：H_joint 映射到阻抗参数上界：K_p^max = K_p^nom · H_joint, F_max^max = F_max^nom · H_joint。
+- **DT-Exec 注入**：H_skill 触发技能降级/迁移/禁用；H_task 接入 Deadline Scheduler 动态调整时间预算。
+- **FrameGuard 注入**：健康一致性监控：|H_joint^pred - H_joint^meas| > τ_health → 触发重标定/云端诊断。
+- **HCI-Guide 注入**：H_skill < τ_hci → 自动升级 HCI 权重 w_human；长尾失败簇触发主动请求人工演示。
+
+---
+
+## 3. 当前最大风险
+
+**云边协同的一致性-实时性权衡**：边缘量化模型精度损失、LoRA 适配不稳定、云端蒸馏滞后、不确定性门控误触发/漏触发，均可能导致 VP-Estimator/DT-Skill 在关键时刻输出错误特征/动作；必须在仿真舰队中注入网络抖动/丢包/模型版本偏斜/硬件异构，做千万步压测验证「云边不同步时的降级安全性」。
