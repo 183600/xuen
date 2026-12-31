@@ -307,6 +307,10 @@ def _validate(cfg: Config) -> None:
 
 def _validate_agent(agent: AgentConfig) -> None:
     _validate_str_field("agent.command", agent.command)
+    if agent.command:
+        from .agents import command_receives_prompt
+        if not command_receives_prompt(agent.command):
+            raise ValueError("agent.command: 必须包含会被实际替换的占位符")
     _validate_timeout(agent.timeout, "agent.timeout")
 
 
@@ -513,18 +517,16 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     # 检查原始 workspace 与解析后的路径
     paths_to_check = [workspace]
     try:
-        resolved = Path(workspace).resolve()
-        paths_to_check.append(str(resolved))
+        expanded = os.path.expanduser(workspace)
+        paths_to_check.append(os.path.realpath(expanded))
     except Exception:
-        # If resolution fails, try to get the symlink target manually
         try:
-            if Path(workspace).is_symlink():
-                target = Path(workspace).readlink()
-                # Resolve the target relative to the parent directory
-                target_path = Path(workspace).parent / target
-                paths_to_check.append(str(target_path))
+            if os.path.islink(workspace):
+                target = os.readlink(workspace)
+                if not os.path.isabs(target):
+                    target = os.path.join(os.path.dirname(workspace), target)
+                paths_to_check.append(os.path.realpath(target))
         except Exception:
-            # If still fails, continue (original path will be checked)
             pass
     for path in paths_to_check:
         if _META_RE.search(path):
