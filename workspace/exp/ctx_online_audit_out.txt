@@ -1,0 +1,50 @@
+== context/online audit (official task info 2026-12-31) ==
+n_tasks: 32
+steps_total: 94
+step_hist: {2: 11, 3: 14, 4: 5, 5: 2}
+step_weight_hist: {20: 10, 25: 20, 30: 28, 40: 14, 50: 22}
+multi_step_ge3_tasks: 21
+multi_object_tasks: 7
+order_or_color_tasks: 10
+relational_tasks: 21
+unseen_object_notes: 23
+human_intervention_notes: 30
+eval_episodes_32x10: 320
+interference_episodes_64: 64
+prior_episode_opportunities_per_task_first_9: 9
+total_prior_episodes_before_last: 288
+public_demo_episodes: 32000
+
+-- per-task --
+T01 hang_the_cup           steps=2 weights=[50, 50] multi=0 order=0 rel=1 unseen=1 human=1
+T02 fruit_basket_collection steps=2 weights=[50, 50] multi=1 order=0 rel=1 unseen=1 human=1
+T03 pack_the_doll          steps=2 weights=[50, 50] multi=1 order=1 rel=1 unseen=1 human=1
+T04 sort_fruit             steps=3 weights=[30, 30, 40] multi=1 order=1 rel=1 unseen=1 human=1
+T05 disconnect_ethernet    steps=2 weights=[50, 50] multi=0 order=0 rel=0 unseen=1 human=1
+T06 color_arrangement      steps=3 weights=[30, 30, 40] multi=0 order=1 rel=0 unseen=1 human=1
+T07 place_photo_frames     steps=3 weights=[30, 30, 40] multi=0 order=0 rel=1 unseen=1 human=1
+T08 organize_bookshelf     steps=2 weights=[50, 50] multi=0 order=1 rel=1 unseen=0 human=1
+T09 toolbox_storage        steps=4 weights=[25, 25, 25, 25] multi=1 order=0 rel=1 unseen=0 human=1
+T10 plug_charger           steps=3 weights=[30, 30, 40] multi=0 order=1 rel=1 unseen=1 human=1
+T11 pick_out_battery       steps=3 weights=[30, 30, 40] multi=0 order=0 rel=1 unseen=1 human=1
+T12 unlock                 steps=3 weights=[30, 30, 40] multi=0 order=0 rel=0 unseen=1 human=1
+T13 organize_test_cube     steps=3 weights=[30, 30, 40] multi=0 order=0 rel=1 unseen=1 human=1
+T14 open_pill_bottle       steps=2 weights=[50, 50] multi=0 order=0 rel=1 unseen=1 human=1
+T15 organize_tools         steps=4 weights=[25, 25, 25, 25] multi=0 order=1 rel=1 unseen=0 human=1
+T16 fold_towel             steps=5 weights=[20, 20, 20, 20, 20] multi=0 order=0 rel=0 unseen=0 human=1
+T17 organize_stationery    steps=5 weights=[20, 20, 20, 20, 20] multi=0 order=0 rel=1 unseen=1 human=1
+T18 pack_bag               steps=4 weights=[25, 25, 25, 25] multi=0 order=0 rel=1 unseen=1 human=1
+T19 zip_up                 steps=2 weights=[50, 50] multi=0 order=0 rel=0 unseen=0 human=1
+T20 paper_cup_stacking     steps=3 weights=[30, 30, 40] multi=1 order=1 rel=1 unseen=1 human=1
+T21 clear_plates           steps=3 weights=[30, 30, 40] multi=0 order=1 rel=1 unseen=1 human=1
+T22 spell_robot            steps=4 weights=[25, 25, 25, 25] multi=0 order=0 rel=0 unseen=1 human=1
+T23 store_racket           steps=2 weights=[50, 50] multi=0 order=0 rel=0 unseen=1 human=1
+T24 sort_food_conveyor     steps=2 weights=[50, 50] multi=0 order=1 rel=1 unseen=1 human=1
+T25 stack_cups             steps=3 weights=[30, 30, 40] multi=0 order=0 rel=1 unseen=1 human=1
+T26 plug_in_ethernet       steps=3 weights=[30, 30, 40] multi=0 order=0 rel=1 unseen=1 human=1
+T27 stack_bowls_three      steps=3 weights=[30, 30, 40] multi=1 order=1 rel=0 unseen=1 human=1
+T28 store_earphones        steps=4 weights=[25, 25, 25, 25] multi=0 order=0 rel=1 unseen=1 human=1
+T29 pack_iphone            steps=3 weights=[30, 30, 40] multi=0 order=0 rel=0 unseen=0 human=1
+T30 remove_pinned_note     steps=2 weights=[50, 50] multi=0 order=0 rel=0 unseen=0 human=1
+T31 pencil_case            steps=3 weights=[30, 30, 40] multi=1 order=0 rel=1 unseen=0 human=0
+T32 syring_water           steps=2 weights=[50, 50] multi=0 order=0 rel=0 unseen=0 human=0
