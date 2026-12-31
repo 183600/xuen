@@ -135,7 +135,7 @@ def first_section(text: str, name: str) -> Optional[str]:
     a, b = span
     s, e = start_marker(name), end_marker(name)
     content = text[a + len(s) : b - len(e)]
-    content = _normalize_newlines(content)
+    content = normalize_newlines(content)
     return content.strip(" \t\n\ufeff")
 
 
