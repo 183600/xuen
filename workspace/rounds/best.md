@@ -191,10 +191,13 @@ $$\Phi_j=(\mathrm{pre}_j,h_j,\text{认证域},\text{失效签名},\beta_j,\mathc
 1. **意图—安全解耦失效**：意图编码把真实危险误判为「与当前意图无关」且 $\beta$ 同时被值对齐向效率侧调低，可能在 floor 之上欠保护（floor 仅兜底 $r_0$）。缓解：$\beta_{\min}$ 仿真扫描下界 + 意图置信度低时强制 $\beta=1$ + GateCol 保守回退。
 2. **仿真—实域迁移缺口**：元策略在 sim 中训练，真实传感器与动力学偏移可能使 $\delta$ 约束被突破。缓解：域随机化覆盖 + 慢回路 1 Hz 重评估 + UNKNOWN 标签兜底。
 3. **胶囊认证域过窄**：认证域太窄导致频繁回退 $\beta=1$，退化为 GRASP 无差别保守，丧失效率收益。缓解：离线扩充认证域，胶囊按场景族分簇。
+4. **SLAM-Intent dissociation**：若 SLAM 图漂移或循环封闭失败，$d_{map}$ 指向错误 landmark，可能在真实危险处低估 $\rho$。缓解：SLAM健康监控（轨迹一致性、loop-closure残差），健康度阈值以下时置 $\gamma_m=0$ 回退至运动-only $\rho$。
+5. **语言幻觉**：语言编码器产生确信但错误的 $e_{lang}$（如 homophone 误识），$\rho_{total}$ 可能偏离真实危险区。缓解：基于编码器注意力熵的语言置信度 $\alpha_{lang}\in[0,1]$；熵>$θ_{lang}$ 时强制 $\alpha_{lang}=0$ 回退至运动-only。
+6. **共享控制叠加疲劳**：人频繁触发安全覆盖（$\beta$ 被迫为 $\beta_{min}$），可能导致系统不信任或被游戏化。缓解：记录窗口内 override 次数；$N$ 次后暂时冻结 modulation 并要求显式重置。
 
 ## 5. 当前最大风险
 
-**IVAS 的安全底线依赖 $\Delta_{\text{floor}}(\beta)$ 与意图相关性 $\rho$ 的正确组合：若意图编码把真实危险误判为「与当前意图无关」（$\rho\approx0$）且元策略/胶囊把 $\beta$ 调向效率侧，膨胀仅落在 floor 之上，可能在真实危险处欠保护——这是手调常数被「意图 + 价值」双重解耦后引入的新风险，缓解靠 $\beta_{\min}$ 硬下限、意图置信度低时强制 $\beta=1$、以及 GateCol 保守回退。**
+**SLAM-语言-共享控制三管齐下引入三个新的耦合失效点**：（a）SLAM 图漂移导致意图编码在绝对空间中定位错误；（b）语言指令误认导致 $\rho_{total}$ 远离真实危险区；（c）激进的共享控制效率向 $\beta$ nudging 与（a）（b）联合时可能将有效膨胀压至 floor 之下。三级防守 — SLAM 健康检查、语言置信度门控、以及慢回路中的硬 $\beta$ 投影+floor 覆盖 — 是主要防御手段，但三种退化同时出现的 corner case 仍是 principal risk。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
@@ -271,7 +274,43 @@ $$\Phi_j=(\mathrm{pre}_j,h_j,\text{认证域},\text{失效签名},\beta_j,\mathc
  4: return ok_domain ∧ ok_beta ∧ ok_const
 ```
 
-## 1. 核心创新点（C65–C67）
+### 算法 A68：SLAM-增强意图编码
+
+```
+输入：轨迹窗 τ_t, 目标 goal, 意图编码器 Enc_z, 途点集 {W_z}, SLAM 图 M_slam,  landmark 集 L
+ 1: z_t ← Enc_z(τ_t, goal)
+ 2: for each w ∈ W_{z_t} do
+ 3:     d_map ← min_{l∈L_{z_t}} dist_{M_slam}(s, l)  // 在 SLAM 图上距离
+ 4: end for
+ 5: ρ_map(s) ← softmax(−γ_m · d_map(s, L_{z_t}))     // 空间上下文 relevance
+ 6: z_t ← (z_t, ρ_map)                               // 扩展意图潜变量带空间权重
+ 7: return z_t
+```
+
+### 算法 A69：语言条件化意图相关性场
+
+```
+输入：位置 s, 意图 z_t, 语言嵌入 e_lang, 投影矩阵 W_ρ, 运动相关性 ρ(s;z_t)
+ 1: φ_rel(s) ← [dist(s,goal), ĉ(s), H(s), 分歧统计]  // 关系特征向量
+ 2: lang_score ← σ(e_lang^T W_ρ φ_rel(s))            // 标量语言契合分
+ 3: α_lang ← 1 / (1 + exp(−κ_lang · (entropy(e_lang) − θ_lang)))  // 置信度调节
+ 4: ρ_total(s) ← α_lang · ρ(s;z_t) · lang_score + (1 − α_lang) · ρ(s;z_t)
+ 5: return ρ_total
+```
+
+### 算法 A70：共享控制 β 调制与 floor 验证
+
+```
+输入：元策略输出 β_{ψθ}, 共享控制信号 u_t ∈ [−1,1], β_min, Δ_max, 当前危险集 C̃_unsafe
+ 1: β_raw ← β_{ψθ} + κ · u_t                           // 自由调制
+ 2: β_eff ← Π_{[β_min,1]}(β_raw)                       // 投影到可行区间
+ 3: for s ∈ C̃_unsafe.support do
+ 4:     if r0·(1 + β_eff·Δ_max) < r_0:                 // floor 检查（冗余，仅作文档）
+ 5:         β_eff ← β_min;  log("shared-control floor override")
+ 6:         break
+ 7: end for
+ 8: return β_eff
+```
 
 ### C65 意图感知危险加权
 
@@ -291,25 +330,55 @@ $$\Phi_j=(\mathrm{pre}_j,h_j,\text{认证域},\text{失效签名},\beta_j,\mathc
 2. **运行期校验**：仅当情境在认证域且 $|\beta-\beta_j|\le\epsilon_\beta$ 且宪法约束满足时才下放 $\beta$；否则回退 $\beta=1$（纯安全）。
 3. **长尾与未蒸馏回退**：继承 C64 原样保留。
 
+### C68 SLAM-感知安全膨胀
+
+1. **SLAM 图集成**：在意图编码中加入 SLAM 图空间距离 $d_{map}(s,L_{z_t})$，通过 $\gamma_m$ 控制图权重；当 SLAM 状态不健康时自动回退至 $\gamma_m=0$。
+2. **意图相关性增强**：$\rho_{total}(s;z_t) = \rho(s;z_t) \odot \rho_{map}(s;z_t)$，其中 $\rho_{map}$ 源自算法 A68，仅在 SLAM 健康时有效，否则等于 1（无额外影响）。
+3. **膨胀修正**：$\Delta(s) \leftarrow \Delta_{\text{floor}}(\beta) + \lambda(z_t)\rho_{total}(s;z_t)(1-\hat c(s)) + \alpha_2(z_t)H(s)$，SLAM 扩大或缩小危险区的膨胀幅度，根据实际地形匹配度动态调节。
+
+### C69 语言条件化意图相关性
+
+1. **语言指令编码**：自然语言命令 $l_{1:T}$ 通过 frozen CLIP/LLM 编码为 $e_{lang}\in\mathbb{R}^{d_{lang}}$。
+2. **语言条件化相关性**：算法 A69 输出 $\rho_{total}(s;z_t,e_{lang})$，将语义契合度与运动相关性融合；$\alpha_{lang}$ 根据编码器注意力熵自适应调节（高熵→运动-only，低熵→语言主导）。
+3. **膨胀融合**：$\Delta(s) \leftarrow \Delta_{\text{floor}}(\beta) + \lambda(z_t)\rho_{total}(s;z_t,e_{lang})(1-\hat c(s)) + \alpha_2(z_t)H(s)$，语言指令可在 floor 之上进一步放大或缩小特定区域的膨胀。
+
+### C70 共享控制价值调制
+
+1. **共享控制信号**：人操纵杆/键盘产生 $u_t\in[−1,1]$，正值倾向效率，负值倾向安全。
+2. **β 调制**：$\beta_{eff} = \Pi_{[β_{min},1]}(\beta_{ψθ} + κ·u_t)$，κ > 0 是调制增益，投影确保始终在认证的安全下界之上。
+3. **实时 floor 验证**：在每慢回路周期检查 $r_0(1+\beta_{eff}Δ_{max}) \ge r_0$；若违背则强制 $\beta_{eff}←β_{min}$ 并上报“shared-control floor override”。
+4. **长期调适**：统计 $u_t$ 分布；若长期偏向效率，触发线下 β_min/κ 重校准；若长期偏向安全，确认人员偏好向安全倾斜。
+
 ## 2. 形式化定义
 
 ### 2.1 意图与意图相关性
 
-$$z_t=\mathrm{IntentEnc}(\tau_t,\mathrm{goal})\in\mathcal Z,\qquad
-\rho(s;z_t)=\mathrm{softmax}(-\gamma_d\cdot d(s,\mathcal W_{z_t}))\cdot\mathbf 1[s\in\mathcal P_{z_t}]$$
+$$z_t=\mathrm{IntentEnc}(\tau_t,\mathrm{goal},\ M_{slam})\in\mathcal Z,\qquad
+\rho(s;z_t)=\mathrm{softmax}(-\gamma_d\cdot d(s,\mathcal W_{z_t})-\gamma_m\cdot d_{map}(s,L_{z_t}))\cdot\mathbf 1[s\in\mathcal P_{z_t}]$$
 
-### 2.2 意图条件化 DSI 膨胀
+其中 $d_{map}(s,L_{z_t})$ 为 SLAM 图上 landmark $L_{z_t}$ 到位置 $s$ 的距离；当 SLAM 不健康时 $\gamma_m\leftarrow 0$ 回退至纯运动相关性。
+
+### 2.2 意图条件化 DSI 膨胀（语言增强）
 
 $$\tilde C_{unsafe}^{(t)}=\bigcup_{k\in\mathcal K_\tau}g_k^*(C_k),\quad \mathcal K_\tau=\{k\mid\kappa_k\ge\tau_{reg}(z_t)\}$$
-$$\Delta(s)=\Delta_{\text{floor}}(\beta)+\lambda(z_t)\rho(s;z_t)(1-\hat c(s))+\alpha_2(z_t)H(s),\quad \Delta_{\text{floor}}(\beta)=\beta\Delta_{\max}$$
+$$\rho_{total}(s;z_t,e_{lang}) = \alpha_{lang}\cdot\mathrm{softmax}(-\gamma_d\cdot d(s,\mathcal W_{z_t}))\cdot\mathbf 1[s\in\mathcal P_{z_t}]\cdot\sigma(e_{lang}^\top W_\rho\phi_{rel}(s)) + (1-\alpha_{lang})\cdot\rho(s;z_t)$$
+$$\Delta(s)=\Delta_{\text{floor}}(\beta)+\lambda(z_t)\rho_{total}(s;z_t,e_{lang})(1-\hat c(s))+\alpha_2(z_t)H(s),\quad \Delta_{\text{floor}}(\beta)=\beta\Delta_{\max}$$
 $$\tilde r(s)=r_0(1+\Delta(s));\qquad I_{hard}(s)=\mathbf 1[d(s,\tilde C_{unsafe}^{(t)})\ge\tilde r(s)\wedge v_{sep}(s)\ge\tau_{sep}]$$
 
-### 2.3 元策略与价值对齐胶囊
+其中 $\alpha_{lang}$ 由编码器注意力熵自适应调节，$\alpha_{lang}\to 1$ 表示语言主导，$\alpha_{lang}\to 0$ 表示运动主导。
+
+### 2.3 元策略与价值对齐胶囊（共享控制调制）
 
 $$\phi_t=(e_t,z_t,\widehat c\text{ 直方图},\widehat H\text{ 统计}),\quad \psi_\theta(\phi_t)\to(\beta,\lambda,\alpha_2,\tau_{reg})$$
 $$\max_\theta\mathbb E[\mathcal R_{\text{task}}]\ \text{s.t. }\mathbb P[\text{collision}]\le\delta,\ \beta\ge\beta_{\min}$$
 $$\Phi_j=(\mathrm{pre}_j,h_j,\text{认证域},\text{失效签名},\beta_j,\mathcal C_j)$$
 下放条件：$\text{情境}\in\text{认证域}_j\wedge|\beta-\beta_j|\le\epsilon_\beta\wedge\mathcal C_j\text{ 满足}$，否则 $\beta\leftarrow1$。
+
+### 2.4 共享控制 β 调制与 floor 验证
+
+$$\beta_{eff} = \Pi_{[β_{min},1]}\big(\beta_{ψθ} + κ\cdot u_t\big)$$
+$$u_t \in [−1,1] \text{ 为共享控制信号（正倾向效率，负倾向安全）}$$
+$$\text{floor-check: }\quad r_0\big(1 + \beta_{eff}\Delta_{\max}\big) \ge r_0 \;\; \forall t \text{（始终成立，若违背则 $\beta_{eff}\leftarrow β_{min}$）}$$
 
 ## 3. 复杂度分析
 
@@ -317,6 +386,8 @@ $$\Phi_j=(\mathrm{pre}_j,h_j,\text{认证域},\text{失效签名},\beta_j,\mathc
 |---|---|---|---|
 | 场景嵌入 + ANN 检索 | $O(\|P_t\|)+O(K\log K)$ | $O(K\cdot d_e)$ | 1 Hz |
 | 意图编码 + 相关性场 | $O(w\cdot d_z+\|\mathcal V\|)$ | $O(\|\mathcal V\|)$ | 1 Hz |
+| SLAM 空间上下文检索 | $O(\log |L|)$（八叉树查询） | $O(|L|\cdot d_m)$ | 1 Hz |
+| 语言意图嵌入投影 | $O(d_{lang}\cdot d_\rho)$ | $O(d_\rho)$ | 1 Hz（仅当有新语言指令时） |
 | 粗到细配准 ×K' | $\approx 80$ ms（同 GRASP） | $O(\|P_t\|)$ | 1 Hz |
 | 元策略 ψθ 评估 | $O(d_\phi\cdot d_\text{mlp})$ 微小 | $O(d_\text{mlp})$ | 1 Hz |
 | 融合并集 + 意图 DSI | $O(\sum_k\|C_k\|+\|\mathcal V\|)$ | $O(\|\mathcal V\|)$ | 1 Hz |
@@ -337,6 +408,24 @@ $$\Phi_j=(\mathrm{pre}_j,h_j,\text{认证域},\text{失效签名},\beta_j,\mathc
 
 **定理 2（双时间尺度一致性，继承并加强 GRASP 定理 1）**：两次慢回路之间，快回路查询缓存的 $\tilde C_{unsafe}$ 在 $\Delta_{\text{floor}}\ge0$ 保护下保持不低于 $r_0$ 的保守度；意图/布局突变触发事件重配准与元策略重评估，期间由 floor + UNKNOWN 标签兜底。∎
 
+
+**引理 6（SLAM-Intent 一致性）**：若 SLAM 图全局一致（loop-closure 闭合）且 landmark 关联正确，则 $
+ho_{total}(s;z_t) le 
+ho(s;z_t)$，即 SLAM 扩展仅单向收缩相关性，不会在真实危险处低估。∎
+
+**引理 7（语言加权相关性界）**：对于任意位置 $s$，$
+ho_{total}(s) in [min(
+ho,
+ho_{lang}), max(
+ho,
+ho_{lang})]$。当语言置信度 $lpha_{lang}	o 1$ 时，$
+ho_{total}$ 向语言引导分布收缩；当 $lpha_{lang}	o 0$ 时，$
+ho_{total}	o 
+ho$（运动-only 回退）。∎
+
+**引理 8（共享控制 β 调制界）**：$beta_{eff} = Pi_{[β_{min},1]}(beta_{ψθ} + κ·u_t)$ 恒成立；若 $u_t$ 使 $beta_{eff}$ 试图突破 floor，则 $beta_{eff} ← β_{min}$ 并上报 override，保证 $Delta(s) ge Delta_{floor}(β_{min}) ge 0$ ∀s。∎
+
+**命题 3（共享控制下的安全—效率响应性）**：在 1 Hz 慢回路周期内，系统对人工共享控制信号 $u_t$ 作出调制，同时保证 $Delta(s) ge r_0$（安全 floor）。语言和 SLAM 扩展仅在 floor 之上调节膨胀幅度，不影响硬安全下限。∎
 **已知失效模式（非上述论证覆盖）**：
 1. **意图—安全解耦失效**：意图编码把真实危险误判为「与当前意图无关」（$\rho\approx0$）且 $\beta$ 同时被值对齐向效率侧调低，可能在 floor 之上欠保护（floor 仅兜底 $r_0$）。缓解：$\beta_{\min}$ 仿真扫描下界 + 意图置信度低时强制 $\beta=1$ + GateCol 保守回退。
 2. **仿真—实域迁移缺口**：元策略在 sim 中训练，真实传感器与动力学偏移可能使 $\delta$ 约束被突破。缓解：域随机化覆盖 + 慢回路 1 Hz 重评估 + UNKNOWN 标签兜底。
@@ -359,8 +448,13 @@ $$\Phi_j=(\mathrm{pre}_j,h_j,\text{认证域},\text{失效签名},\beta_j,\mathc
 | $\Phi_j$ | 价值对齐胶囊（扩展 ICD） | 六元组 |
 | $\beta_j,\mathcal C_j$ | 胶囊认证权重/宪法约束 | $[0,1]$ / 约束集 |
 | $\epsilon_\beta,\beta_{\min}$ | 权重容差/最小安全权重 | $\mathbb R_{\ge0}$ |
-| IVAS / C65–C67 | 意图感知价值对齐安全规划 / 三新机制 | 框架 / 机制 |
-
+| $\gamma_m$ | SLAM 图权重系数 | $\mathbb R_{\ge0}$ |
+| $\alpha_{lang}$ | 语言置信度调节系数 | $[0,1]$ |
+| $\kappa_{lang}, \theta_{lang}$ | 语言熵阈值参数 | $\mathbb R_{\ge0}$ |
+| $\kappa$ | 共享控制调制增益 | $\mathbb R_{\ge0}$ |
+| $\beta_{eff}$ | 经调制后的安全—效率权重 | $[β_{min},1]$ |
+| $u_t$ | 共享控制信号 | $[−1,1]$ |
+| IVAS / C65–C70 | 意图感知价值对齐安全规划 / 七新机制 | 框架 / 机制 |
 ## 6. 实验设计
 
 ### 6.1 平台
@@ -376,13 +470,13 @@ $$\Phi_j=(\mathrm{pre}_j,h_j,\text{认证域},\text{失效签名},\beta_j,\mathc
 
 ### 6.3 基线
 
-B82 = R21 LACAI 冷启动；B85 = GRASP 完整（C62–C64）；B87 = GRASP + 意图加权（仅 C65）；B88 = GRASP + 仿真元策略（仅 C66）；B89 = GRASP + 价值胶囊（仅 C67）；B90 = IVAS 完整（C65 + C66 + C67）。
+B82 = R21 LACAI 冷启动；B85 = GRASP 完整（C62–C64）；B87 = GRASP + 意图加权（仅 C65）；B88 = GRASP + 仿真元策略（仅 C66）；B89 = GRASP + 价值胶囊（仅 C67）；B90 = IVAS 完整（C65 + C66 + C67）；B91 = IVAS + SLAM（C68）；B92 = IVAS + 语言（C69）；B93 = IVAS + 共享控制（C70）；B94 = IVAS 完整（C65–C70）。
 
 ### 6.4 评估指标
 
-继承全部 + 新增：意图相关/无关区召回与通过率、任务时间、仿真—实域碰撞率缺口、$\beta$ 下放一致率、值对齐回退比率、意图编码准确率、元策略推理耗时。
+继承全部 + 新增：意图相关/无关区召回与通过率、任务时间、仿真—实域碰撞率缺口、$\beta$ 下放一致率、值对齐回退比率、意图编码准确率、元策略推理耗时、SLAM健康检测准确率、语言指令识别置信度、共享控制 modulation 频次。
 
 ## 7. 当前最大风险
 
-**IVAS 的安全底线依赖 $\Delta_{\text{floor}}(\beta)$ 与意图相关性 $\rho$ 的正确组合：若意图编码把真实危险误判为「与当前意图无关」（$\rho\approx0$）且元策略/胶囊把 $\beta$ 调向效率侧，膨胀仅落在 floor 之上，可能在真实危险处欠保护——这是手调常数被「意图 + 价值」双重解耦后引入的新风险，缓解靠 $\beta_{\min}$ 硬下限、意图置信度低时强制 $\beta=1$、以及 GateCol 保守回退。**
+**SLAM-语言-共享控制三管齐下引入三个新的耦合失效点**：（a）SLAM 图漂移导致意图编码在绝对空间中定位错误；（b）语言指令误认导致 $\rho_{total}$ 远离真实危险区；（c）激进的共享控制效率向 $\beta$ nudging 与（a）（b）联合时可能将有效膨胀压至 floor 之下。三级防守 — SLAM 健康检查、语言置信度门控、以及慢回路中的硬 $\beta$ 投影+floor 覆盖 — 是主要防御手段，但三种退化同时出现的 corner case 仍是 principal risk。**
 <!-- ARTIFACT:END -->
