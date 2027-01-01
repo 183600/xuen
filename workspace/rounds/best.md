@@ -2,471 +2,180 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 3 轮（灵感词：数据集 / 演示方案 / 实时性）
+# 灵感循环 · UniBot 世界挑战赛 · 第 4 轮（灵感词：竞赛策略 / 低成本方案 / 移动底盘）
 
-> 检索日期：2026-12-31。本轮承接 CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE-VCDFC，在其上叠加「大规模数据集构建与质量标注、演示方案自动抽取与可解释压缩、分层实时调度与降级机制」，合称 D^4RTC。**不推翻 VCDFC 层，仅在前人基础上叠加新层**。
+> 检索日期：2027-01-01（下列来源均于当日核验）。本轮承接 D^4RTC（第 3 轮）与 VCDFC（第 2 轮），但按灵感词要求做一次**战略转向：从「堆能力」转向「每单位成本换多少期望分」**。本轮叠加层命名 **SLIM-MB**（Strategy–Latency–Integrity–Maximization on a Mobile-Base decomposition）——**不推翻前层，而是修剪 + 重排优先级 + 换低成本实现**。
 
-## 0. 一句话判断
+## 0. 本轮检索核实的关键事实（含来源与日期）
 
-**本轮聚焦：在 VCDFC 的 VLA/碰撞/力控三大核心模块之上，构建「高质量任务示范数据集、自动演示方案抽取与可解释压缩、分层实时调度与安全降级」三位一体的持续学习闭环，实现「数据驱动的语义推理、演示压缩的泛化、分层实时的鲁棒」的机器人通用操作极限。**
+1. 官网首页确认：UniBot-V1 挑战赛 = 32 项真实桌面任务（抓取/放置/双手协调）、单模型多任务通才评测、真机统一评测。[https://unibot.unitree.com（index.html），2027-01-01]
+2. 挑战赛页确认：数据规模 **32000 episodes / 169 小时 / 32 任务**；每任务有「**得分点（满分 100）**」与独立「步骤分」→ **部分分赛制**；参赛流程：注册→提交模型→预约时段→评测系统自动连接你的 API 服务上真机→自动计分上实时榜单。[https://unibot.unitree.com/challenges.html，2027-01-01]
+3. **排行榜与运行记录页均为「Coming Soon」**——公开榜单截至 2027-01-01 尚未上线；「榜首成功率不足 30%」来自用户简报（推测为赛事方内测信息），公开渠道暂无法核实，按工作假设采纳（量级与 VLA 在 32 任务×5 泛化场景的已知表现一致）。[https://unibot.unitree.com/leaderboard.html 与 /runs.html，2027-01-01]
+4. GitHub 提交模板确认接口细节：control_space 为 joint/ee 二选一；obs 含 4 路相机（480×640 RGB）+ 双臂关节(7×2) + EE 位姿 base 系(6×2) + 夹爪(1×2) + **lower_body(15)** + 语言指令；动作含共享的 left/right_gripper(1×2) 与 **action.pivot[7]（下身/枢转目标）**；action_chunk_size 支持分块执行；部署需暴露 **N 个连续端口（8765 起，N≈3）**，要求并发处理与 per-port 状态隔离；**每步响应延迟及其方差、返回动作的统计规律会被记录，用于结果可信度评估并可能随结果展示（README §6）**。[https://github.com/unitreerobotics/unibot_submission README + example_policy.py，2027-01-01]
+5. HuggingFace 集合确认 **32 个任务数据集全部公开**：unitreerobotics/G1_Dex1_<Task>（HangCup、ArrangePlates、ArrangeTestTubes、ZipUp、ColorArrangement、Unlock、DisconnectEthernet、ConveyorSorting、FruitCollection、FoldTowel、OrganizeBookshelf、FruitSorting、SpellRobot、OrganizePencilCase、OrganizeStationery、StackBowls、StoreCups、OrganizeTools、PackDoll、PackBag、PackPhone、StoreEarphones、StorePaddle、PaperCupStacking、PickOutBatteries、ToolboxStorage、PlugCharger、SyringeWaterTransfer、PlugInEthernet、PlacePhotoFrame、RemovePinnedNote、PourOutMedicine），每任务约 1k episodes（970–1.53k），LeRobot v3.0，30fps，AV1，4 相机（头部双目 L/R + 双腕）；**观测/动作直接提供 EE 位姿的 torso 系坐标（left/right_ee_pose_gripper_torso）、state_torso、waist、base_command[4]=(vx,vy,angle_z,height)、pivot[7]**；Dex1 夹爪单通道 5.5(开)→0.0(合)。[https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset 及 G1_Dex1_HangCup 卡片，2027-01-01]
+6. 宇树自研模型开源可作低成本基座：**UnifoLM-VLA-Base**（VLA，2D/3D 空间语义增强，单策略完成 12 类复杂操作；CC BY-NC-SA 4.0）与 **UnifoLM-WMA-0-Base/Dual**（世界模型：交互式仿真器生成合成数据 + 世界模型预测增强策略决策；含开源代码库）。[https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base、https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base，2027-01-01]
 
----
+（规则手册为飞书文档，需 JS/登录，脚本不可得——注册后补齐；不阻塞本轮分析。已核实用户所指即 unibot.unitree.com 赛事，无其他 UniBot 歧义。）
 
-## 1. 思考过程（直觉 → 形式化）
+## 1. 思考过程（三个灵感词的碰撞）
 
-### 1.1 直觉与动机：从静态数据到动态演示与层次性实时
+### 1.1 「竞赛策略」→ 得分函数重构：从 P(success) 到 E[Score]
 
-**直觉**：VCDFC 层虽功力凌厉，但存在三个根本性瓶颈：（1）**数据集质量瓶颈**：现有 VLA 训练数据多为单一任务、静态示范，缺乏跨任务、跨材料、跨障碍物的泛化示范；（2）**演示方案稀疏**：技能库 L 中的技能组合 Σ_t 依赖离散参数，难以覆盖连续的开放词汇任务空间；（3）**实时性单一**：RealTimeGuard 仅提供硬截止回退，无法动态根据任务复杂度、计算负载、碰撞风险做梯度级降级。
+**直觉**：前三轮都在回答「怎么让机器人更会做」，没回答「怎么在计分规则下多拿分」。挑战赛页明示每任务 100 分制得分点 + 步骤分独立成列 → 部分分赛制。榜首 <30% 的世界里，胜负手不是把成功率推高 5 个点，而是把「灾难性失败」换成「部分分」。
 
-**动机**：构建「D^4RTC 层」：
-- **数据集层**：构建「任务-材料-障碍-力控」四维协同示范数据集，采用「示范-对抗-噪声-异常」四式采集，覆盖 10k+ 高质量多模态示范；
-- **演示方案层**：基于示范数据的「隐式动作语义网络」IASN，抽取可压缩的「演示方案」DS，采用「信息熵-路径连通性-冲突度」三维度度量进行压缩；
-- **实时性层**：设计「分层实时调度」HRT 器，基于「任务复杂度-计算负载-碰撞风险」三元状态，动态调度 VLA / 碰撞 / 力控 计算资源，提供「软降级-硬降级-终止」三级响应。
+**形式化**：任务 t 有得分点集 S_t，点 s 分值 w_s。随机化场景下：
+$$E[\text{Score}(\pi)] = \sum_t \sum_{s \in S_t} w_s \cdot P_\pi(\text{达成 } s), \quad \text{s.t. } \mathrm{Var}(\text{latency}) \le \sigma^2_{max},\ P(\text{动作违例}) \le \varepsilon_{max}$$
+优化目标由 $\max P(\text{全成功})$ 改为 $\max E[\text{Score}]$。三条策略级推论：
+- **P1 消灭「0 分回合」**：空转/卡死是纯损失；失败后重试的边际成本为负（每个动作时段都有机会保住已达成步骤的分）。
+- **P2 方差是敌人**：对「稳定平庸」的期望分梯度大于「偶发高光」——一切设计先保下限。
+- **P3 前置步骤是乘性因子**：接近/预抓取等高分密度低难度步骤必须 ~100% 可靠，它是后续所有分的乘子。
 
-### 1.2 数据集层 DataLayer
+### 1.2 「低成本方案」→ 修剪前层：官方数据 + 官方基座 + 世界模型增强
 
-**直觉**：现有 VLA 数据集规模大但质量不高，缺乏「示范-对抗」的协同训练信号。需要构建多维度数据集，让模型在「正常示范」的同时学习「异常情况下的安全反应」。
+**直觉**：D^4RTC 计划自建 10k 对抗示范 + IASN + HRT——在官方放出全量 32×1k 数据、宇树开源自家 VLA 与世界模型的现实下，这属于重复造轮子且成本错配。169h 官方数据已覆盖全部 32 任务的专家演示。
 
-**动机**：构建 $\mathcal{D}_{D^4RTC} = \{d_i\}_{i=1}^N$，其中每个示范数据 $d_i = (I, Q, q_{0:k}, T_{0:k}, f_{0:k}, m, O, \text{labels})$ 包含：
-- 视觉序列 $I$、语言查询 $Q$
-- 关节轨迹 $q_{0:k}$、末端位姿 $T_{0:k}$、力矩 $f_{0:k}$
-- 材料 $m$、障碍物 $O$、风险标签
+**修剪决定**（对第 3 轮清单）：
+- 自建 10k 对抗数据集 → **删除**，改为「官方数据 + WMA-0 世界模型合成干扰 rollout」（成本降约一个数量级）
+- IASN 演示方案抽取/压缩 → **冻结**（接口上无直接得分面）
+- HRT 三级实时调度 → **降维合并**入 N2「可信度工程」：比赛要的不是自适应算力调度，是**恒定低延迟 + 动作良构**
+- VCDFC 混合力位控/碰撞投影 → **保留并简化**为动作护栏（关节限幅、夹爪时序守卫、NaN/突变拦截）
 
-采用「示范-对抗」数据增强：
-$\mathcal{D}_{aug} = \mathcal{D}_{demo} \cup \text{AdversarialAug}(\mathcal{D}_{demo})$
+**低成本主路线**：LeRobot v3.0 官方数据（32 任务）→ UnifoLM-VLA-Base（或 π0 级开源 VLA）LoRA 微调 → WMA-0 世界模型合成「干扰物/未见物/背景变化」增强数据 → 蒸馏小动作头保延迟。预算：单机 8×A100（或 4090）级、约 2 周出第一版可提交模型。
 
-### 1.3 演示方案层 SolutionLayer
+### 1.3 「移动底盘」→ 意外发现：接口与数据都为「底盘/腰部分解」留了后门
 
-**直觉**：将离散的技能组合 $\Sigma_t$ 抽象为「演示方案」DS，每个方案是一组「语义-几何-力控约束」的隐函数。通过压缩后可在更小的存储与计算成本下实现泛化。
+**直觉**：G1 是人形而非轮式底盘，桌面任务的「移动」该作何解？核对接口发现：提交动作表有共享的 **action.pivot[7]**；数据集动作表有 **base_command[4]** 与 **pivot[7]**，且 EE 位姿**同时给 base 系与 torso 系两套坐标**——官方把「全身控制」拆成「底盘/腰 + 双臂」的直接证据。
 
-**动机**：基于 $\mathcal{D}_{D^4RTC}$ 训练 IASN：
-$$\text{IASN}: (I, Q, m, O) \to \{\text{semantic\_plan}, \text{geometry\_constraints}, \text{force\_profile}\}$$
+**关键洞察（本轮最大杠杆）**：不训练 15+7+7+1+1 维的整身 VLA，做**分解**：
+- $\pi_{arm}$：在 **torso 系**学双臂技能（数据已给 torso 系 EE 轨迹）→ 对底盘位姿不变，天然抗「机器人站位偏移」这一泛化维度；
+- $\pi_{base}$：**事件触发**的低频腰部/枢转重定位模块，仅在可达性裕度不足时发 action.pivot，平时输出保持指令；
+- 收益：臂技能在不同站位重复出现 → torso 系下天然对齐，数据利用率更高；pivot 只占时间轴 ~5%，模型容量花在刀刃上；「人为干扰」场景下底盘不动 = 干扰面更小。
 
-演示方案压缩度量：
-$$\text{InfoGain}(DS) = I(\text{semantic};\text{action}) - \beta \cdot \text{Conflict}(DS)$$
+**形式化**：$a_t = (a^{arm}_t, a^{pivot}_t)$，触发器：
+$$\text{Trigger}(q_t) = \mathbb{1}\left[\min_k \|T^{torso}_{ee,k}(q_t) - W^{torso}_k\| > \delta_{reach}\right]$$
+（任一末端离躯干系工作空间中心裕度不足时才重定位。）评测 obs 只提供 base 系 EE 与 lower_body(15)，torso 系量需由 lower_body 经近似 FK 恢复，或以「随机站位偏移增广」兜底（见产物区 N1 步骤/风险）。
 
-### 1.4 实时性层 HRT 层
+### 1.4 「竞赛策略」×接口：可信度是明牌得分维度
 
-**直觉**：当前 RealTimeGuard 触发后直接回退，导致功能丧失。应设计「预测-调度-降级」的闭环，根据当前任务复杂度动态调整计算预算。
+README §6 明文：每步响应延迟与方差、返回动作统计规律会被记录并「可能随结果一并展示」，建议保持延迟稳定、动作良构。前三轮完全没覆盖该维度，而它是**零训练成本**的得分面（详见产物区 N2）。
 
-**动机**：
-$$\text{State}_t = (\text{complexity}_t, \text{load}_t, \text{collision\_risk}_t)$$
+## 2. 本轮结论
 
-$$\text{Policy}_{HRT}: \text{State}_t \to (\text{VLA\_budget}, \text{Collision\_budget}, \text{Hybrid\_budget})$$
-
----
-
-## 2. 形式化定义（叠加 VCDFC 符号）
-
-### 2.1 D^4RTC 层符号
-
-- $\mathcal{D}_{D^4RTC}$: D^4RTC 任务示范数据集
-- $d_i = (I, Q, q_{0:k}, T_{0:k}, f_{0:k}, m, O, labels)$: 单个示范数据
-- $n_{demo}, n_{adv}$: 示范/对抗样本数量
-- $\text{IASN}_\psi$: 隐式动作语义网络参数 $\psi$
-- $DS = \{\phi_1, ..., \phi_M\}$: 演示方案，$\phi_j$ 为约束隐函数
-- $\text{InfoGain}(DS)$: 演示方案信息增益
-- $\text{Conflict}(DS)$: 方案间冲突度
-- $\text{State}_t = (c_t, l_t, r_t)$: 实时状态向量
-- $c_t$: 任务复杂度（语言指令长度 + 障碍物数量 + 材料复杂度）
-- $l_t$: 当前计算负载（占用 CPU/GPU 资源比例）
-- $r_t$: 碰撞风险估计
-- $\text{Policy}_{HRT}: \mathbb{R}^3 \to \mathbb{R}_+^3$: HRT 调度策略
-
-### 2.2 数据集增强机制
-
-**对抗数据增强**：
-$$d_{adv}^{(i)} = \text{AdversarialAug}(d_i) = \begin{cases}
-\text{perturb}_{vision}(I_i, \epsilon) & \text{视觉对抗扰动} \\
-\text{modify}_{goal}(Q_i, Q_i') & \text{目标指令变体} \\
-\text{insert}_{obstacle}(O_i \cup \{o_{new}\}) & \text{障碍插入}
-\end{cases}$$
-
-**数据集冗余度**：
-$$\mathcal{D}_{aug} = \mathcal{D}_{demo} \cup \bigcup_{i=1}^{n_{demo}} d_{adv}^{(i)}$$
-
-### 2.3 演示方案抽取
-
-**IASN 输出**：
-$$(\mathcal{S}, \mathcal{G}, \mathcal{F}) = \text{IASN}_\psi(I, Q, m, O)$$
-
-其中：
-- $\mathcal{S} = \{s_1, ..., s_K\}$: 语义技能序列
-- $\mathcal{G} = \{g_1, ..., g_K\}$: 对应几何约束
-- $\mathcal{F} = \{f_1, ..., f_K\}$: 对应力控配置
-
-**方案压缩**：
-$$DS^* = \arg\max_{DS \subset \mathcal{S}} \text{InfoGain}(DS) \text{s.t. } \text{Conflict}(DS) < \tau_{conflict}$$
-
-### 2.4 分层实时调度
-
-**调度目标**：
-$$\min_{\pi \in \Pi} \mathbb{E}\left[ w_c \cdot \text{latency}_t + w_r \cdot \text{risk}_t + w_q \cdot \text{quality\_loss}_t \right]$$
-
-**HRT 决策**：
-$$\pi_t = \text{Policy}_{HRT}(\text{State}_t) = \text{MLP}_{\phi}(c_t, l_t, r_t)$$
-
-输出：
-- $\alpha_{VLA} \in [0, 1]$: VLA 预算比例
-- $\alpha_{col} \in [0, 1]$: 碰撞检测预算比例  
-- $\alpha_{hc} \in [0, 1]$: 混合控制预算比例
-- $\text{fallback\_strategy} \in \{none, soft, hard\}$: 降级策略
-
----
-
-## 3. 算法步骤（层叠式）
-
-### 算法 10：D^4RTC 数据驱动演示-aware 实时控制层
-
-```
-输入：图像 I_t, 查询 Q_t, 当前状态 q_t, 末端位姿 T_ee,t, 力矩 f_ft,t,
-     材料 m_t^*, 障碍物 O_env, O_dyn,
-     VLA 模型 π^VLA_θ, IASN 模型 π^IASN_ψ, HRT 调度器 π_t^{HRT},
-     控制周期截止 Δt_max, 安全集 C_safe
-
-输出：最终关节力矩 τ_t^{final}, 演示方案 DS, 当前演示方案片段 DS_t,
-      调度比例 (α_VLA, α_col, α_hc), 实时状态 State_t
-
-1: t_start ← now()
-2: // 状态估计
-3: State_t ← EstimateState(q_t, O_env, O_dyn, m_t^*, π_t^{HRT})
-4: (complexity_t, load_t, risk_t) ← State_t
-5: // HRT 调度
-6: (α_VLA, α_col, α_hc, fallback) ← π_t^{HRT}(State_t)
-7: // 动态资源分配
-8: if α_VLA < 1.0 then
-9:     T_ee^{chunk,fast} ← VLA_FastPolicy(I_t, Q_t, \hat{T}_{ee,t})  // 蒸馏轻量版
-10:    (T_ee^{chunk}, ω_t) ← VLA_Policy(I_t, Q_t, \hat{T}_{ee,t}, \hat{f}_{ext,t}, Σ_t^{prev})
-11: else
-12:     T_ee^{chunk} ← T_ee^{chunk,fast}
-13:     ω_t ← argmax_ω Compatibility(Σ_t^{prev}, ω)  // 兜底
-14: end if
-15: // 演示方案抽取
-16: (𝒮, 𝒢, 𝒫) ← IASN_ψ(I_t, Q_t, m_t^*, O_env)
-17: if InfoGain(𝒮) > τ_info then
-18:     DS_t ← ExtractDS(𝒮, 𝒢, 𝒫, τ_conflict)
-19: else
-20:     DS_t ← Σ_t^{prev}  // 维持当前方案
-21: end if
-22: // VCDFC 流程（部分模块按比例执行）
-23: T_ee^{des} ← Blend(T_ee^{chunk}, Waypoints(DS_t))
-24: (d_col, ∇d_col) ← CollisionCheck(q_t, O_env, O_dyn)  // 按 α_col 调节精度
-25: if α_col < 1.0 then
-26:     d_col ← FastCollisionApprox(q_t, O_env)  // SDF 近似
-27: end if
-28: // 混合控制调节
-29: phase_t ← PhaseDetect(DS_t, \hat{f}_{ext,t}, T_ee^{des})
-30: Λ_t ← SelectMatrix(phase_t)
-31: f_des,t, φ_t ← ForceProfile(phase_t, m_t^*)
-32: // 根据 α_hc 调整控制模式
-33: if α_hc < 1.0 then
-34:     K_d,t ← K_base + 0.5·ΔK·φ_t  // 减弱自适应
-35:     F_ee ← (I-Λ_t)·(M_d·ë_pose + D_d·ė_pose + K_d,t·e_pose) + \hat{f}_{ext,t}  // 纯位姿
-36: else
-37:     F_ee ← Λ_t·(f_des,t + K_f·(...) ) + (I-Λ_t)·(...) + \hat{f}_{ext,t}
-38: end if
-39: τ_t ← J^T(\hat{T}_{ee,t}) · F_ee
-40: // 实时检查与降级
-41: t_elapsed ← now() - t_start
-42: if fallback = hard then
-43:     τ_t^{final} ← τ^{emergency}
-44: else if t_elapsed + WCET_est > Δt_max then
-45:     if fallback = soft then
-46:         τ_t^{final} ← τ^{fast}
-47:     else
-48:         τ_t^{final} ← QP_Project_{τ,col}(τ_t, C_safe, h_col)
-49:     end if
-50: else
-51:     τ_t^{final} ← τ_t
-52: end if
-53: DS ← DS_t
-54: return τ_t^{final}, DS, DS_t, (α_VLA, α_col, α_hc), State_t
-```
-
----
-
-## 4. 复杂度分析
-
-| 模块 | 时间复杂度 | 空间复杂度 | 部署 |
-|---|---|---|---|
-| D^4RTC 数据集构建 | O(N·d_data) | O(N·d_data) | Cloud |
-| D^4RTC 对抗增强 | O(n_demo) 并行 | O(n_demo) | Cloud |
-| IASN 推理 | O(d_iasn) 计算，墙钟 O(1) | O(d_iasn) | Edge |
-| HRT 调度 | O(1) | O(1) | Edge |
-| D^4RTC 状态估计 | O(|O|) | O(|O|) | Edge |
-| VCDFC VLA 推理 | O(L_vla·d²) 或 O(d_fast²) 根据 α_VLA | O(d) | Edge/Cloud |
-| VCDFC 碰撞检测 | O(1) 或 O(log n) 根据 α_col | O(N_voxel) | Edge |
-| VCDFC 混合力位姿 | O(n_j²·α_hc) | O(n_j) | Edge |
-
----
-
-## 5. 正确性论证
-
-**命题 51（数据集覆盖性）**：$\mathcal{D}_{aug}$ 在任务-材料-障碍空间形成 $(\epsilon, \delta)$-准连续覆盖，即任意 $(task, m, O)$ 附近存在示范数据。
-
-**命题 52（演示方案压缩正确性）**：InfoGain 度量保证 $DS^*$ 在冲突约束下最大化语义信息，且 $\text{Conflict}(DS^*) < \tau_{conflict}$。
-
-**命题 53（HRT 调度鲁棒性）**：$\text{State}_t$ 估计误差 $\epsilon_s$ 满足 $|\epsilon_s| \le \delta$，调度策略 $\pi_t^{HRT}$ 为局部保守，即若 $|\text{State}_t - \text{State}_{t-1}| < \eta$，则 $\alpha$ 变化不大于 $\epsilon_\alpha$。
-
-**命题 54（降级安全前向不变）**：给定三级降级策略，$\tau_t^{final} \in \mathcal{C}_{safe}$ 在任意 $t$ 满足前向不变。
-
----
-
-## 6. 风险表
-
-| 风险 | 触发条件 | 缓解 |
-|---|---|---|
-| IASN 语义泛化不足 | 训练数据分布与实际任务差异大 | 持续在线学习 + 语义对齐损失 |
-| 演示方案冲突 | 多任务共享方案冲突 | 动态方案重新规划 + 冲突消解 |
-| HRT 调度误判 | 状态估计噪声/延迟 | 稳态滤波 + 保守调度 |
-| 资源比例分配失衡 | α 比例分配不合理 | 反馈调节 + 资源预留池 |
-| 对抗样本过拟合 | 对抗扰动过度 | 抗鲁棒训练 + 数据去异化 |
-
----
-
-## 7. 当前最大风险
-
-**HRT 调度器在「任务复杂度-计算负载-碰撞风险」三元状态下的预测误差可能导致：实时资源被错误分配（例如 VLA 预算不足导致幻觉动作、碰撞检测预算不足导致漏报），若叠加 IASN 对演示方案的误抽取，可能在高风险场景产生不可恢复的错误，需在状态估计的鲁棒性、调度策略的保守性以及演示方案的冲突检测之间建立可验证的闭环。
+SLIM-MB 层 = 「期望分重构 + torso/底盘分解 + 可信度工程 + 低成本基座」四件事。优先级：**N2（可信度）> N1（分解）> N3（步分行为）> N4（基座路线）**——N1/N2 是零训练成本的纯工程/数据红利，先锁下限分，再谈成功率上限。持续创新点清单（v4，含新增/深化/修剪状态）见产物区。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 3 轮设计产物（D^4RTC 数据驱动演示-aware 实时控制层，承接 VCDFC）
+# 产物区 · 第 4 轮：创新点清单 v4（SLIM-MB：竞赛策略 × 低成本方案 × 移动底盘）
 
-## 0. 算法伪代码
+> 检索日期 2027-01-01，所有来源当日核验。来源：[官网](https://unibot.unitree.com) · [挑战赛页](https://unibot.unitree.com/challenges.html) · [提交模板 GitHub](https://github.com/unitreerobotics/unibot_submission) · [数据集集合](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset) · [UnifoLM-VLA-Base](https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base) · [UnifoLM-WMA-0-Base](https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base)。承接 VCDFC/D^4RTC；本轮以「修剪 + 重排」为主。
 
-### 算法 10：D^4RTC 数据驱动演示-aware 实时控制层
+## 0. 创新点清单（持续迭代；状态：NEW / DEEPEN / PRUNE）
+
+### N1（NEW · 本轮押注之一）Torso 系动作分解 + 事件触发底盘重定位
+- **动机**：提交接口动作表含共享 `action.pivot[7]`（下身/枢转目标），官方数据集动作含 `base_command[4]=(vx,vy,angle_z,height)`、`pivot[7]`，且 EE 位姿同时提供 base 系与 torso 系两套坐标 → 官方数据/接口结构本身就支持「腰/枢转 + 双臂」分解；整身 15+7+7+1+1 维联合 VLA 的维度灾难是 <30% 成功率的结构性原因之一。
+- **与现有方案差异**：头部方案大概率端到端学全身动作；本方案把 15 维下身从 VLA 动作空间剥离，臂技能在 torso 系学成「站位不变量」，底盘/腰降为事件触发的低频重定位模块。
+- **技术可行性**：纯数据变换 + 控制层工程；官方 LeRobot 数据含全部所需字段（torso 系 EE、state_torso、waist、lower_body）；无新数据采集。
+- **所需资源**：开发 CPU 级；数据变换 1 张 GPU 即可；推理不增延迟（pivot 常态为保持值）。
+- **落地步骤**：① 从 32 任务数据抽取 torso 系 EE/臂轨迹，重训 VLA 动作头（或对 base 系训练做「随机站位偏移增广」兜底）② 实现可达性触发器与 pivot 保持指令（评测 obs 仅给 base 系 EE + lower_body，torso 系量用近似 FK 从 lower_body 恢复）③ example_env 桩（run_client）验证 ④ 首次真机测验证「不退化」。
+- **风险**：评测器对 pivot 恒为保持值的接受度未知（需首测确认）；若真机站位与演示差异大，π_base 需真正学会移位（预留脚本式预设站位 → RL 双实现）。
+
+### N2（NEW · 本轮押注之二）可信度工程：恒定延迟服务 + 动作护栏
+- **动机**：README §6 明文记录每步响应延迟及方差、动作统计规律并计入结果可信度、可能随结果展示 → **明牌得分维度，且纯工程零训练**；前三轮未覆盖。
+- **差异**：头部方案重模型轻工程；N2 用 chunk 摊销（T_a=8，模型调用频率 1/8）、CUDA Graph/torch.compile 固定步时、无 GC 抖动、动作 NaN/限幅/夹爪时序守卫；将 VCDFC 的碰撞/力控护栏吸收为轻量「正则化中间件」。
+- **技术可行性**：websockets+msgpack 参考实现已给桩（run_server/run_client）；延迟稳定化是成熟工程。
+- **所需资源**：无额外算力；N 端口部署按 README Approach 2「1 模型实例共享后端 + 并发队列 + per-port 状态隔离」实现。
+- **落地步骤**：① run_client 基线测延迟分布 ② 服务端恒定节奏化（预取观测、流水线化、超时返回上帧动作×衰减 0.98——良构平稳、绝不返回异常）③ 护栏中间件（只拦统计离群，不重写正常动作）④ 3 端口并发压测。
+- **风险**：过度正则可能削动作峰值性能 → 护栏仅拦离群；共享后端并发阻塞 → 按端口分桶队列 + 超时降级。
+
+### N3（NEW）步分最大化行为策略（永不空转 / 时间盒 / 恢复）
+- **动机**：每任务「得分点（满分 100）」+ 步骤分独立计列；E[Score] 重构下，「失败回合」的分差主要在放弃式空转。
+- **差异**：头部方案优化成功率；N3 优化部分分：接近/预抓取做保守高可靠版本；抓取失败（腕部相机目标确认缺失×3 帧）立即注入回退子目标重试而非停止；episode 时间盒内持续尝试。
+- **技术可行性**：轻量规则层叠加在 VLA 输出之上（腕部相机局部确认 + 夹爪 5.5→0.0 时序守卫 + 重试预算 2 次）。
+- **所需资源**：零训练；需注册后爬取挑战页全 32 任务的得分点结构做校准。
+- **落地步骤**：① 评测桩上统计各任务得分点 ② 实现重试/时间盒规则层 ③ 首测校准计分规则。
+- **风险**：评测器对「重复尝试」的计分规则未知（如步分是否按首达计）→ 首测校准后再定重试策略强度。
+
+### N4（NEW）低成本基座路线：官方数据 + UnifoLM-VLA-Base LoRA + WMA-0 世界模型增强
+- **动机**：官方全量 32×~1k episodes（169h、LeRobot v3.0、AV1、30fps、4 相机）已公开；宇树自家 VLA（单策略 12 类操作）与世界模型（交互式仿真器合成数据 + 策略增强）开源 → 起点不是零。
+- **差异**：不自采数据、不预训练；把 D^4RTC 的「对抗数据集」需求转嫁给 WMA-0 世界模型 rollout（干扰物插入/背景变化/未见物形变合成）。
+- **技术可行性**：LeRobot v3.0 标准管道；LoRA 微调 8B 级 VLM 底座单机可行；WMA-0 有开源代码库（github.com/unitreerobotics/unifolm-world-model-action）。
+- **所需资源**：约 8×A100 × 1–2 周（LoRA + 蒸馏小动作头保 5–10Hz 级延迟）；存储约 300GB（32 任务合计，单任务 8.8GB 量级）。
+- **落地步骤**：① 数据管道（LeRobot→训练格式，含 N1 torso 系变换）② LoRA SFT ③ 混入 WMA-0 合成干扰数据再训 ④ 蒸馏/量化保延迟 ⑤ 提交首版锁先发排名（榜单未上线 = 早期提交锁定基线排名的窗口）。
+- **风险**：UnifoLM 权重许可 CC BY-NC-SA 4.0（非商业；赛事用途需注册时书面确认，备选 π0/OpenVLA 系基座）；WMA-0 合成数据的 sim-to-real 裂缝 → 按 ≤20% 比例混入。
+
+### N5（DEEPEN，继承自 VCDFC/D^4RTC）动作护栏层
+- 动机/差异：把原「混合力位控 + 碰撞投影」压缩为推理侧轻量约束：关节限幅、双臂最小间距、夹爪时序守卫（数据集约定 open=5.5→close=0.0）。
+- 资源/可行性：并入 N2 中间件实现，零训练。
+- 风险：约束过紧导致抓不住 → 按任务族分组标定阈值。
+
+### N6（DEEPEN，继承并重组）五泛化场景对策映射
+- 位置泛化 → N1 torso 系不变量天然覆盖；干扰物/背景 → N4 世界模型合成增强；未见物品 → VLM 底座开放词汇能力；人为干扰 → 「腕部相机局部 servo + chunk 短暂冻结（干扰期不闭合夹爪）」。
+
+### PRUNE（本轮移出主路线，冻结备查）
+- IASN 演示方案抽取/压缩（第 3 轮）：无直接得分面，冻结。
+- HRT 分层实时调度（第 3 轮）：降维并入 N2 恒定延迟服务。
+- 自建 10k 对抗示范数据集（第 3 轮）：删除，由官方 169h 数据 + WMA-0 合成替代。
+
+## 1. 部署拓扑（N 端口，README Approach 2）
 
 ```
-输入：图像 I_t, 查询 Q_t, 当前状态 q_t, 末端位姿 T_ee,t, 力矩 f_ft,t,
-     材料 m_t^*, 障碍物 O_env, O_dyn,
-     VLA 模型 π^VLA_θ, IASN 模型 π^IASN_ψ, HRT 调度器 π_t^{HRT},
-     控制周期截止 Δt_max, 安全集 C_safe
+评测器 ──8765/8766/8767──> [轻量端口进程 ×N]（每端口独立 obs 历史环形缓冲 / reset 状态隔离）
+                                   │ 并发队列（按端口分桶）
+                                   ▼
+                        [共享推理后端 ×1]（VLA-LoRA，CUDA Graph，恒定节奏）
+                                   │
+                        [动作护栏中间件]（限幅 / NaN / 夹爪守卫 / pivot 保持）
+```
+- 决策：N=3 时若显存可容 2 份模型则「2+1」折中，否则全共享 + 批处理，保证单步 P99 < Δt；README 明示端口数必须与机器人数 N 完全一致。
+- 状态隔离：每端口独立维护 obs_delta_indices 历史与 reset 钩子，严禁跨端口共享。
 
-输出：最终关节力矩 τ_t^{final}, 演示方案 DS, 当前演示方案片段 DS_t,
-      调度比例 (α_VLA, α_col, α_hc), 实时状态 State_t
+## 2. 核心伪代码：SLIM Policy 服务主循环
 
-1: t_start ← now()
-2: // 状态估计
-3: State_t ← EstimateState(q_t, O_env, O_dyn, m_t^*, π_t^{HRT})
-4: (complexity_t, load_t, risk_t) ← State_t
-5: // HRT 调度
-6: (α_VLA, α_col, α_hc, fallback) ← π_t^{HRT}(State_t)
-7: // 动态资源分配
-8: if α_VLA < 1.0 then
-9:     T_ee^{chunk,fast} ← VLA_FastPolicy(I_t, Q_t, \hat{T}_{ee,t})
-10:    (T_ee^{chunk}, ω_t) ← VLA_Policy(I_t, Q_t, \hat{T}_{ee,t}, \hat{f}_{ext,t}, Σ_t^{prev})
-11: else
-12:     T_ee^{chunk} ← T_ee^{chunk,fast}
-13:     ω_t ← argmax_ω Compatibility(Σ_t^{prev}, ω)
-14: end if
-15: // 演示方案抽取
-16: (𝒮, 𝒢, 𝒫) ← IASN_ψ(I_t, Q_t, m_t^*, O_env)
-17: if InfoGain(𝒮) > τ_info then
-18:     DS_t ← ExtractDS(𝒮, 𝒢, 𝒫, τ_conflict)
-19: else
-20:     DS_t ← Σ_t^{prev}
-21: end if
-22: // VCDFC 流程（部分模块按比例执行）
-23: T_ee^{des} ← Blend(T_ee^{chunk}, Waypoints(DS_t))
-24: (d_col, ∇d_col) ← CollisionCheck(q_t, O_env, O_dyn)
-25: if α_col < 1.0 then
-26:     d_col ← FastCollisionApprox(q_t, O_env)
-27: end if
-28: // 混合控制调节
-29: phase_t ← PhaseDetect(DS_t, \hat{f}_{ext,t}, T_ee^{des})
-30: Λ_t ← SelectMatrix(phase_t)
-31: f_des,t, φ_t ← ForceProfile(phase_t, m_t^*)
-32: // 根据 α_hc 调整控制模式
-33: if α_hc < 1.0 then
-34:     K_d,t ← K_base + 0.5·ΔK·φ_t
-35:     F_ee ← (I-Λ_t)·(M_d·ë_pose + D_d·ė_pose + K_d,t·e_pose) + \hat{f}_{ext,t}
-36: else
-37:     F_ee ← Λ_t·(f_des,t + K_f·(...) ) + (I-Λ_t)·(...) + \hat{f}_{ext,t}
-38: end if
-39: τ_t ← J^T(\hat{T}_{ee,t}) · F_ee
-40: // 实时检查与降级
-41: t_elapsed ← now() - t_start
-42: if fallback = hard then
-43:     τ_t^{final} ← τ^{emergency}
-44: else if t_elapsed + WCET_est > Δt_max then
-45:     if fallback = soft then
-46:         τ_t^{final} ← τ^{fast}
-47:     else
-48:         τ_t^{final} ← QP_Project_{τ,col}(τ_t, C_safe, h_col)
-49:     end if
-50: else
-51:     τ_t^{final} ← τ_t
-52: end if
-53: DS ← DS_t
-54: return τ_t^{final}, DS, DS_t, (α_VLA, α_col, α_hc), State_t
+```
+输入：obs_t（4 路相机、双臂关节、EE base 系、夹爪、lower_body、语言 Q）
+输出：动作 chunk（T_a=8）：{left/right_gripper, pivot, arms|ee}
+
+# 恒定节奏（N2）：每 8 个控制步调用一次模型
+每 8 步执行：
+  x_t ← Normalize(obs) ∪ FK_torso(lower_body)     # N1：恢复 torso 系量
+  chunk ← VLA_LoRA(x_t, Q)                         # 只输出 双臂+夹爪
+  for k in 0..7:
+      a_arm ← Guard(chunk[k])                      # N2/N5：限幅/NaN/双臂间距/夹爪时序
+      if ReachMargin(torso_ee_k) < δ_reach:        # N1 事件触发（低频）
+          a_pivot ← π_base(q_lower, margin)        # 腰/枢转重定位（脚本或 RL）
+      else:
+          a_pivot ← HOLD                           # 冻结枢转（常态）
+      yield a_arm ∪ a_pivot
+异常分支：
+  推理超时 → 返回上帧动作 × 衰减 0.98（良构、平稳，N3 不空转）
+  腕相机目标确认缺失 ×3 帧 → 注入回退子目标，重试预算 2 次（N3）
+  重复失败超预算 → 退回「接近—悬停—再尝试」保守子程序
 ```
 
----
+## 3. 实验设计（本地先行，真机最小化）
 
-## 1. 数据集构建：D^4RTC-TaskSuite
-
-### 1.1 数据集规格
-
-| 维度 | 说明 | 取值 |
+| 实验 | 内容 | 判据 |
 |---|---|---|
-| 任务类型 | 抓取/推动/拼接/插入/松开 | 5 类 |
-| 材料类型 | 玻璃/橡胶/金属/塑料/纺织 | 5 类 |
-| 障碍密度 | 稀疏/中等/稠密 | 3 类 |
-| 示范方式 | 轨迹/姿态/力矩 | 3 类 |
+| E1 接口基线 | ExamplePolicy + run_client 全流程双终端 | token 校验逐步通过、无 ACTION REJECTED、记录延迟分布 |
+| E2 torso 系消融 | base 系 vs torso 系动作空间，同数据同预算 | 验证集动作误差；「站位平移 5cm 重放」鲁棒性对比 |
+| E3 护栏影响 | 开/关 N2+N5 护栏 | 成功率下降 ≤1pt、动作统计离群率显著下降 |
+| E4 数据增强 | 官方数据 vs +WMA-0 合成干扰（≤20% 混入） | 未见物/干扰物场景模拟成功率 |
+| E5 部署压测 | 3 端口并发 30min | P99 延迟达标、无跨端口状态串扰 |
+| 首次真机 | N4 ② 步最小可提交模型 | 校准 N1 pivot 接受度、N3 计分规则、语言指令分布 |
 
-总样本数：$n_{demo} = 10,000$，对抗样本 $n_{adv} = 10,000$
-
-### 1.2 对抗数据增强算法
-
-**算法 A1：AdversarialAug**
-```
-输入：原始示范 d = (I, Q, q_{0:k}, T_{0:k}, f_{0:k}, m, O)
-输出：对抗示范 d_adv
-
-1: // 视觉对抗扰动
-2: δ_vision ← FGSM(I, loss_vision(I, Q, π^VLA_θ), ε=0.03)
-3: I_adv ← I + δ_vision
-4: // 目标指令变体
-5: Q_variants ← Paraphrase(Q)  // 用 LLM 生成等价指令
-6: // 障碍插入
-7: o_new ← GenerateIntruder(O, T_{0:k})  // 预测障碍碰撞位置插入
-8: O_adv ← O ∪ {o_new}
-9: d_adv ← (I_adv, Q_variants, q_{0:k}, T_{0:k}, f_{0:k}, m, O_adv, labels')
-10: return d_adv
-```
-
----
-
-## 2. 演示方案抽取与压缩
-
-### 2.1 隐式动作语义网络 IASN
-
-**网络结构**：
-- 视觉编码器：ResNet-50 × 2（共享）
-- 语言编码器：RoBERTa-small
-- 材料/障碍嵌入：Learnable Embedding
-- 跨模态注意力：Multi-head Attention
-- 输出头：Semantic Planner / Geometry Constraint / Force Profile
-
-**损失函数**：
-$$\mathcal{L}_{IASN} = \lambda_s \mathcal{L}_{semantic} + \lambda_g \mathcal{L}_{geometry} + \lambda_f \mathcal{L}_{force} + \lambda_{align} \mathcal{L}_{align}$$
-
-其中 $\mathcal{L}_{align}$ 为 CLIP 对齐损失，保证语义与动作空间一致。
-
-### 2.2 演示方案压缩算法
-
-**算法 A2：ExtractDS**
-```
-输入：IASN 输出 (𝒮, 𝒢, 𝒫), 冲突阈值 τ_conflict
-输出：压缩后的演示方案 DS
-
-1: DS ← ∅
-2: for each s_i ∈ 𝒮 do
-3:     g_i ← 𝒢[i], f_i ← 𝒫[i]
-4:     info ← InfoGain({s_i})
-5:     conflict ← max_{d∈DS} Conflict(s_i, d)
-6:     if info > τ_info and conflict < τ_conflict then
-7:         DS ← DS ∪ {s_i}
-8:     else if info > τ_info · 0.8 then
-9:         // 软融合：合并相似动作
-10:        s_merge ← MergeSimilar(s_i, DS)
-11:        DS ← DS ∪ {s_merge}
-12:     end if
-13: end for
-14: return DS
-```
-
----
-
-## 3. 分层实时调度器 HRT
-
-### 3.1 状态估计
-
-**算法 A3：EstimateState**
-```
-输入：q_t, O_env, O_dyn, m_t^*, π_t^{HRT}
-输出：State_t
-
-1: // 任务复杂度：语言指令 + 障碍物 + 材料
-2: complexity ← |tokens(Q_t|·λ_tokens + |O_env|·λ_obst + material_rank(m_t^*)·λ_mat
-3: // 计算负载：CPU/GPU 使用率
-4: load ← GetResourceUsage()  // 进程级别采样
-5: // 碰撞风险：距离场梯度大小
-6: risk ← |∇d_col| / d_col if d_col > 0 else d_safe
-7: State_t ← (complexity, load, risk)
-8: return State_t
-```
-
-### 3.2 HRT 调度策略
-
-**网络结构**：MLP (3 → 64 → 64 → 4)，输出 softmax 得到 $(\alpha_VLA, \alpha_col, \alpha_hc, 1-\sum)$，再乘以 $\Delta t_{max}$ 得到每个模块的最高允许时间。
-
-**训练目标**：
-$$\mathcal{L}_{HRT} = w_t \mathcal{L}_{deadline} + w_r \mathcal{L}_{risk} + w_c \mathcal{L}_{collateral}$$
-
-其中 $\mathcal{L}_{deadline}$ 鼓励在 $\Delta t_{max}$ 内完成主任务，$\mathcal{L}_{risk}$ 降低高风险场景下的计算不足。
-
----
-
-## 4. 符号表（新增）
-
-| 符号 | 定义 | 取值范围 |
-|---|---|---|
-| $\mathcal{D}_{D^4RTC}$ | D^4RTC 任务示范数据集 | $\{(I, Q, q, T, f, m, O, labels)\}$ |
-| $n_{demo}, n_{adv}$ | 示范/对抗样本数 | $\mathbb{N}^+$ |
-| $\text{IASN}_\psi$ | 隐式动作语义网络 | 参数 $\psi$ |
-| $(\mathcal{S}, \mathcal{G}, \mathcal{P})$ | IASN 输出：语义/几何/力控 | 语义序列 / 约束 / 力配置 |
-| $DS$ | 演示方案 | $\{\phi_1, ..., \phi_M\}$ |
-| $\text{InfoGain}(DS)$ | 信息增益 | $\mathbb{R}^+$ |
-| $\text{Conflict}(DS)$ | 冲突度 | $\mathbb{R}^+$ |
-| $\text{EstimateState}$ | 状态估计函数 | $\mathbb{R}^3$ |
-| $(c_t, l_t, r_t)$ | 复杂度/负载/风险 | 正实数 |
-| $\text{Policy}_{HRT}$ | HRT 调度策略 | $\mathbb{R}_+^4$ |
-| $(\alpha_{VLA}, \alpha_{col}, \alpha_{hc})$ | 模块资源比例 | 三者和为 1 |
-| $\text{fallback} \in \{none, soft, hard\}$ | 降级策略 | 枚举 |
-| $\tau_t^{final}$ | D^4RTC 最终力矩输出 | $\mathbb{R}^{n_j}$ |
-
----
-
-## 5. 复杂度分析
-
-| 模块 | 时间复杂度 | 空间复杂度 | 部署 |
-|---|---|---|---|
-| D^4RTC-IASN 推理 | O(d_iasn) 计算，墙钟 O(1) | O(d_iasn) | Edge |
-| D^4RTC-InfoGain 计算 | O(|𝒮|²) | O(|𝒮|) | Edge |
-| D^4RTC-HRT 推理 | O(d_hrt) | O(d_hrt) | Edge |
-| VCDFC-VLA 推理 | O(L_vla·d²) 或 O(d_fast²) | O(d) | Edge/Cloud |
-| VCDFC-Collision | O(1) 或 O(log n) | O(N_voxel) | Edge |
-| VCDFC-HybridCtrl | O(n_j²·α_hc) | O(n_j) | Edge |
-
----
-
-## 6. 正确性论证
-
-**命题 55（IASN 语义抽取一致性）**：IASN 经过 CLIP 对齐训练后，$\mathcal{L}_{align} \to 0$ 时，$\mathbb{E}[\|\text{semantic}(IASN(\cdot)) - \pi^VLA(\cdot)\|] \to 0$。
-
-**命题 56（演示方案压缩下界）**：$\text{InfoGain}(DS^*)$ 为 Submodularity 函数，在冲突约束下满足 $(1-1/e)$-近似最优。
-
-**命题 57（HRT 调度充分性）**：$\text{State}_t = (c_t, l_t, r_t)$ 完整描述当前资源-任务-风险三要素，$\pi_t^{HRT}$ 为局部最优调度。
-
-**命题 58（降级安全前向不变）**：$\tau_t^{final} \in \mathcal{C}_{safe}$ 对 hard/soft 降级均成立。
-
-**命题 59（数据集覆盖性）**：$\mathcal{D}_{aug}$ 在 $(\epsilon, \delta)$-准连续覆盖下，保证 $P_{gen}(\text{IASN}(d) \approx \pi^VLA(d)) \ge 1-\delta$。
-
----
-
-## 7. 风险表
+## 4. 风险表
 
 | 风险 | 触发条件 | 缓解 |
 |---|---|---|
-| IASN 语义漂移 | 长期在线学习导致特征漂移 | 频繁验证/重置/增量微调 |
-| 演示方案冲突 | 多场景共享方案冲突 | 动态方案重新规划 |
-| HRT 误判 | 状态估计延迟/噪声 | 稳态滤波 + 保守调度 |
-| 资源比例失衡 | α 比例分配不合理 | 反馈调节 + 资源预留池 |
+| pivot 保持值不被评测接受 / 真机需真实移位 | 首测 | 双实现预留：脚本式预设站位 → RL 重定位 |
+| 公开榜单未上线，<30% 假设有偏 | 持续 | 每轮重查 leaderboard/runs 页并更新清单 |
+| 规则手册未读全（飞书需登录） | 注册后 | 立即核对计分规则、端口 N、时段、指令分布 |
+| 许可合规（CC BY-NC-SA 非商业） | 采用官方基座 | 赛事用途注册时书面确认；备选 π0/OpenVLA 系 |
+| 共享后端并发阻塞 | E5 压测 | 端口分桶队列 + 超时降级返回 |
 
----
+## 5. 本轮最大风险
 
-## 8. 当前最大风险
+**在公开榜单与规则手册均不可核验的窗口期，N1/N3 的两个关键假设（评测器对 pivot 的处理、步分计分规则）只能靠首测校准；若首测机会有限，必须把「最小可提交模型 + 一次真机校准」置于一切优化之前，避免在未验证假设上堆叠完整技术栈。**
 
-**HRT 调度器在「任务复杂度-计算负载-碰撞风险」三元状态下的预测误差可能导致：实时资源被错误分配（例如 VLA 预算不足导致幻觉动作、碰撞检测预算不足导致漏报），若叠加 IASN 对演示方案的误抽取，可能在高风险场景产生不可恢复的错误，需在状态估计的鲁棒性、调度策略的保守性以及演示方案的冲突检测之间建立可验证的闭环。
+**一句话押注：最值得押注的创新点是 N2 可信度工程——唯一「明牌计分、零训练成本、立刻可做」的维度，与榜首 <30% 的成功率格局正交：先稳住下限分，再谈成功率上限。**
 <!-- ARTIFACT:END -->
