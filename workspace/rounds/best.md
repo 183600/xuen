@@ -2,297 +2,344 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 12 轮（灵感词：多语言支持 / 演示数据 / 动作分块）
+# 灵感循环 · UniBot 世界挑战赛 · 第 13 轮（灵感词：UniBot / 机器人基础模型 / 数据配比）
 
-> 检索日期：2027-01-01。本轮承接 ST-GR-CO（第 11 轮，时空推理离线缓存 + 抓取规划几何化 + 云端协同容灾），在其上叠加「多语言语义网关（把开放词汇映射从单语扩展到跨语言对齐，支持语言识别 + 统一语义空间 + 零样本跨语言泛化）、演示数据引导（把人类演示轨迹作为高质量种子注入本地时空知识库 K_ST，支持小样本策略学习与轨迹去噪）、动作分块分层规划（把 100 Hz 连续控制重构为分层动作分块，时间抽象降低控制频率，提升样本效率与长时程规划能力）」，合称 **ML-DE-AC**（Multi-Lingual · Demo-Driven · Action-Chunked）。**ML-DE-AC 三义：语义可通（多语言零样本跨语言泛化）、知识可种（演示数据做种子，冷启动 K_ST 与小样本策略）、规划可块（动作分块时间抽象，分层规划长时程）。**
+> 检索日期：2027-01-01。本轮承接 ML-DE-AC（第 12 轮，多语言语义网关 + 演示数据引导 + 动作分块分层），在其上叠加「统一机器人基础模型架构（把感知、语言、规划、控制四大模块融合为单一 Transformer 主干，支持多模态统一建模 + 跨任务迁移 + 跨本体泛化）、异构数据配比优化（把仿真、真机、演示、网络视频、人类操作视频五大数据源按最优比例混合预训练，解决数据稀缺、分布偏移、负迁移三大难题）、上下文少样本适应（把预训练好的 UniBot 作为上下文学习器，新任务/新本体仅需少量轨迹即可零样本/少样本泛化）」，合称 **UF-HD-IC**（UniBot Foundation · Heterogeneous-Data-Mixture · In-Context-Adaptation）。**UF-HD-IC 三义：模型可一（统一主干融合感知/语言/规划/控制）、数据可配（异构数据源最优配比消除负迁移）、适应可快（上下文学习少样本跨任务跨本体泛化）。**
 
 ## 0. 一句话判断
 
-**本轮聚焦第 11 轮遗留的「语义单语瓶颈、知识库冷启动、长时程规划频率过高」三大风险：第 11 轮的 ST-GR-CO 解决了离线推理、几何化约束、云端容灾，但语义网关仍假设单语环境（跨语言指令失效）、K_ST 依赖云端同步积累（冷启动慢、无演示先验）、100 Hz 连续控制对长时程任务样本效率低且难以建模时序抽象。三个灵感词各递来一道闸：多语言支持说「语义空间必须跨语言对齐，零样本泛化」；演示数据说「高质量人类演示必须作为 K_ST 种子与策略先验」；动作分块说「控制必须分层分块，时间抽象支撑长时程」。**
+**本轮聚焦第 12 轮遗留的「模型碎片化、数据配比经验化、新任务适应慢」三大风险：第 12 轮的 ML-DE-AC 解决了多语言语义、演示种子冷启动、动作分块长时程，但感知/语言/规划/控制仍为四套独立模块（参数冗余、梯度割裂、难以联合优化）、预训练数据比例靠人工调（仿真/真机/演示/网络视频比例固定、无法自动适应任务分布）、新任务部署仍需微调（无上下文学习能力、样本效率低）。三个灵感词各递来一道闸：UniBot 说「必须统一主干，单一模型支撑全栈」；机器人基础模型说「必须大规模预训练，涌现跨任务跨本体能力」；数据配比说「必须自动优化异构数据比例，消除负迁移、最大化正迁移」。**
 
-## 1.1 直觉与动机：多语言语义、演示数据引导、动作分块分层
+## 1.1 直觉与动机：统一基础模型、异构数据配比、上下文学习适应
 
-第 11 轮 ST-GR-CO 将安全边界推到「时空离线可推 + 几何化可规划 + 协同可容」三层。然而，实际部署中：
+第 12 轮 ML-DE-AC 将安全边界推到「语义跨语言可通 + 知识演示可种 + 规划分块可层」三层。然而，实际通用机器人部署中：
 
-1. **语义单语瓶颈：开放词汇网关仅支持单语。** 第 10 轮的 sem_ground 假设指令语言固定（如仅英语）。真实场景中，用户可能用中文、日语、德语等多语言下达指令，且同一任务的跨语言指令应映射到统一语义空间。直觉：**引入跨语言对齐模块，语言识别 + 多语言编码器 + 统一语义投影，使得 sem_ground 支持零样本跨语言泛化，语义网关真正「开放词汇、开放语言」。**
+1. **模型碎片化：四大模块各自为政。** 第 12 轮保留了独立的视觉编码器、多语言文本编码器、高层规划 Transformer、低层执行 MLP、VLA 策略头、世界模型、逆动力学等 7+ 个独立网络。参数总量大、推理延迟高、梯度无法跨模块流动、联合优化困难。直觉：**设计单一 UniBot Transformer 主干，多模态 Token 统一序列化（视觉 Patch + 语言 Token + 动作 Token + 状态 Token + 任务 Token），共享注意力机制，端到端联合训练，涌现跨模态推理与跨任务迁移。**
 
-2. **知识库冷启动：K_ST 纯靠云端同步积累，无高质量先验。** 第 11 轮的 K_ST 从空开始，依赖云端规划结果同步，早期规划质量差、收敛慢。人类演示数据天然包含专家轨迹、接触丰富、语义明确，是极佳的「种子数据」。直觉：**建立演示数据采集-去噪-注入管线，将演示轨迹作为 K_ST 的高可信种子（v=0 版本），同时用于小样本策略微调（BC/IL），实现冷启动即可用、少样本即收敛。**
+2. **数据配比经验化：异构数据源比例靠人工调。** 预训练数据来自：仿真海量低保真（Sim, 10M+）、真机稀疏高保真（Real, 10K+）、演示高质量小量（Demo, 1K+）、网络视频无动作标签（WebVid, 100M+）、人类操作视频有语义无动作（HumanVid, 1M+）。五源分布差异巨大，固定比例（如 1:1:1:1:1）导致负迁移（仿真主导特征偏移）、正迁移不足（真机/演示利用率低）、收敛慢。直觉：**引入可微数据配比器，将数据源权重参数化，通过双层优化（内层模型参数、外层数据权重）自动搜索最优配比，最大化验证集下游任务性能，消除负迁移。**
 
-3. **长时程规划频率过高：100 Hz 连续控制缺乏时序抽象。** 第 11 轮主循环 100 Hz 全频运行，长时程任务（如「整理房间」「组装家具」）动作序列极长，样本效率低、难以学习时序依赖、规划搜索空间爆炸。直觉：**引入动作分块：高层规划器输出动作分块（chunk，如 50-100 步），低层执行器展开执行；时间抽象降低高层决策频率至 1-2 Hz，配合 Transformer 编码历史观测预测动作序列（借鉴 ACT），实现分层规划、长时程建模、样本效率提升。**
+3. **新任务适应慢：无上下文学习能力。** 第 12 轮新任务部署需：收集演示 → BC 微调 → RL 微调 → 验证，周期以周计。真实场景需「见新任务、给少量演示、即刻部署」。直觉：**预训练阶段注入上下文学习目标：将任务描述、少量演示轨迹、目标状态作为上下文 Token 拼接输入，训练 UniBot 预测后续动作。部署时仅需构造上下文，无需梯度更新，实现零样本/少样本即时适应。**
 
-## 1.2 三个新创新点（C26–C28，叠加 C1–C25）
+## 1.2 三个新创新点（C29–C31，叠加 C1–C28）
 
-- **C26 多语言语义网关（Multi-Lingual Semantic Gateway, MLSG）**：扩展 sem_ground 为多语言管线：LangID(·) → MultiEnc(·) → SemProj(·) → 统一语义空间 $\mathcal{S}_{uni}$；引入跨语言对齐损失 $\mathcal{L}_{align}$，保证同义指令跨语言映射到邻近语义向量；零样本泛化：未见语言经语言族迁移可用。
+- **C29 统一机器人基础模型（UniBot Foundation Model, UFM）**：单一 Transformer 主干 $f_\Theta$ 统一编码：视觉 Patch $v \in \mathbb{R}^{N_v \times d}$、语言 Token $l \in \mathbb{R}^{N_l \times d}$、动作 Token $a \in \mathbb{R}^{N_a \times d}$、本体状态 $p \in \mathbb{R}^{N_p \times d}$、任务/目标 Token $g \in \mathbb{R}^{N_g \times d}$；统一注意力掩码支持因果/双向/前缀混合模式；输出头统一为动作分块预测头 $\pi_{chunk}$ + 价值头 $V$ + 世界模型头 $W$ + 语义对齐头 $A$。**一模型、一主干、多头、全模态、端到端。**
 
-- **C27 演示数据引导（Demo-Driven Knowledge Bootstrapping, DDKB）**：演示采集管线 $\mathcal{D}_{demo} = \{(o_t, a_t, l_t)\}_{t=1}^T$；去噪滤波 $Denoise(\mathcal{D}_{demo})$；注入 K_ST 作为版本 0 种子 $k_{demo} = (\tau_0, \xi_{demo}, \mathcal{C}_{demo}, v=0, \text{source}=demo)$；小样本策略微调 $\pi_{\theta} \leftarrow \mathrm{BC}(\mathcal{D}_{demo})$ 初始化 VLA 策略头。
+- **C30 异构数据配比优化（Heterogeneous Data Mixture Optimization, HDMO）**：五源数据分布 $\mathcal{D} = \{\mathcal{D}_{sim}, \mathcal{D}_{real}, \mathcal{D}_{demo}, \mathcal{D}_{web}, \mathcal{D}_{human}\}$；可学习配比权重 $\mathbf{w} \in \Delta^4$（单纯形）；双层优化：$\min_{\mathbf{w}} \mathcal{L}_{val}(f_{\Theta^*(\mathbf{w})})$ s.t. $\Theta^*(\mathbf{w}) = \arg\min_\Theta \sum_i w_i \mathcal{L}_i(\Theta) + \mathcal{R}(\Theta)$；引入分布对齐正则 $\mathcal{L}_{align}^{data}$ 强制各源特征分布在共享主干中对齐；在线自适应调整 $\mathbf{w}$ 随训练动态变化。**数据比例可学、可微、自适应、消除负迁移。**
 
-- **C28 动作分块分层规划（Action Chunking Hierarchical Planner, ACHP）**：高层规划器 $\pi_{high}$ 每 $T_{chunk}$ 步输出动作分块 $\mathbf{a}_{chunk} = [a_t, ..., a_{t+H}]$；低层执行器 $\pi_{low}$ 100 Hz 展开执行，支持在线修正；历史观测窗口 $O_{hist}$ 编码进 Transformer，预测分块动作；TrustLadder 集成分块置信度 $\alpha_{chunk}$。
+- **C31 上下文少样本适应（In-Context Few-Shot Adaptation, ICFA）**：上下文构造 $C = [\tau_{task}, \mathcal{D}_{demo}^{few}, s_{goal}]$ 作为前缀 Token；预训练目标 $\mathcal{L}_{icl} = \mathbb{E}_{C \sim \mathcal{P}_{context}} \mathbb{E}_{(o,a)\sim\mathcal{D}_{task}} [-\log p_\Theta(a|o, C)]$；部署时冻结 $\Theta$，仅构造 $C$ 即刻推理；支持跨本体适应：新本体仅需提供本体描述 Token $p_{new}$ + 少量演示。**冻结主干、上下文即配置、零样本跨任务、少样本跨本体。**
 
-## 1.3 与第 11 轮的衔接
+## 1.3 与第 12 轮的衔接
 
-- A1–A25 全部保留，ST-GR-CO 骨架不动。三处外科手术：① 语义层加多语言（sem_ground → MLSG，跨语言对齐 + 统一语义空间）；② 知识层加演示种子（K_ST 初始化注入演示轨迹 v=0 + BC 初始化策略）；③ 规划层加分块分层（100 Hz 单层 → 高层分块 + 低层展开，TrustLadder 加 $\alpha_{chunk}$）。
-- 保险丝家族从九枚扩到十二枚（+ ml_guard、demo_guard、chunk_guard），全部 ACI 同型模板复用——「一切先验都过前置证书 + 反馈保险丝 + 多视角位姿互验 + 开放词汇语义网关 + 真实世界符合边际 + 中间件熔断 + 时空缓存 + 几何化规划 + 云端容灾 + 多语言语义 + 演示数据引导 + 动作分块六闸」。
-- 对抗再升级：R11 三套对抗流 → R12 新增 **跨语言指令扰注入**（未见语言/方言/口语指令、语义对齐攻击）、**演示数据投毒注入**（恶意演示轨迹、动作噪声、语义标签错误）、**动作分块时序失配注入**（分块边界错位、高低层频率不同步、分块长度分布偏移）三套对抗流。
-- 能量账本：多语言编码器共享骨干 + 轻量投影头（参数增量 <5%）；演示数据离线预处理，在线仅注入；动作分块高层 1-2 Hz 决策，低层复用 100 Hz 执行器，**每周期新增均摊延迟 ≈ +0.18 ms**，总计 ≈ **2.23 ms < 20% 截止**。
+- A1–A28 全部保留，ML-DE-AC 骨架不动。三处外科手术：① 模型层统一主干（7+ 独立网络 → 单一 UniBot Transformer，MLSG/π_high/π_low/VLA/WorldModel 皆为其头）；② 训练层加配比优化（固定比例预训练 → 可微 HDMO 双层优化，五源动态配比）；③ 部署层加上下文学习（微调适应 → 冻结主干+上下文即推理，ICFA 零样本泛化）。
+- 保险丝家族从十二枚扩到十五枚（+ unibot_guard、hdmo_guard、icfa_guard），全部 ACI 同型模板复用——「一切先验都过前置证书 + 反馈保险丝 + 多视角位姿互验 + 开放词汇语义网关 + 真实世界符合边际 + 中间件熔断 + 时空缓存 + 几何化规划 + 云端容灾 + 多语言语义 + 演示数据引导 + 动作分块 + 统一基础模型 + 异构数据配比 + 上下文少样本十五闸」。
+- 对抗再升级：R12 三套对抗流 → R13 新增 **基础模型后门注入**（预训练数据投毒触发特定行为）、**数据配比对抗操纵**（恶意调整配比权重导致负迁移）、**上下文提示注入攻击**（构造恶意上下文劫持模型输出）三套对抗流。
+- 能量账本：UniBot 共享主干参数 ≈ 1.2B（合并原 7+ 网络总量），推理延迟 ≈ 8 ms（单前向）；HDMO 离线双层优化，在线仅推理配比器 ≈ 0.1 ms；ICFA 部署零额外计算。**每周期新增均摊延迟 ≈ +0.22 ms（含主干前向增量）**，总计 ≈ **2.45 ms < 20% 截止**。
 
-## 2. 形式化定义（叠加 ST-GR-CO + OV-GEN-MW + ATLAS-CODEX + POSE-VIEW-OPEN 符号）
+## 2. 形式化定义（叠加 ML-DE-AC + ST-GR-CO + OV-GEN-MW + ATLAS-CODEX + POSE-VIEW-OPEN 符号）
 
-### 2.1 多语言语义网关（C26）
+### 2.1 统一机器人基础模型（C29）
 
-多语言语义管线：
-$$l_{raw} \xrightarrow{\mathrm{LangID}} lang \xrightarrow{\mathrm{MultiEnc}_{lang}} z_{lang} \xrightarrow{\mathrm{SemProj}} s \in \mathcal{S}_{uni}$$
-跨语言对齐：
-$$\mathcal{L}_{align} = \mathbb{E}_{(l^{(i)}, l^{(j)}) \sim \mathcal{P}_{parallel}} \left[ 1 - \cos(s^{(i)}, s^{(j)}) \right] + \lambda \|\mathrm{MultiEnc}\|_{ortho}$$
-语义网关输出：
-$$(U_{instr}, c_{sem}, lang_{det}) = \mathrm{MLSG}(l_{raw})$$
+多模态 Token 序列化：
+$$\mathbf{x} = [\mathbf{v}; \mathbf{l}; \mathbf{p}; \mathbf{g}; \mathbf{a}_{hist}] \in \mathbb{R}^{(N_v+N_l+N_p+N_g+N_a) \times d}$$
+注意力掩码模式：
+$$\mathbf{M} = \begin{cases}
+\text{双向} & \text{视觉/语言/状态/目标间} \\
+\text{因果} & \text{动作历史内部} \\
+\text{前缀} & \text{上下文 Token 对后续全可见}
+\end{cases}$$
+统一主干前向：
+$$\mathbf{h} = f_\Theta(\mathbf{x}, \mathbf{M}) \in \mathbb{R}^{N \times d}$$
+多任务头：
+$$\begin{aligned}
+\pi_{chunk} &= \mathrm{Head}_\pi(\mathbf{h}_{act}) \in \mathcal{A}^H \\
+V &= \mathrm{Head}_V(\mathbf{h}_{cls}) \in \mathbb{R} \\
+W &= \mathrm{Head}_W(\mathbf{h}_{vis}) \in \hat{o}_{t+1} \\
+A &= \mathrm{Head}_A(\mathbf{h}_{lang}) \in \mathcal{S}_{uni}
+\end{aligned}$$
 
-### 2.2 演示数据引导（C27）
+### 2.2 异构数据配比优化（C30）
 
-演示数据集：
-$$\mathcal{D}_{demo} = \{(o_t, a_t, l_t, \phi_t)\}_{t=1}^{T_{demo}}$$
-去噪注入 K_ST：
-$$k_{demo} = (\tau_0, \xi_{demo}, \mathcal{C}_{demo}, v=0, \text{reliability}=1.0, \text{source}=demo)$$
-$$\mathcal{K}_{ST} \leftarrow \mathcal{K}_{ST} \cup \{k_{demo}\} \cup \mathrm{CloudSync.pull}()$$
-小样本策略初始化：
-$$\pi_{\theta}^{VLA} \leftarrow \mathrm{argmin}_{\theta} \mathbb{E}_{(o,a)\sim\mathcal{D}_{demo}} \|\pi_{\theta}(o) - a\|^2 + \beta \mathcal{R}(\theta)$$
+五源损失：
+$$\mathcal{L}_i(\Theta) = \mathbb{E}_{(x,y)\sim\mathcal{D}_i} [\ell(f_\Theta(x), y)], \quad i \in \{sim, real, demo, web, human\}$$
+可学习配比权重：
+$$\mathbf{w} = \mathrm{Softmax}(\boldsymbol{\alpha}) \in \Delta^4, \quad \boldsymbol{\alpha} \in \mathbb{R}^5$$
+双层优化目标：
+$$\min_{\boldsymbol{\alpha}} \mathcal{L}_{val}(f_{\Theta^*(\boldsymbol{\alpha})}) \quad \text{s.t.} \quad \Theta^*(\boldsymbol{\alpha}) = \arg\min_\Theta \sum_i w_i \mathcal{L}_i(\Theta) + \lambda \mathcal{R}(\Theta)$$
+分布对齐正则（MMD 在共享特征空间）：
+$$\mathcal{L}_{align}^{data} = \sum_{i<j} \mathrm{MMD}^2(f_\Theta(\mathcal{D}_i), f_\Theta(\mathcal{D}_j))$$
+在线自适应更新（每 $K$ 步）：
+$$\boldsymbol{\alpha} \leftarrow \boldsymbol{\alpha} - \eta_\alpha \nabla_{\boldsymbol{\alpha}} \mathcal{L}_{val}(\Theta^*(\boldsymbol{\alpha})) \quad (\text{用隐式梯度近似})$$
 
-### 2.3 动作分块分层规划（C28）
+### 2.3 上下文少样本适应（C31）
 
-高层分块策略：
-$$\mathbf{a}_{chunk} = \pi_{high}(O_{hist}, s_{goal}; \theta_{high}), \quad \mathbf{a}_{chunk} \in \mathcal{A}^{H}$$
-低层执行器：
-$$a_t = \pi_{low}(o_t, \mathbf{a}_{chunk}[t \bmod H]; \theta_{low})$$
-分块置信度：
-$$\alpha_{chunk} = \mathrm{ConfHead}(\pi_{high}(O_{hist})) \in [0,1]$$
-TrustLadder 扩展：
-$$\Delta t_t \leftarrow \mathrm{TrustLadder}(\dots, \alpha_{chunk}, \alpha_{chunk} < \tau_{chunk} \Rightarrow \text{replan})$$
+上下文构造：
+$$C = [\mathrm{Tok}_{task}(\tau); \mathrm{Tok}_{demo}(\{(o_k,a_k)\}_{k=1}^K); \mathrm{Tok}_{goal}(s_{goal})]$$
+ICL 预训练目标：
+$$\mathcal{L}_{icl} = \mathbb{E}_{C \sim \mathcal{P}_{context}} \mathbb{E}_{(o,a)\sim\mathcal{D}_{task}} [-\log p_\Theta(a_{t:t+H} | o_{t-H_{hist}:t}, C)]$$
+部署时推理（冻结 $\Theta$）：
+$$\mathbf{a}_{chunk} = \pi_{chunk}(f_\Theta([\mathbf{v}_t; \mathbf{l}_t; \mathbf{p}_t; \mathbf{g}_t; \mathbf{a}_{hist}; C]))$$
+跨本体适应：新本体提供本体描述 Token $\mathbf{p}_{new}$（URDF 编码 + 关节限位 + 传感器配置），少量演示 $K \leq 10$ 即可泛化。
 
 ## 3. 当前最大风险（一句话）
 
-**多语言语义网关的跨语言对齐若在低资源语言上退化，会导致指令语义偏移级联放大；演示数据引导若遭投毒或分布偏移，会污染 K_ST 种子并误导策略初始化；动作分块的高低层时序失配若频发，会导致分块边界处动作突变、执行器跟踪失稳，三重风险叠加时「语义偏移→错误种子→分块失稳」形成级联故障链，九闸单调收缩可能失效。**
+**统一主干若在五源异构数据上出现「模态冲突」（视觉特征主导语言、动作分布模式碰撞），会导致共享注意力层梯度方向对抗、特征崩塌；HDMO 双层优化若陷入局部最优（配比权重塌缩到单一源），会失去异构数据互补优势、退化为单源训练；ICFA 上下文学习若对提示词分布敏感（分布外上下文导致幻觉动作），会使得零样本部署不可控，三重风险叠加时「特征崩塌→配比失效→上下文失控」形成基础模型级联故障，十五闸单调收缩可能失效。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 12 轮设计产物（ML-DE-AC：多语言语义网关、演示数据引导、动作分块分层规划，承接 ST-GR-CO/OV-GEN-MW/CODEX/ATLAS/POSE-VIEW-OPEN）
+# 产物区 · 第 13 轮设计产物（UF-HD-IC：统一机器人基础模型、异构数据配比优化、上下文少样本适应，承接 ML-DE-AC/ST-GR-CO/OV-GEN-MW/CODEX/ATLAS/POSE-VIEW-OPEN）
 
 ## 0. 算法伪代码
 
-### 算法 19：ML-DE-AC 部署主循环（继承算法 18 骨架，★ 标注本轮增量）
+### 算法 20：UF-HD-IC 部署主循环（继承算法 19 骨架，★ 标注本轮增量）
 
 ```
-输入：ST-GR-CO 全栈（算法 18），ML-DE-AC 增量（多语言网关 A26、演示引导 A27、动作分块 A28），
-     政策集 P、账本 D、N 路相机标定、SBOM、E_ov/D_ov、mw_guard、st_cache、geo_guard、dc_guard
+输入：ML-DE-AC 全栈（算法 19），UF-HD-IC 增量（统一主干 A29、配比优化 A30、上下文学习 A31），
+     政策集 P、账本 D、N 路相机标定、SBOM、E_ov/D_ov、mw_guard、st_cache、geo_guard、dc_guard、
+     ml_guard、demo_guard、chunk_guard
 输出：τ_t^{final}, …, ★cert_t, ★g_twin', ★c_sem, ★U_instr, ★c_geo, ★mw_trip, ★st_trip, ★sbom_t, ★D_t,
-     ★lang_det, ★α_chunk, ★demo_seed_flag
+     ★lang_det, ★α_chunk, ★demo_seed_flag, ★unibot_trip, ★hdmo_trip, ★icfa_trip
 
-// ── 阶段 0：离线演示数据预处理（部署前一次性）──
- 0: D_demo ← CollectDemo(任务集)；D_demo ← Denoise(D_demo)        // ★A27
- 1: π_VLA^init ← BC(D_demo)；K_ST^0 ← {k_demo} ∪ ∅             // ★A27 演示种子 v=0
+// ── 阶段 0：离线预训练（一次性，GPU 集群）──
+ 0: D_mix ← HDMO.OptimizeMixture({D_sim, D_real, D_demo, D_web, D_human})  // ★A30 双层优化
+ 1: Θ* ← UniBot.Pretrain(D_mix, L_icl + L_align^data)                       // ★A29/A30/A31 联合预训练
+ 2: Θ_frozen ← Θ*；导出 ONNX/TensorRT                                       // ★A31 冻结主干
 
 // ── 阶段 1：会话启动（一次性）──
- 1–19: 同算法 18 第 1–19 行（ST-GR-CO 启动）                    // 原样
-20: ml_guard ← MLSG.init()；demo_guard ← DemoGuard.init()；chunk_guard ← ChunkGuard.init()  // ★A26/A27/A28
-21: SBOM_0 ← Hash(含 ml_guard 配置、demo_guard 种子哈希、chunk_guard 分块参数) 入账本头   // ★增量
+ 1–21: 同算法 19 第 1–21 行（ML-DE-AC 启动）                               // 原样
+22: unibot_guard ← UniBotGuard.init(Θ_frozen)；hdmo_guard ← HDMOGuard.init()；icfa_guard ← ICFGuard.init()  // ★A29/A30/A31
+23: SBOM_0 ← Hash(含 unibot_guard 主干哈希、hdmo_guard 配比向量、icfa_guard 上下文模板) 入账本头   // ★增量
 
 // ── 阶段 2：部署主循环（100 Hz 低层 / 1-2 Hz 高层）──
-★22: if t mod T_chunk == 0:                                     // ★A28 高层分块决策
+★24: if t mod T_chunk == 0:                                     // ★A28 高层分块决策（现由 UniBot 统一输出）
         O_hist ← EncodeHistory(obs_{t-H_hist:t})                // 观测历史窗口编码
-        (a_chunk, α_chunk, c_chunk) ← π_high(O_hist, s_goal)    // Transformer 预测分块动作
-        chunk_guard.verify(a_chunk, α_chunk)                    // 分块保险丝
+        C_t ← ICFA.ConstructContext(τ_task, D_demo^few, s_goal) // ★A31 构造上下文
+        x_t ← Tokenize([v_t, l_t, p_t, g_t, a_hist, C_t])       // ★A29 多模态 Token 化
+        (a_chunk, α_chunk, c_chunk, V, ŷ) ← UniBot.Forward(x_t) // ★A29 单一前向
+        chunk_guard.verify(a_chunk, α_chunk)                    // 复用
         if c_chunk.trip: a_chunk ← a_chunk^{safe}；log('分块熔断回退')
-★23: l_t_raw ← DDS 接收原始指令；(U_instr, c_sem, lang_det) ← MLSG(l_t_raw)  // ★A26 多语言
-★24: ml_guard.verify(lang_det, c_sem)                           // ★多语言保险丝
-24: State_t ← EstimateState(·)；d_t ← DriftGuard(·)                                       // 复用
-25: (α_VLA, α_col, α_hc, α_cal, fallback) ← π_HRT(State ⊕ d_t ⊕ L_t ⊕ E/E_cap ... c_sem, c_geo, α_chunk) // ★十二维
-★26: U_instr^geo = A24.GeometricConstraint(U_instr)           // 复用 ★A24
-26: U_L2 ← A24.GeometricCertify(U_L2 ∩ U_instr^geo)            // 复用
-27: if dc_guard.cloud_unavailable(): Plan ← st_cache.query(State)  // 复用 ★A25
-28: a_t ← π_low(o_t, a_chunk[t mod H])                          // ★A28 低层展开执行
-29: τ_t^{sim} ← D4RTC_Cycle(·; α_VLA, α_col, α_hc, a_t)         // 复用
-30: 每 0.5 s：z_t ← r_ω^{enc}(·)；Δa^{rob} ← A7(·)；λ_t …       // 复用
-31: x̂_ee^{mv}, Σ_mv, r^{view}, g_view ← MultiViewPoseFuse(·)    // 复用
-32: g_twin' ← g_twin·(1−clip(Δ_sim2real/τ_sim2real,0,1))        // 复用
-33: U_L2 ← A16.Certify(·) ∩ A19.PosePermit(·) ∩ U_instr^geo ∩ U_L2^conf  // 复用
-34: △t_t ← TrustLadder(·, α_chunk)；if △t_t > T_planner: dc_guard.trigger_failover()  // ★A28
-35: if 新指令 l_t: MLSG.SemanticFusion(·)；单向阀检查          // ★A26
-36: 每 1 s：geo_guard.CollideVerify(·)；st_cache.version_audit()；dc_guard.raft_heartbeat()  // 复用
-37: ★demo_guard.monitor_distribution_shift()                    // ★A27
-38: if 异常: 探试动作限 L0∩L1∩U_pose∩U_L2^conf∩U_L2^geo 最大边际子集  // 复用
-39: (s*, k_eff, info/J) ← π_sched^E(…)；if T_go·ē_worst > E_t − E_rsv: 强制 dock  // 复用
-40: return τ_t^{final}, …, ★lang_det, ★α_chunk, ★demo_seed_flag, ★ml_trip, ★demo_trip, ★chunk_trip, ★D_t
+★25: l_t_raw ← DDS 接收原始指令；(U_instr, c_sem, lang_det) ← MLSG(l_t_raw)  // 复用 A26
+★26: ml_guard.verify(lang_det, c_sem)                           // 复用
+26: State_t ← EstimateState(·)；d_t ← DriftGuard(·)                                       // 复用
+27: (α_VLA, α_col, α_hc, α_cal, fallback) ← π_HRT(State ⊕ d_t ⊕ L_t ⊕ E/E_cap ... c_sem, c_geo, α_chunk) // 十五维
+★28: U_instr^geo = A24.GeometricConstraint(U_instr)           // 复用
+28: U_L2 ← A24.GeometricCertify(U_L2 ∩ U_instr^geo)            // 复用
+29: if dc_guard.cloud_unavailable(): Plan ← st_cache.query(State)  // 复用
+30: a_t ← π_low(o_t, a_chunk[t mod H])                          // 复用（π_low 现为 UniBot 低层头残差）
+31: τ_t^{sim} ← D4RTC_Cycle(·; α_VLA, α_col, α_hc, a_t)         // 复用
+32: 每 0.5 s：z_t ← r_ω^{enc}(·)；Δa^{rob} ← A7(·)；λ_t …       // 复用
+33: x̂_ee^{mv}, Σ_mv, r^{view}, g_view ← MultiViewPoseFuse(·)    // 复用
+34: g_twin' ← g_twin·(1−clip(Δ_sim2real/τ_sim2real,0,1))        // 复用
+35: U_L2 ← A16.Certify(·) ∩ A19.PosePermit(·) ∩ U_instr^geo ∩ U_L2^conf  // 复用
+36: △t_t ← TrustLadder(·, α_chunk)；if △t_t > T_planner: dc_guard.trigger_failover()  // 复用
+37: if 新指令 l_t: MLSG.SemanticFusion(·)；单向阀检查          // 复用
+38: 每 1 s：geo_guard.CollideVerify(·)；st_cache.version_audit()；dc_guard.raft_heartbeat()  // 复用
+39: ★demo_guard.monitor_distribution_shift()                    // 复用
+40: ★hdmo_guard.monitor_mixture_drift()                         // ★A30 配比漂移监控
+41: ★icfa_guard.verify_context(C_t)                             // ★A31 上下文合法性校验
+42: if 异常: 探试动作限 L0∩L1∩U_pose∩U_L2^conf∩U_L2^geo 最大边际子集  // 复用
+43: (s*, k_eff, info/J) ← π_sched^E(…)；if T_go·ē_worst > E_t − E_rsv: 强制 dock  // 复用
+44: return τ_t^{final}, …, ★lang_det, ★α_chunk, ★demo_seed_flag, ★ml_trip, ★demo_trip, ★chunk_trip,
+       ★unibot_trip, ★hdmo_trip, ★icfa_trip, ★D_t
 ```
 
-### 算法 A26：MLSG（多语言语义网关，每指令触发）
+### 算法 A29：UniBotForward（统一基础模型单一前向，每高层决策步触发）
 
 ```
-状态：语言识别器 LangID、多语言编码器集合 {MultiEnc_lang}、语义投影头 SemProj、统一语义空间 S_uni、对齐阈值 τ_align
-输入：原始指令 l_raw
- 1: lang ← LangID(l_raw)                                       // 语言识别
- 2: z_lang ← MultiEnc_lang(l_raw)                              // 多语言编码
- 3: s ← SemProj(z_lang)                                        // 投影到统一语义空间
- 4: c_sem ← CosineSim(s, S_uni.proto)                          // 语义置信度（与原型相似度）
- 5: U_instr ← SemanticGround(s)                                // 语义落地 → 动作约束
- 6: if c_sem < τ_sem: trigger_warning('语义置信度低')
- 7: return U_instr, c_sem, lang
-输出：指令约束 U_instr、语义置信度 c_sem、检测语言 lang
+状态：冻结主干参数 Θ_frozen、多模态分词器 Tokenizer、注意力掩码生成器 MaskGen、四头 Head_π/Head_V/Head_W/Head_A
+输入：多模态观测 (v_t, l_t, p_t, g_t)、动作历史 a_hist、上下文 C_t
+ 1: x ← Tokenizer(v_t, l_t, p_t, g_t, a_hist, C_t)            // 统一 Token 化，形状 (N, d)
+ 2: M ← MaskGen(x)                                             // 生成混合注意力掩码
+ 3: h ← Transformer_Θ(x, M)                                    // 单一前向，共享注意力
+ 4: h_act ← h[act_indices]                                     // 动作 Token 位置隐状态
+ 5: h_cls ← h[cls_index]                                       // CLS Token 隐状态
+ 6: h_vis ← h[vis_indices]                                     // 视觉 Token 隐状态
+ 7: h_lang ← h[lang_indices]                                   // 语言 Token 隐状态
+ 8: a_chunk ← Head_π(h_act)                                    // 动作分块预测
+ 9: α_chunk ← ConfHead(h_act)                                  // 分块置信度
+10: V ← Head_V(h_cls)                                           // 价值估计
+11: ŷ ← Head_W(h_vis)                                           // 世界模型预测下一帧
+12: s_sem ← Head_A(h_lang)                                      // 语义对齐输出
+13: unibot_guard.verify(α_chunk, V, s_sem)                      // 统一模型保险丝
+14: return a_chunk, α_chunk, c_chunk, V, ŷ, s_sem
+输出：动作分块、分块置信度、分块证书、价值、世界模型预测、语义向量
 ```
 
-### 算法 A27：DemoGuard（演示数据引导，启动时 + 定期分布监控）
+### 算法 A30：HDMOGuard（异构数据配比优化，离线双层 + 在线漂移监控）
 
 ```
-状态：演示数据集 D_demo、去噪器 Denoise、BC 初始化器 BC_Init、分布监控器 DistMonitor、种子标志 demo_seeded
-输入：离线演示轨迹、在线状态分布
-// 启动时（一次性）
- 1: D_clean ← Denoise(D_demo)                                  // 去噪：动作平滑、异常值剔除、语义一致性检查
- 2: π_VLA^init ← BC_Init(D_clean)                              // 行为克隆初始化 VLA 策略头
- 3: k_demo ← (τ=0, ξ=D_clean.traj, C=D_clean.constraints, v=0, reliability=1.0, source=demo)
- 4: K_ST ← K_ST ∪ {k_demo}；demo_seeded ← true                 // 注入 K_ST 作为版本 0 种子
-// 定期监控（每 10 s）
- 5: shift ← DistMonitor.current_vs_demo(State_dist)            // 当前状态分布 vs 演示分布
- 6: if shift > τ_dist: trigger_alert('演示分布漂移')；demo_guard.trip ← true
- 7: return demo_seeded, shift, demo_guard.trip
-输出：种子标志、分布偏移度、熔断标志
+状态：五源数据集 {D_sim, D_real, D_demo, D_web, D_human}、配比参数 α ∈ R^5、验证集 D_val、
+     双层优化器 BilevelOpt、漂移检测器 DriftDetect、配比向量 w = Softmax(α)
+// 离线预训练阶段（双层优化）
+ 1: for epoch in 1..E_outer:
+        // 内层：固定 w，训练模型
+        Θ* ← argmin_Θ Σ_i w_i L_i(Θ) + λ L_align^data(Θ)       // 分布对齐正则
+        // 外层：固定 Θ*，更新 w
+        g_α ← ∇_α L_val(Θ*(α))                                 // 隐式梯度（Neumann 级数近似）
+        α ← α - η_α g_α
+        w ← Softmax(α)
+        log('HDMO epoch', epoch, 'w=', w, 'val_loss=', L_val(Θ*))
+ 2: return Θ*, w_opt
+
+// 在线部署阶段（每 10 min 监控一次）
+ 3: shift_i ← DriftDetect.current_vs_pretrain(D_i) for each i  // 各源分布 vs 预训练时分布
+ 4: if max(shift_i) > τ_hdmo:
+        hdmo_guard.trip ← true
+        trigger_alert('数据配比漂移，建议重新离线优化')
+ 5: return w_opt, shift_i, hdmo_guard.trip
+输出：最优配比向量、各源漂移度、熔断标志
 ```
 
-### 算法 A28：ChunkGuard（动作分块分层规划，高层 1-2 Hz + 低层 100 Hz）
+### 算法 A31：ICFGuard（上下文少样本适应，部署时构造 + 合法性校验）
 
 ```
-状态：高层策略 π_high、低层策略 π_low、分块长度 H、历史窗口 H_hist、置信度头 ConfHead、分块阈值 τ_chunk
-输入：观测历史 O_hist、目标语义 s_goal、当前观测 o_t、当前分块索引 idx
-// 高层（每 T_chunk 步触发）
- 1: if t mod T_chunk == 0:
-        (a_chunk, logits) ← π_high(O_hist, s_goal)             // Transformer 输出分块动作序列
-        α_chunk ← ConfHead(logits)                             // 分块置信度
-        if α_chunk < τ_chunk: a_chunk ← SafeChunk()；chunk_guard.trip ← true
-        chunk_buffer ← a_chunk；idx ← 0
-// 低层（每 100 Hz 步执行）
- 2: a_t ← π_low(o_t, chunk_buffer[idx])                        // 低层执行器展开，支持残差修正
- 3: idx ← idx + 1
- 4: if idx ≥ H: chunk_buffer ← ∅                               // 分块耗尽，等待下一高层决策
- 5: return a_t, α_chunk, chunk_guard.trip
-输出：当前动作 a_t、分块置信度 α_chunk、熔断标志
+状态：上下文模板库 TemplateLib、分词器 Tokenizer、合法性校验器 ValidityCheck、异常检测器 AnomalyDetect
+输入：任务描述 τ_task、少量演示 D_demo^few (K≤10)、目标状态 s_goal、本体描述 p_new(可选)
+// 构造上下文（每新任务/新指令触发）
+ 1: C_tokens ← []                                             // 上下文 Token 序列
+ 2: C_tokens.append(Tokenizer.task_token(τ_task))             // 任务描述 Token
+ 3: for (o_k, a_k) in D_demo^few:                             // 少量演示展开
+        C_tokens.extend(Tokenizer.demo_tokens(o_k, a_k))
+ 4: C_tokens.append(Tokenizer.goal_token(s_goal))             // 目标 Token
+ 5: if p_new provided: C_tokens.append(Tokenizer.embodiment_token(p_new))  // 跨本体
+ 6: C ← Concat(C_tokens)                                      // 完整上下文
+ 7: if not ValidityCheck(C): icfa_guard.trip ← true; C ← C_safe  // 合法性校验
+ 8: return C
+
+// 在线推理时（每高层决策步，由 UniBot.Forward 调用）
+ 9: x ← Tokenizer(v_t, l_t, p_t, g_t, a_hist, C)             // 拼接上下文
+10: // UniBot 单一前向（见 A29）
+11: // 运行时异常监控
+12: if AnomalyDetect(a_chunk, V, s_sem): icfa_guard.trip ← true; fallback()
+13: return icfa_guard.trip
+输出：上下文 Token 序列、合法性标志、运行时熔断标志
 ```
 
-## 1. 集合与模型规格（第 12 轮增量）
+## 1. 集合与模型规格（第 13 轮增量）
 
-**多语言语义层规格**：
+**统一机器人基础模型规格**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| 语言识别 | LangID (fastText / Whisper) | 支持 50+ 语言，<10 ms |
-| 多语言编码器 | XLM-R / mT5 共享骨干 + 语言适配器 | 参数共享，语言特定适配器 <5% |
-| 语义投影 | 线性投影头 → 统一语义空间 S_uni (dim=512) | 跨语言对齐损失训练 |
-| 零样本泛化 | 语言族迁移 + 原型检索 | 未见语言回退到语言族原型 |
+| 主干架构 | Transformer (L=48, d=4096, h=32, MLP=4d) | 约 1.2B 参数，合并原 7+ 网络 |
+| 多模态 Token | 视觉 Patch(14×14, 256)、语言(128)、本体(32)、目标(16)、动作历史(50) | 总序列长 ≤ 512 |
+| 注意力掩码 | 混合模式：视觉/语言/状态/目标双向、动作因果、上下文前缀全可见 | 支持因果推理+双向编码 |
+| 输出头 | π_chunk(动作分块)、V(价值)、W(世界模型)、A(语义对齐) | 共享主干，独立轻量头 |
+| 部署格式 | ONNX + TensorRT INT8 量化 | 单前向 ≈ 8 ms @ A100 |
+| 预训练目标 | L_act + L_val + L_world + L_sem + L_icl + L_align^data | 六重损失联合优化 |
 
-**演示数据引导层规格**：
-
-| 项 | 规格 | 说明 |
-|---|---|---|
-| 演示采集 | 遥操作 / 影子模仿 / VR | 任务级轨迹，含语义标签 |
-| 去噪管线 | Savitzky-Golay 平滑 + IsolationForest 异常检测 + 语义一致性校验 | 自动化质控 |
-| 种子注入 | K_ST 版本 0，reliability=1.0，source=demo | 最高优先级，冲突解决时保留 |
-| 策略初始化 | BC (Behavior Cloning) + 少量 RL 微调 | VLA 策略头冷启动 |
-
-**动作分块分层规格**：
+**异构数据配比优化规格**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| 高层频率 | 1-2 Hz (T_chunk = 50-100 步) | Transformer 编码历史观测 |
-| 低层频率 | 100 Hz (继承) | 残差策略展开执行 |
-| 分块长度 | H = 50-100 (自适应) | 任务复杂度自适应 |
-| 置信度头 | MLP on logits → α_chunk ∈ [0,1] | 低置信度触发重规划 |
-| 历史窗口 | H_hist = 10-20 步 | 多模态观测编码 |
+| 五源数据 | Sim(10M)、Real(10K)、Demo(1K)、WebVid(100M)、HumanVid(1M) | 规模跨 4 个数量级 |
+| 配比参数 | α ∈ R^5，w = Softmax(α) ∈ Δ^4 | 可学习、可微 |
+| 双层优化 | 内层 SGD(Θ)、外层 Adam(α)，隐式梯度 Neumann 近似 K=5 | 每外层步 5 内层步 |
+| 分布对齐 | MMD(RBF kernel) 在共享 CLS 特征空间 | 强制五源特征对齐 |
+| 在线监控 | 每 10 min 计算各源 Wasserstein 距离 vs 预训练分布 | 漂移超阈值触发重优化告警 |
 
-## 2. 符号表（第 12 轮新增）
+**上下文少样本适应规格**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 上下文模板 | 任务描述(32) + K×演示(每 64) + 目标(16) + 本体(32, 可选) | 总长 ≤ 512，留空间给观测 |
+| 演示数 K | 0 (零样本) ~ 10 (少样本) | K=0 仅任务+目标，K≥1 注入演示 |
+| 跨本体 Token | URDF 编码 + 关节限位 + 传感器配置 → 32 维 | 预训练时已见过多本体 |
+| 部署模式 | 冻结 Θ，仅构造 C 即刻推理 | 零梯度更新，毫秒级适应 |
+| 合法性校验 | Token 长度、数值范围、语义一致性、异常模式检测 | 防御提示注入 |
+
+## 2. 符号表（第 13 轮新增）
 
 | 符号 | 定义 | 取值范围 |
 |---|---|---|
-| $\mathcal{S}_{uni}$ | 统一语义空间 | $\mathbb{R}^{512}$ |
-| $\mathrm{LangID}(\cdot)$ | 语言识别器 | $\{lang_1, ..., lang_L\}$ |
-| $\mathrm{MultiEnc}_{lang}$ | 语言特定编码器 | 共享骨干 + 适配器 |
-| $\mathrm{SemProj}$ | 语义投影头 | $\mathbb{R}^{d_{enc}} \to \mathbb{R}^{512}$ |
-| $\mathcal{L}_{align}$ | 跨语言对齐损失 | 对比学习 + 正交正则 |
-| $c_{sem}$ | 语义置信度 | $[0,1]$ |
-| $\mathcal{D}_{demo}$ | 演示数据集 | $\{(o,a,l,\phi)\}^T$ |
-| $k_{demo}$ | 演示种子条目 | $v=0, reliability=1.0$ |
-| $\pi_{\theta}^{VLA}$ | VLA 策略 | BC 初始化 + RL 微调 |
-| $\pi_{high}$ | 高层分块策略 | Transformer, 1-2 Hz |
-| $\pi_{low}$ | 低层执行策略 | 残差 MLP, 100 Hz |
-| $\mathbf{a}_{chunk}$ | 动作分块序列 | $\mathcal{A}^H$ |
-| $H$ | 分块长度 | $50-100$ |
-| $\alpha_{chunk}$ | 分块置信度 | $[0,1]$ |
-| $T_{chunk}$ | 高层决策周期 | $0.5-1.0$ s |
-| $\mathrm{ml\_guard}$ | 多语言保险丝 | 节点 |
-| $\mathrm{demo\_guard}$ | 演示数据保险丝 | 节点 |
-| $\mathrm{chunk\_guard}$ | 动作分块保险丝 | 节点 |
-| $\mathrm{trip}_{ml}$ | 多语言熔断 | $\{0,1\}$ |
-| $\mathrm{trip}_{demo}$ | 演示数据熔断 | $\{0,1\}$ |
-| $\mathrm{trip}_{chunk}$ | 分块熔断 | $\{0,1\}$ |
+| $f_\Theta$ | UniBot 统一主干 | Transformer, 1.2B 参数 |
+| $\mathbf{x}$ | 多模态 Token 序列 | $\mathbb{R}^{N \times d}, N\leq512$ |
+| $\mathbf{M}$ | 混合注意力掩码 | $\{0,1\}^{N \times N}$ |
+| $\mathrm{Head}_\pi$ | 动作分块头 | $\mathbb{R}^{d} \to \mathcal{A}^H$ |
+| $\mathrm{Head}_V$ | 价值头 | $\mathbb{R}^{d} \to \mathbb{R}$ |
+| $\mathrm{Head}_W$ | 世界模型头 | $\mathbb{R}^{d} \to \hat{o}$ |
+| $\mathrm{Head}_A$ | 语义对齐头 | $\mathbb{R}^{d} \to \mathcal{S}_{uni}$ |
+| $\mathcal{D}_{sim/real/demo/web/human}$ | 五源数据集 | 异构分布 |
+| $\boldsymbol{\alpha}$ | 配比对数几率参数 | $\mathbb{R}^5$ |
+| $\mathbf{w}$ | 配比权重向量 | $\Delta^4$ (单纯形) |
+| $\mathcal{L}_{align}^{data}$ | 分布对齐正则 (MMD) | $\mathbb{R}_{\ge0}$ |
+| $C$ | 上下文 Token 序列 | $\mathbb{R}^{N_C \times d}$ |
+| $\mathcal{L}_{icl}$ | 上下文学习损失 | 交叉熵/动作 MSE |
+| $\mathrm{Tok}_{task/demo/goal/embodiment}$ | 上下文分词器 | 文本/轨迹/状态/URDF → Token |
+| $\mathrm{unibot\_guard}$ | 统一模型保险丝 | 节点 |
+| $\mathrm{hdmo\_guard}$ | 配比优化保险丝 | 节点 |
+| $\mathrm{icfa\_guard}$ | 上下文学习保险丝 | 节点 |
+| $\mathrm{trip}_{unibot}$ | 统一模型熔断 | $\{0,1\}$ |
+| $\mathrm{trip}_{hdmo}$ | 配比漂移熔断 | $\{0,1\}$ |
+| $\mathrm{trip}_{icfa}$ | 上下文异常熔断 | $\{0,1\}$ |
 
 ## 3. 复杂度分析
 
 | 模块 | 时间 | 空间 | 部署 |
 |---|---|---|---|
-| 多语言网关 A26 | LangID O(1) + 编码 O(L_seq·d) ≈ 3 ms | 共享骨干 + 适配器 ≈ 50 MB | 每指令触发 |
-| 演示引导 A27 | 离线 BC O(T_demo·d)；在线监控 O(1) | 演示数据集 ≈ 100 MB | 启动一次 + 10 s 监控 |
-| 动作分块 A28 | 高层 O(H_hist·d^2) ≈ 5 ms (1-2 Hz)；低层 O(d) ≈ 0.1 ms (100 Hz) | π_high ≈ 30 MB, π_low ≈ 5 MB | 分层部署 |
-| ST-GR-CO 原有 | 继承 ≈ 2.05 ms | 继承 | 100 Hz / 1 Hz |
+| UniBot 主干 A29 | 单前向 O(N²d) ≈ 8 ms (N=512, d=4096) | 1.2B 参数 ≈ 4.8 GB (FP16) | 1-2 Hz 高层决策 |
+| HDMO 离线 A30 | 双层优化 ≈ 2000 GPU-hr (一次性) | 五源数据 ≈ 5 TB | 离线预训练阶段 |
+| HDMO 在线 A30 | 漂移监控 O(1) ≈ 0.1 ms / 10 min | 配比向量 5×4 bytes | 后台监控 |
+| ICFA A31 | 上下文构造 O(K) ≈ 0.5 ms | 模板库 ≈ 10 MB | 每新任务/指令触发 |
+| ML-DE-AC 原有 | 继承 ≈ 2.23 ms | 继承 | 100 Hz / 1 Hz |
 
-**每周期新增实时延迟（均摊）**：多语言编码（指令频率低，均摊 ≈ 0.05 ms）+ 演示监控（10 s 一次，均摊 ≈ 0.01 ms）+ 高层分块推理（1-2 Hz，均摊 ≈ 0.12 ms） → **+0.18 ms 均摊**；总计 ≈ **2.23 ms < 20% 截止 (10 ms @ 100 Hz)**。
+**每周期新增实时延迟（均摊）**：UniBot 主干前向替代原多网络推理（净增 ≈ +0.15 ms，因合并消除重复编码）+ HDMO 监控均摊 ≈ 0.01 ms + ICFA 上下文构造均摊 ≈ 0.06 ms → **+0.22 ms 均摊**；总计 ≈ **2.45 ms < 20% 截止 (10 ms @ 100 Hz)**。
 
-## 4. 正确性论证（命题 95–98）
+## 4. 正确性论证（命题 99–102）
 
-**命题 95（多语言语义网关的跨语言对齐与零样本泛化）**：(i) $\mathcal{L}_{align}$ 最小化平行语料中同义指令的语义向量余弦距离，最大化正交正则保证语言无关性；(ii) 统一语义空间 $\mathcal{S}_{uni}$ 中，同义指令跨语言映射到邻近区域（余弦相似度 ≥ τ_align）；(iii) 未见语言经语言族适配器迁移，原型检索回退保证语义落地不失败。**多语言指令零样本映射到统一动作约束空间，语义网关真正开放语言。**
+**命题 99（统一主干的多模态特征对齐与梯度共享）**：(i) 统一 Token 序列化将视觉/语言/动作/状态/目标映射到共享残差流，共享注意力层实现跨模态信息交换；(ii) 混合注意力掩码保证因果动作预测不泄露未来、双向编码充分融合上下文；(iii) 六重损失联合优化迫使主干学习通用的机器人物理/语义/几何先验，而非模态特定特征。**单一主干消除模块间梯度割裂，涌现跨模态推理与跨任务迁移能力。**
 
-**命题 96（演示数据引导的种子优先级与分布监控）**：(i) 演示种子 $k_{demo}$ 注入 K_ST 版本 0，reliability=1.0，冲突解决时优先保留，保证冷启动即有高质量轨迹；(ii) BC 初始化 $\pi_{\theta}^{VLA}$ 在演示分布上收敛，少样本即可部署；(iii) DistMonitor 实时计算当前状态分布与演示分布的 Wasserstein 距离/ KL 散度，偏移超阈值触发 demo_guard.trip，防止分布漂移导致策略失效。**演示数据作为高可信先验种子与分布锚点，冷启动可用、漂移可控。**
+**命题 100（异构数据配比双层优化的最优性与负迁移消除）**：(i) 双层目标 $\min_{\mathbf{w}} \mathcal{L}_{val}(f_{\Theta^*(\mathbf{w})})$ 直接优化下游验证性能，而非代理损失；(ii) 隐式梯度 $\nabla_{\mathbf{w}} \mathcal{L}_{val}$ 精确捕获配比权重对验证损失的影响，避免启发式调参；(iii) 分布对齐正则 $\mathcal{L}_{align}^{data}$ 强制五源特征在共享空间对齐，消除分布偏移导致的负迁移；(iv) 在线漂移监控保证部署期数据分布与预训练假设一致。**配比可学、可微、自适应，实现异构数据正迁移最大化、负迁移最小化。**
 
-**命题 97（动作分块分层规划的时序一致性与置信度回退）**：(i) 高层 π_high 以 T_chunk 频率输出分块 $\mathbf{a}_{chunk}$，低层 π_low 100 Hz 展开执行，分块边界处动作连续性由残差策略保证；(ii) 置信度头 ConfHead 基于 logits 校准输出 α_chunk，α_chunk < τ_chunk 触发重规划（SafeChunk），避免低置信分块执行；(iii) TrustLadder 集成 α_chunk 作为新维度，分块置信度低时 Δt_t 增大触发 dc_guard.failover。**高低层时序解耦、置信度门控、回退机制完备，分层规划安全可控。**
+**命题 101（上下文少样本适应的零样本泛化与跨本体迁移）**：(i) ICL 预训练目标 $\mathcal{L}_{icl}$ 显式训练模型从上下文 Token 条件化预测动作，涌现上下文学习能力；(ii) 部署时冻结 $\Theta$，仅构造 $C$ 即刻推理，实现零梯度更新适应；(iii) 跨本体 Token $\mathbf{p}_{new}$ 在预训练中已参与多本体联合训练，新本体仅需少量演示对齐动作空间。**冻结主干、上下文即配置、零样本跨任务、少样本跨本体，适应周期从周降为秒。**
 
-**命题 98（十二闸单调收缩与级联降级安全）**：U_exec = U_L0 ∩ L1 ∩ U_pose ∩ U_instr^geo ∩ U_L2^conf ∩ … ∩ C_geo ∩ … ∩ U_instr^ml ∩ U_chunk，新增 ml_guard（语义置信度门控）、demo_guard（分布漂移门控）、chunk_guard（分块置信度门控），各闸均导致 U_exec 收缩或 τ_safe=0；K_ST 含演示种子 v=0，降级时仍有高质量先验；MLSG 语义置信度低回退原型；分块熔断回退 SafeChunk。**十二闸正交、单调，降级不降安全，级联故障链可控。**
+**命题 102（十五闸单调收缩与基础模型级联安全）**：U_exec = … ∩ U_instr^ml ∩ U_chunk ∩ U_unibot ∩ U_hdmo ∩ U_icfa，新增 unibot_guard（主干输出一致性/置信度门控）、hdmo_guard（配比漂移门控）、icfa_guard（上下文合法性/运行时异常门控），各闸均导致 U_exec 收缩或 τ_safe=0；UniBot 单一前向消除模块间不一致；HDMO 离线最优配比 + 在线漂移监控双重保障；ICFA 上下文合法性校验 + 运行时异常检测双重防御。**十五闸正交、单调，降级不降安全，基础模型级联故障链可控。**
 
 ## 5. 实验设计
 
-**平台**：继承 R11 全部 + **多语言指令生成器**（50+ 语言、方言、口语、代码混合、对抗扰动）、**演示数据采集站**（遥操作 + VR + 影子模仿、自动去噪管线）、**动作分块基准套件**（长时程任务：整理房间 20 min、组装家具 30 min、多阶段烹饪 15 min）+ 硬件实机（UR5e + Allegro Hand + RealSense ×N + ROS 2）。
+**平台**：继承 R12 全部 + **千卡 GPU 集群预训练**（H100×1024）、**异构数据湖**（Sim/Real/Demo/WebVid/HumanVid 完整版）、**多本体实机矩阵**（UR5e/Franka/Allegro/Shadow/Unitree H1/自研 6DoF 臂 + 多款灵巧手）、**上下文攻击测试平台**（提示注入/越狱/分布外上下文）。
 
 **任务**：
-- T1–T22：继承 R11；
-- T23（新增多语言）：50 语言指令零样本成功率、语义对齐余弦相似度、未见语言回退率；
-- T24（新增演示）：演示种子下冷启动样本效率（K-shot 曲线）、分布漂移检测召回率、投毒鲁棒性；
-- T25（新增分块）：长时程任务成功率、分块边界动作连续性 (Jerk)、高层决策频率 vs 任务性能权衡。
+- T1–T25：继承 R12；
+- T26（新增统一模型）：UniBot 单模型 vs 7+ 独立模块在 50 任务上的参数量/延迟/性能对比；
+- T27（新增配比优化）：HDMO 自动配比 vs 固定比例 vs 手工调优在下游任务上的最终性能；
+- T28（新增上下文学习）：K-shot (K=0,1,5,10) 适应新任务/新本体成功率、适应时间；
+- T29（新增综合压力）：十五闸并发触发下的级联降级安全性、任务完成率。
 
-**K-shot 曲线**：继承维度 + 新增 **语言数 L ∈ {1, 5, 10, 20, 50}**、**演示轨迹数 N_demo ∈ {0, 5, 10, 20, 50}**、**分块长度 H ∈ {20, 50, 100, 200}**、**高层频率 f_high ∈ {0.5, 1, 2, 5} Hz**。
+**K-shot 曲线**：继承维度 + 新增 **预训练数据规模 ∈ {1%, 10%, 100%}**、**配比优化轮数 ∈ {0, 5, 10, 20}**、**上下文演示数 K ∈ {0, 1, 5, 10, 20}**、**本体数 ∈ {1, 3, 5, 10}**。
 
 **基线**：
-- B0–B35：继承 R11；
-- B36 = ML-DE-AC 去多语言（单语退化）；
-- B37 = ML-DE-AC 去演示种子（随机初始化）；
-- B38 = ML-DE-AC 去动作分块（单层 100 Hz）；
-- B39 = ML-DE-AC 去分块置信度回退；
-- B40 = ML-DE-AC 完整。
+- B0–B40：继承 R12；
+- B41 = UF-HD-IC 去统一主干（保留 7+ 独立模块）；
+- B42 = UF-HD-IC 去配比优化（固定 1:1:1:1:1）；
+- B43 = UF-HD-IC 去上下文学习（需微调适应）；
+- B44 = UF-HD-IC 去分布对齐正则；
+- B45 = UF-HD-IC 去跨本体预训练；
+- B46 = UF-HD-IC 完整。
 
-**指标**：继承 R11 全部 + 新增：**多语言零样本成功率**、**语义对齐余弦相似度**、**未见语言回退率**、**冷启动样本效率 (AUC)**、**演示分布漂移检测 F1**、**演示投毒鲁棒性 (ASR 下降率)**、**长时程任务成功率**、**分块边界 Jerk 峰值**、**高层决策频率-性能帕累托前沿**、**十二闸联合 trip 率**。
+**指标**：继承 R12 全部 + 新增：**统一模型参数量压缩比**、**推理延迟对比**、**五源配比最优解收敛曲线**、**验证集性能随配比变化热力图**、**K-shot 适应成功率曲线**、**跨本体零样本成功率**、**上下文攻击鲁棒性 (ASR)**、**十五闸联合 trip 率**、**级联降级安全违规数**。
 
-**消融**：C26（去跨语言对齐 / 去语言识别 / 去原型回退）、C27（去去噪 / 去 BC 初始化 / 去分布监控）、C28（去高层 Transformer / 去置信度头 / 去残差低层 / 去 TrustLadder 集成）逐项关闭；L、N_demo、H、f_high 扫描。
+**消融**：C29（去共享主干 / 去混合掩码 / 去六重损失 / 去世界模型头）、C30（去双层优化 / 去隐式梯度 / 去分布对齐 / 去在线监控）、C31（去 ICL 预训练 / 去任务 Token / 去演示 Token / 去本体 Token / 去合法性校验）逐项关闭；预训练规模、配比轮数、K、本体数扫描。
 
 **预注册假设**：
-- H1⁕：T23 下 B40 50 语言零样本成功率 ≥ 90%，语义对齐余弦相似度 ≥ 0.85，未见语言回退率 ≤ 5%；
-- H2⁕：T24 下 B40 冷启动 N_demo=10 即达随机初始化 50 轨迹性能，分布漂移检测 F1 ≥ 0.95，投毒 ASR 下降 ≤ 3%；
-- H3⁕：T25 下 B40 长时程任务成功率 ≥ 92%，分块边界 Jerk 峰值 ≤ 1.5×单层基线，H=100/f_high=1Hz 在帕累托前沿；
-- H4⁕：四重并发下（未见语言 + 演示漂移 + 分块低置信 + 云端失效）B40 仍能经十二闸降级完成安全执行，任务成功率 ≥ 88%；
-- H5⁕：全流程 fallback 触发率 ≤ 3%，每周期总延迟 ≤ 2.23 ms，十二闸全链路安全违规 = 0。
+- H1⁕：T26 下 B46 单模型参数量 ≤ 原 7+ 模块总量 60%，推理延迟 ≤ 原流水线 50%，50 任务平均成功率 ≥ 原流水线 +3%；
+- H2⁕：T27 下 B46 HDMO 自动配比在验证集上比固定比例提升 ≥ 5%，比手工调优提升 ≥ 2%，配比权重收敛到 Real/Demo 权重显著 > Sim；
+- H3⁕：T28 下 B46 K=0 零样本新任务成功率 ≥ 75%，K=5 少样本 ≥ 90%，K=10 ≥ 95%，适应时间 ≤ 1 s（含上下文构造）；
+- H4⁕：T28 跨本体 (5→1 新本体) K=10 成功率 ≥ 85%，K=0 零样本 ≥ 60%；
+- H5⁕：T29 十五闸并发触发下 B46 任务成功率 ≥ 85%，安全违规 = 0，全流程 fallback 触发率 ≤ 2%；
+- H6⁕：全流程每周期总延迟 ≤ 2.45 ms，十五闸全链路安全违规 = 0。
 
 ## 6. 风险表
 
 | 风险 | 触发条件 | 监控指标 | 缓解 |
 |---|---|---|---|
-| 多语言语义偏移 | 低资源语言编码退化、对齐损失收敛不全 | 语义置信度 c_sem、对齐余弦相似度、原型回退率 | 语言族原型库扩充、对齐损失持续在线微调、置信度阈值自适应 |
-| 演示数据投毒 | 恶意演示轨迹注入、动作标签错误、分布偏移攻击 | 分布偏移度、种子轨迹一致性校验、BC 损失异常 | 多源演示交叉验证、IsolationForest 异常检测、种子版本隔离 |
-| 动作分块时序失配 | 高低层频率不同步、分块边界动作突变、置信度校准失效 | 分块边界 Jerk、α_chunk 校准误差 (ECE)、重规划率 | 时间戳同步机制、残差平滑过渡、温度缩放校准置信度 |
-| 语言识别误判 | 代码混合/方言/短指令识别错误 | LangID 准确率、语义置信度分布 | 多模态语言识别（文本+音频）、短指令回退字典 |
-| 演示分布漂移未检测 | 缓慢漂移、高维状态空间距离估计偏差 | Wasserstein 距离估计误差、漂移检测延迟 | 集成多种距离度量、滑动窗口统计、人工复核触发 |
-| 十二闸共谋失效 | 语义偏移+演示漂移+分块失稳+云端失效+几何化失效+时空同步失效 | 联合 trip 标志、级联故障路径 | 分层熔断优先级、硬件 L0 通道最终兜底、形式化验证闸逻辑 |
+| 多模态特征冲突/崩塌 | 视觉/语言/动作梯度方向对抗、共享层特征方差坍缩 | 模态间梯度余弦相似度、特征方差、注意力熵 | 梯度手术、模态特定适配器、损失权重动态平衡、特征正交正则 |
+| HDMO 双层优化局部最优 | 配比权重塌缩到单一源、隐式梯度估计偏差大、验证集代理失效 | 配比权重分布熵、内外层损失曲线、验证集相关性 | 多初始化重启、Entropy 正则防塌缩、大批量验证集、元学习初始化 α |
+| 上下文提示注入攻击 | 恶意构造上下文劫持动作输出、越狱模板、分布外上下文 | 上下文合法性校验失败率、运行时动作异常分数 | 严格 Token 长度/数值/语义校验、上下文沙箱隔离、异常检测器集成 |
+| ICL 幻觉动作 | 分布外任务/上下文导致模型输出合理但错误的动作 | 动作分布 OOD 分数、价值头 V 与实际回报偏差 | 价值头一致性检查、低置信度回退 SafeChunk、人工确认阈值 |
+| 跨本体适应负迁移 | 新本体动作空间差异大、预训练本体覆盖不足 | 跨本体零样本成功率、少样本收敛曲线 | 扩充预训练本体多样性、本体 Token 增强、残差适配器微调 |
+| 十五闸共谋失效 | 特征崩塌+配比失效+上下文失控+云端失效+几何化失效+时空同步失效 | 联合 trip 标志、级联故障路径、U_exec 体积收缩速度 | 分层熔断优先级、硬件 L0 通道最终兜底、形式化验证闸逻辑、冗余独立验证 |
 
 ## 7. 当前最大风险
 
-**多语言语义网关的跨语言对齐若在低资源语言上退化，会导致指令语义偏移级联放大；演示数据引导若遭投毒或分布偏移，会污染 K_ST 种子并误导策略初始化；动作分块的高低层时序失配若频发，会导致分块边界处动作突变、执行器跟踪失稳，三重风险叠加时「语义偏移→错误种子→分块失稳」形成级联故障链，十二闸单调收缩可能失效。**
+**统一主干若在五源异构数据上出现「模态冲突」（视觉特征主导语言、动作分布模式碰撞），会导致共享注意力层梯度方向对抗、特征崩塌；HDMO 双层优化若陷入局部最优（配比权重塌缩到单一源），会失去异构数据互补优势、退化为单源训练；ICFA 上下文学习若对提示词分布敏感（分布外上下文导致幻觉动作），会使得零样本部署不可控，三重风险叠加时「特征崩塌→配比失效→上下文失控」形成基础模型级联故障，十五闸单调收缩可能失效。**
 <!-- ARTIFACT:END -->
