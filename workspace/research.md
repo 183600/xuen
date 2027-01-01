@@ -2,273 +2,297 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 11 轮（灵感词：时空推理 / 抓取规划 / 云端协同）
+# 灵感循环 · UniBot 世界挑战赛 · 第 12 轮（灵感词：多语言支持 / 演示数据 / 动作分块）
 
-> 检索日期：2027-01-01。本轮承接 OV-GEN-MW（第 10 轮，开放词汇语义网关 + 真实世界泛化孪生 + 中间件安全看门狗），在其上叠加「时空推理缓存（把离线轨迹从云端同步到本地，离线推理结果压缩存储在本地时空知识库，支持增量更新 + 版本化冲突解决）、抓取规划几何化（把高维碰撞几何约束从符号化求解下沉到计算几何的刚性体/布料碰撞检测，保证规划几何化保守且可验证）、云端协同容灾（把单点控制从云端下沉到容灾式分布式规划，云端作为备份协同推理节点，局部仍可独立规划）」，合称 **ST-GR-CO**（Spatio-Temporal · Geometric · Collaborative）。**ST-GR-CO 三义：时空可推（离线轨迹同步与本地缓存，局部规划可回溯查义态态）、几何可规划（碰撞约束几何化，规划几何化保守）、协同可容（云端备份协同，双层容灾）。
+> 检索日期：2027-01-01。本轮承接 ST-GR-CO（第 11 轮，时空推理离线缓存 + 抓取规划几何化 + 云端协同容灾），在其上叠加「多语言语义网关（把开放词汇映射从单语扩展到跨语言对齐，支持语言识别 + 统一语义空间 + 零样本跨语言泛化）、演示数据引导（把人类演示轨迹作为高质量种子注入本地时空知识库 K_ST，支持小样本策略学习与轨迹去噪）、动作分块分层规划（把 100 Hz 连续控制重构为分层动作分块，时间抽象降低控制频率，提升样本效率与长时程规划能力）」，合称 **ML-DE-AC**（Multi-Lingual · Demo-Driven · Action-Chunked）。**ML-DE-AC 三义：语义可通（多语言零样本跨语言泛化）、知识可种（演示数据做种子，冷启动 K_ST 与小样本策略）、规划可块（动作分块时间抽象，分层规划长时程）。**
 
 ## 0. 一句话判断
 
-**本轮聚焦第 10 轮遗留的「时空不完整、几何约束软验证、云端单点失效」三大风险：第 10 轮的 OV-GEN-MW 把开放词汇、真实世界、中间件安全都做到了，但轨迹推理仍依赖云端、抓取规划的碰撞约束是符号化求解（可能忽略几何细节），且云端是唯一规划协同源。一旦网络中断、碰撞几何模型不准确、或云端失效，安全与规划性都受损。三个灵感词各递来一道闸：时空推理说「离线推理结果必须同步到本地，形成可查的时空知识库」；抓取规划说「碰撞几何约束要下沉到刚性体/布料的精确计算几何，规划几何化保守」；云端协同说「云端是备份，不是单点，局部可独立规划」。**
+**本轮聚焦第 11 轮遗留的「语义单语瓶颈、知识库冷启动、长时程规划频率过高」三大风险：第 11 轮的 ST-GR-CO 解决了离线推理、几何化约束、云端容灾，但语义网关仍假设单语环境（跨语言指令失效）、K_ST 依赖云端同步积累（冷启动慢、无演示先验）、100 Hz 连续控制对长时程任务样本效率低且难以建模时序抽象。三个灵感词各递来一道闸：多语言支持说「语义空间必须跨语言对齐，零样本泛化」；演示数据说「高质量人类演示必须作为 K_ST 种子与策略先验」；动作分块说「控制必须分层分块，时间抽象支撑长时程」。**
 
-## 1.1 直觉与动机：时空推理、抓取规划、云端协同
+## 1.1 直觉与动机：多语言语义、演示数据引导、动作分块分层
 
-第 10 轮 OV-GEN-MW 解决了指令、分布、中间件安全，将安全边界推到「开放词汇映射 + 真实世界边际 + 中间件熔断」三层。然而，实际操作中：
+第 11 轮 ST-GR-CO 将安全边界推到「时空离线可推 + 几何化可规划 + 协同可容」三层。然而，实际部署中：
 
-1. **时空推理不完整：轨迹推理仍过度依赖云端。** 系统依赖云端进行长期轨迹规划与知识积累。若网络中断或云端失效，局部机器人无法获取之前规划的轨迹经验，规划从零开始，效率低下且可能走入未验证的危险路径。直觉：**离线轨迹同步到本地时空知识库，支持增量更新与版本化冲突解决，使得规划可以在无网络情况下回溯查义态态。**
-2. **抓取规划几何约束软验证：碰撞约束是符号化求解，可能忽略几何细节。** 第 10 轮的 HRT 十维状态足以判断「安全/否」的离散裁决，但抓取规划的碰撞检查往往是粗糙的体素网格或符号几何模型。实际操作中，手指/机械臂的刚性体碰撞、布料变形的柔体碰撞可能被简化为离散采样，从而漏判。直觉：**把碰撞几何约束下沉到计算几何的刚性体/布料碰撞检测算法，规划几何化保守，保证几何化后的约束始终包含原始约束。**
-3. **云端协同单点失效：云端是唯一规划协同源。** 当前系统的所有规划协同都依赖一个云端服务器。如果云端宕机、网络延迟严重，或出现数据中心级故障，所有机器人都无法获得协同规划效果，甚至可能因为云端返回的规划过时而引发冲突。直觉：**云端应作为备份协同推理节点，局部规划仍可独立进行。采用双层容灾：云端-局部协同协议，局部规划失败时回退到云端，云端不可用时使用本地知识库。**
+1. **语义单语瓶颈：开放词汇网关仅支持单语。** 第 10 轮的 sem_ground 假设指令语言固定（如仅英语）。真实场景中，用户可能用中文、日语、德语等多语言下达指令，且同一任务的跨语言指令应映射到统一语义空间。直觉：**引入跨语言对齐模块，语言识别 + 多语言编码器 + 统一语义投影，使得 sem_ground 支持零样本跨语言泛化，语义网关真正「开放词汇、开放语言」。**
 
-## 1.2 三个新创新点（C23–C25，叠加 C1–C22）
+2. **知识库冷启动：K_ST 纯靠云端同步积累，无高质量先验。** 第 11 轮的 K_ST 从空开始，依赖云端规划结果同步，早期规划质量差、收敛慢。人类演示数据天然包含专家轨迹、接触丰富、语义明确，是极佳的「种子数据」。直觉：**建立演示数据采集-去噪-注入管线，将演示轨迹作为 K_ST 的高可信种子（v=0 版本），同时用于小样本策略微调（BC/IL），实现冷启动即可用、少样本即收敛。**
 
-- **C23 时空推理离线缓存（Spatio-Temporal Offline Cache）**：引入离线轨迹同步协议，将云端规划结果压缩存储在本地时空知识库 $\mathcal{K}_{ST}$；使用增量同步协议，支持版本化冲突解决（基于时间戳 + 轨迹相似度）；本地规划器可查询 $\mathcal{K}_{ST}$ 获取历史经验轨迹，支持时空回溯查询。
-- **C24 抓取规划几何化（Geometric Grasp Planning）**：在抓取规划中引入刚体碰撞检测（GJK/EPA）与布料变形碰撞（精确几何建模），将符号化碰撞约束下沉为计算几何约束；规划几何化保守：几何化后的约束集 $\mathcal{C}_{geo}$ 满足 $\mathcal{C}_{geo} \subseteq \mathcal{C}_{orig}$，从而保证规划可行性。
-- **C25 云端协同容灾（Cloud-Collaborative Fault Tolerance）**：引入双层容灾架构：云端作为主协同节点，局部机器人集群作为副本；采用强一致性协议（Raft/ Paxos）保证规划决策在云端-局部间一致；云端失效时，局部机器人使用本地 $\mathcal{K}_{ST}$ 独立规划，云端恢复后进行状态同步。
+3. **长时程规划频率过高：100 Hz 连续控制缺乏时序抽象。** 第 11 轮主循环 100 Hz 全频运行，长时程任务（如「整理房间」「组装家具」）动作序列极长，样本效率低、难以学习时序依赖、规划搜索空间爆炸。直觉：**引入动作分块：高层规划器输出动作分块（chunk，如 50-100 步），低层执行器展开执行；时间抽象降低高层决策频率至 1-2 Hz，配合 Transformer 编码历史观测预测动作序列（借鉴 ACT），实现分层规划、长时程建模、样本效率提升。**
 
-## 1.3 与第 10 轮的衔接
+## 1.2 三个新创新点（C26–C28，叠加 C1–C25）
 
-- A1–A24 全部保留，OV-GEN-MW 骨架不动。三处外科手术：① 语义层加时空缓存（sem_ground → 云端同步 + 本地 $\mathcal{K}_{ST}$）；② 规划层加几何化（U_instr → U_instr^geo，几何碰撞约束下沉）；③ 协同层加容灾（mw_guard → dc_guard，双层容灾）。
-- 保险丝家族从七枚扩到九枚（+ st_guard、geo_guard），全部 ACI 同型模板复用——「一切先验都过前置证书 + 反馈保险丝 + 多视角位姿互验 + 开放词汇语义网关 + 真实世界符合边际 + 中间件熔断 + 时空缓存 + 几何化规划 + 云端容灾五闸」。
-- 对抗再升级：R10 三套对抗流 → R11 新增 **时空同步延迟注入**（离线轨迹同步延迟/丢包）、**几何约束逼逃**（碰撞几何模型误差/布料变形误差）、**云端节点失效注入**（杀死云端协同节点、Raft 选举失效）三套对抗流。
-- 能量账本：时空缓存按需压缩同步，几何化规划 O(N_vertices) 级联检测；云端容灾引入 raft 心跳，周期 O(1)。
+- **C26 多语言语义网关（Multi-Lingual Semantic Gateway, MLSG）**：扩展 sem_ground 为多语言管线：LangID(·) → MultiEnc(·) → SemProj(·) → 统一语义空间 $\mathcal{S}_{uni}$；引入跨语言对齐损失 $\mathcal{L}_{align}$，保证同义指令跨语言映射到邻近语义向量；零样本泛化：未见语言经语言族迁移可用。
 
-## 2. 形式化定义（叠加 ATLAS-CODEX + POSE-VIEW-OPEN + OV-GEN-MW 符号）
+- **C27 演示数据引导（Demo-Driven Knowledge Bootstrapping, DDKB）**：演示采集管线 $\mathcal{D}_{demo} = \{(o_t, a_t, l_t)\}_{t=1}^T$；去噪滤波 $Denoise(\mathcal{D}_{demo})$；注入 K_ST 作为版本 0 种子 $k_{demo} = (\tau_0, \xi_{demo}, \mathcal{C}_{demo}, v=0, \text{source}=demo)$；小样本策略微调 $\pi_{\theta} \leftarrow \mathrm{BC}(\mathcal{D}_{demo})$ 初始化 VLA 策略头。
 
-### 2.1 时空推理离线缓存（C23）
+- **C28 动作分块分层规划（Action Chunking Hierarchical Planner, ACHP）**：高层规划器 $\pi_{high}$ 每 $T_{chunk}$ 步输出动作分块 $\mathbf{a}_{chunk} = [a_t, ..., a_{t+H}]$；低层执行器 $\pi_{low}$ 100 Hz 展开执行，支持在线修正；历史观测窗口 $O_{hist}$ 编码进 Transformer，预测分块动作；TrustLadder 集成分块置信度 $\alpha_{chunk}$。
 
-离线轨迹同步与本地知识库：
-$$\mathcal{K}_{ST} = \{k_i\}_{i=1}^{M}, \quad k_i = (\tau_i, \xi_i, \mathcal{C}_i^{traj}, v_i)$$
-其中 $\tau_i$ 为时间戳，$\xi_i$ 为轨迹，$\mathcal{C}_i^{traj}$ 为轨迹约束，$v_i$ 为版本号。增量同步协议：
-$$\Delta \mathcal{K}_{ST} = \mathrm{Sync}(cloud \rightarrow local)$$
-冲突解决：
-$$k_i \leftarrow \arg\max_{k_j \in \mathcal{K}_{ST}: \tau_j = \tau_i} \mathrm{Similarity}(k_j, k_{new})$$
+## 1.3 与第 11 轮的衔接
 
-### 2.2 抓取规划几何化（C24）
+- A1–A25 全部保留，ST-GR-CO 骨架不动。三处外科手术：① 语义层加多语言（sem_ground → MLSG，跨语言对齐 + 统一语义空间）；② 知识层加演示种子（K_ST 初始化注入演示轨迹 v=0 + BC 初始化策略）；③ 规划层加分块分层（100 Hz 单层 → 高层分块 + 低层展开，TrustLadder 加 $\alpha_{chunk}$）。
+- 保险丝家族从九枚扩到十二枚（+ ml_guard、demo_guard、chunk_guard），全部 ACI 同型模板复用——「一切先验都过前置证书 + 反馈保险丝 + 多视角位姿互验 + 开放词汇语义网关 + 真实世界符合边际 + 中间件熔断 + 时空缓存 + 几何化规划 + 云端容灾 + 多语言语义 + 演示数据引导 + 动作分块六闸」。
+- 对抗再升级：R11 三套对抗流 → R12 新增 **跨语言指令扰注入**（未见语言/方言/口语指令、语义对齐攻击）、**演示数据投毒注入**（恶意演示轨迹、动作噪声、语义标签错误）、**动作分块时序失配注入**（分块边界错位、高低层频率不同步、分块长度分布偏移）三套对抗流。
+- 能量账本：多语言编码器共享骨干 + 轻量投影头（参数增量 <5%）；演示数据离线预处理，在线仅注入；动作分块高层 1-2 Hz 决策，低层复用 100 Hz 执行器，**每周期新增均摊延迟 ≈ +0.18 ms**，总计 ≈ **2.23 ms < 20% 截止**。
 
-几何碰撞检测：
-$$\mathcal{C}_{geo} = \{q \in \mathcal{Q}: \neg \mathrm{Collide}(q, \mathcal{O}) \land \mathrm{Collide}_{geo}(q, \mathcal{O}_{rigid}) \land \mathrm{Collide}_{deform}(q, \mathcal{O}_{deform})\}$$
-几何化保守：
-$$\mathcal{C}_{geo} \subseteq \mathcal{C}_{orig}$$
-其中 $\mathrm{Collide}_{geo}$ 为刚体 GJK/EPA 或布料有限元碰撞检测。
+## 2. 形式化定义（叠加 ST-GR-CO + OV-GEN-MW + ATLAS-CODEX + POSE-VIEW-OPEN 符号）
 
-### 2.3 云端协同容灾（C25）
+### 2.1 多语言语义网关（C26）
 
-双层容灾架构：
-$$\mathrm{raft\_state} \in \{leader, follower, candidate\}$$
-本地规划回退：
-$$\mathrm{plan}_{local} = \begin{cases} \mathrm{Plan}(\cdot; \mathcal{K}_{ST}) & \text{若 cloud\_unavailable} \\ \mathrm{Plan}(\cdot; \mathcal{C}_{safe}) & \text{若 geo\_guard.trip} \end{cases}$$
+多语言语义管线：
+$$l_{raw} \xrightarrow{\mathrm{LangID}} lang \xrightarrow{\mathrm{MultiEnc}_{lang}} z_{lang} \xrightarrow{\mathrm{SemProj}} s \in \mathcal{S}_{uni}$$
+跨语言对齐：
+$$\mathcal{L}_{align} = \mathbb{E}_{(l^{(i)}, l^{(j)}) \sim \mathcal{P}_{parallel}} \left[ 1 - \cos(s^{(i)}, s^{(j)}) \right] + \lambda \|\mathrm{MultiEnc}\|_{ortho}$$
+语义网关输出：
+$$(U_{instr}, c_{sem}, lang_{det}) = \mathrm{MLSG}(l_{raw})$$
+
+### 2.2 演示数据引导（C27）
+
+演示数据集：
+$$\mathcal{D}_{demo} = \{(o_t, a_t, l_t, \phi_t)\}_{t=1}^{T_{demo}}$$
+去噪注入 K_ST：
+$$k_{demo} = (\tau_0, \xi_{demo}, \mathcal{C}_{demo}, v=0, \text{reliability}=1.0, \text{source}=demo)$$
+$$\mathcal{K}_{ST} \leftarrow \mathcal{K}_{ST} \cup \{k_{demo}\} \cup \mathrm{CloudSync.pull}()$$
+小样本策略初始化：
+$$\pi_{\theta}^{VLA} \leftarrow \mathrm{argmin}_{\theta} \mathbb{E}_{(o,a)\sim\mathcal{D}_{demo}} \|\pi_{\theta}(o) - a\|^2 + \beta \mathcal{R}(\theta)$$
+
+### 2.3 动作分块分层规划（C28）
+
+高层分块策略：
+$$\mathbf{a}_{chunk} = \pi_{high}(O_{hist}, s_{goal}; \theta_{high}), \quad \mathbf{a}_{chunk} \in \mathcal{A}^{H}$$
+低层执行器：
+$$a_t = \pi_{low}(o_t, \mathbf{a}_{chunk}[t \bmod H]; \theta_{low})$$
+分块置信度：
+$$\alpha_{chunk} = \mathrm{ConfHead}(\pi_{high}(O_{hist})) \in [0,1]$$
+TrustLadder 扩展：
+$$\Delta t_t \leftarrow \mathrm{TrustLadder}(\dots, \alpha_{chunk}, \alpha_{chunk} < \tau_{chunk} \Rightarrow \text{replan})$$
 
 ## 3. 当前最大风险（一句话）
 
-**时空推理离线缓存的同步协议若受网络抖动或冲突解决算法出错，可能导致本地知识库积累错误轨迹；几何化规划的刚体/布料碰撞模型若与真实系统偏差过大，规划几何化保守条件失效；云端容灾的 Raft 选举若因网络分区或节点崩溃卡死，双层容灾可能同时失效，使得「离线缓存 + 几何化 + 本地规划」都基于错误假设工作，导致安全-规划双重失效。**
-
+**多语言语义网关的跨语言对齐若在低资源语言上退化，会导致指令语义偏移级联放大；演示数据引导若遭投毒或分布偏移，会污染 K_ST 种子并误导策略初始化；动作分块的高低层时序失配若频发，会导致分块边界处动作突变、执行器跟踪失稳，三重风险叠加时「语义偏移→错误种子→分块失稳」形成级联故障链，九闸单调收缩可能失效。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 11 轮设计产物（ST-GR-CO：时空推理离线缓存、抓取规划几何化、云端协同容灾，承接 OV-GEN-MW/CODEX/ATLAS/POSE-VIEW-OPEN）
+# 产物区 · 第 12 轮设计产物（ML-DE-AC：多语言语义网关、演示数据引导、动作分块分层规划，承接 ST-GR-CO/OV-GEN-MW/CODEX/ATLAS/POSE-VIEW-OPEN）
 
 ## 0. 算法伪代码
 
-### 算法 18：ST-GR-CO 部署主循环（继承算法 17 骨架，★ 标注本轮增量）
+### 算法 19：ML-DE-AC 部署主循环（继承算法 18 骨架，★ 标注本轮增量）
 
 ```
-输入：OV-GEN-MW 全栈（算法 17），ST-GR-CO 增量（时空缓存 A23、几何规划 A24、云端容灾 A25），
-     政策集 P、账本 D、N 路相机标定、SBOM、E_ov/D_ov、mw_guard
-输出：τ_t^{final}, …, ★cert_t, ★g_twin', ★c_sem, ★U_instr, ★c_geo, ★mw_trip, ★st_trip, ★sbom_t, ★D_t
+输入：ST-GR-CO 全栈（算法 18），ML-DE-AC 增量（多语言网关 A26、演示引导 A27、动作分块 A28），
+     政策集 P、账本 D、N 路相机标定、SBOM、E_ov/D_ov、mw_guard、st_cache、geo_guard、dc_guard
+输出：τ_t^{final}, …, ★cert_t, ★g_twin', ★c_sem, ★U_instr, ★c_geo, ★mw_trip, ★st_trip, ★sbom_t, ★D_t,
+     ★lang_det, ★α_chunk, ★demo_seed_flag
+
+// ── 阶段 0：离线演示数据预处理（部署前一次性）──
+ 0: D_demo ← CollectDemo(任务集)；D_demo ← Denoise(D_demo)        // ★A27
+ 1: π_VLA^init ← BC(D_demo)；K_ST^0 ← {k_demo} ∪ ∅             // ★A27 演示种子 v=0
 
 // ── 阶段 1：会话启动（一次性）──
- 1–17: 同算法 17 第 1–17 行（OV-GEN-MW 启动）  // 原样
-18: st_cache ← STCache.init()；geo_guard ← GeoGuard.init()；dc_guard ← DCGuard.init()  // ★A23/A24/A25
-19: SBOM_0 ← Hash(含 st_cache 配置、geo_guard 参数、dc_guard Raft 配置) 入账本头        // ★增量
+ 1–19: 同算法 18 第 1–19 行（ST-GR-CO 启动）                    // 原样
+20: ml_guard ← MLSG.init()；demo_guard ← DemoGuard.init()；chunk_guard ← ChunkGuard.init()  // ★A26/A27/A28
+21: SBOM_0 ← Hash(含 ml_guard 配置、demo_guard 种子哈希、chunk_guard 分块参数) 入账本头   // ★增量
 
-// ── 阶段 2：部署主循环（100 Hz）──
-★20: if cloud_sync.due(): ΔK ← CloudSync.pull()；st_cache.update(ΔK)  // ★A23
-★21: U_instr^geo = A24.GeometricConstraint(U_instr)；// 几何化碰撞约束下沉      // ★A24
-20: State_t ← EstimateState(·)；d_t ← DriftGuard(·)                                                // 复用
-21: (α_VLA, α_col, α_hc, α_cal, fallback) ← π_HRT(State ⊕ d_t ⊕ L_t ⊕ E/E_cap ... c_sem, c_geo) // ★十维+几何信心
-22: ★l_t_raw ← DDS 接收原始指令；(U_instr, c_sem) ← sem_ground(l_t_raw)                          // 复用
-★23: U_L2 ← A24.GeometricCertify(U_L2 ∩ U_instr^geo)  // ★几何化证书交集
-★24: if dc_guard.cloud_unavailable(): Plan ← st_cache.query(State)；// 云端失效回退             // ★A25
-23: τ_t^{sim} ← D4RTC_Cycle(·; α_VLA, α_col, α_hc)
-24: 每 0.5 s：z_t ← r_ω^{enc}(·)；Δa^{rob} ← A7(·)；λ_t …；Δa^{emb} …                              // 复用
-25: ★x̂_ee^{mv}, Σ_mv, r^{view}, g_view ← MultiViewPoseFuse(·)；★Δ_sim2real ← …  // 复用 ★A19/A23
-26: ★g_twin' ← g_twin·(1−clip(Δ_sim2real/τ_sim2real,0,1))；★m_conf ← Quantile_{1−α}(CalSet)；★U_L2^conf = U_L2 ⊕ m_conf  // 复用
-27: U_L2 ← A16.Certify(·) ∩ A19.PosePermit(·) ∩ U_instr^geo ∩ U_L2^conf                            // ★几何化
-★25: △t_t ← TrustLadder(·)；if △t_t > T_planner: dc_guard.trigger_failover()                      // ★A25
-28: if 新指令 l_t: A13.SemanticFusion(·)；★A22.单向阀检查（只收紧）                                // 复用
-29: if 交互事件 e_t: A14.Fingerprint/LoopDetect                                                      // 复用
-30: 每 1 s：A14.FactorGraphSolve → Δξ 回注 EKF；★T.TwinEnsembleSync1Hz({T^(d)}, State, ξ̂, â)；    // 复用
-★26: 每 1 s：geo_guard.CollideVerify(·)；★st_cache.version_audit()；★dc_guard.raft_heartbeat()       // ★A24/A25
-31: if 接触相: EKFUpdate 吸收 (ξ,a)；节点 m_cur 更新                                                // 复用
-32: 每 1 s：θ ← A15b.DecisionConformal(·)；★大步晋升需 A17.双通 + A21.位姿闸 + A22.语义网关        // 复用
-33: ★mw_guard.Heartbeat(·)；if mw_guard.trip(): τ_t^{final} ← τ_safe=0/低功耗                        // 复用
-★27: if dc_guard.trip(): Plan ← st_cache.emergency_plan(State)；// 云端容灾熔断                     // ★A25
-34: D.append(t, x, l, θ, g_*, m_t, τ_t, 活动集摘要, 预演裁决, SBOM_t)                              // 复用
-35: if 异常: A18.Attribute(·) → 定向纠偏；★探试动作限 L0∩L1∩U_pose∩U_L2^conf∩U_L2^geo 最大边际子集  // ★几何化
-36: (s*, k_eff, info/J) ← π_sched^E(…)；if T_go·ē_worst > E_t − E_rsv: 强制 dock                  // 复用
-37: return τ_t^{final}, …, ★c_sem, ★U_instr^geo, ★c_geo, ★mw_trip, ★st_trip, ★sbom_t, ★D_t
+// ── 阶段 2：部署主循环（100 Hz 低层 / 1-2 Hz 高层）──
+★22: if t mod T_chunk == 0:                                     // ★A28 高层分块决策
+        O_hist ← EncodeHistory(obs_{t-H_hist:t})                // 观测历史窗口编码
+        (a_chunk, α_chunk, c_chunk) ← π_high(O_hist, s_goal)    // Transformer 预测分块动作
+        chunk_guard.verify(a_chunk, α_chunk)                    // 分块保险丝
+        if c_chunk.trip: a_chunk ← a_chunk^{safe}；log('分块熔断回退')
+★23: l_t_raw ← DDS 接收原始指令；(U_instr, c_sem, lang_det) ← MLSG(l_t_raw)  // ★A26 多语言
+★24: ml_guard.verify(lang_det, c_sem)                           // ★多语言保险丝
+24: State_t ← EstimateState(·)；d_t ← DriftGuard(·)                                       // 复用
+25: (α_VLA, α_col, α_hc, α_cal, fallback) ← π_HRT(State ⊕ d_t ⊕ L_t ⊕ E/E_cap ... c_sem, c_geo, α_chunk) // ★十二维
+★26: U_instr^geo = A24.GeometricConstraint(U_instr)           // 复用 ★A24
+26: U_L2 ← A24.GeometricCertify(U_L2 ∩ U_instr^geo)            // 复用
+27: if dc_guard.cloud_unavailable(): Plan ← st_cache.query(State)  // 复用 ★A25
+28: a_t ← π_low(o_t, a_chunk[t mod H])                          // ★A28 低层展开执行
+29: τ_t^{sim} ← D4RTC_Cycle(·; α_VLA, α_col, α_hc, a_t)         // 复用
+30: 每 0.5 s：z_t ← r_ω^{enc}(·)；Δa^{rob} ← A7(·)；λ_t …       // 复用
+31: x̂_ee^{mv}, Σ_mv, r^{view}, g_view ← MultiViewPoseFuse(·)    // 复用
+32: g_twin' ← g_twin·(1−clip(Δ_sim2real/τ_sim2real,0,1))        // 复用
+33: U_L2 ← A16.Certify(·) ∩ A19.PosePermit(·) ∩ U_instr^geo ∩ U_L2^conf  // 复用
+34: △t_t ← TrustLadder(·, α_chunk)；if △t_t > T_planner: dc_guard.trigger_failover()  // ★A28
+35: if 新指令 l_t: MLSG.SemanticFusion(·)；单向阀检查          // ★A26
+36: 每 1 s：geo_guard.CollideVerify(·)；st_cache.version_audit()；dc_guard.raft_heartbeat()  // 复用
+37: ★demo_guard.monitor_distribution_shift()                    // ★A27
+38: if 异常: 探试动作限 L0∩L1∩U_pose∩U_L2^conf∩U_L2^geo 最大边际子集  // 复用
+39: (s*, k_eff, info/J) ← π_sched^E(…)；if T_go·ē_worst > E_t − E_rsv: 强制 dock  // 复用
+40: return τ_t^{final}, …, ★lang_det, ★α_chunk, ★demo_seed_flag, ★ml_trip, ★demo_trip, ★chunk_trip, ★D_t
 ```
 
-### 算法 A23：STCache（时空推理离线缓存，同步触发 + 查询）
+### 算法 A26：MLSG（多语言语义网关，每指令触发）
 
 ```
-状态：本地知识库 K_ST、版本集合 V、同步间隔 T_sync、冲突解决函数 conflict_resolve
-输入：云端增量 Δ_cloud、查询状态 s_query
- 1: △ ← CloudSync.pull()；△ ← △ ∩ (¬K_ST.versioned)  // 只拉新
- 2: for k_new in △:
-      if ∃ k_old ∈ K_ST: timestamps_match(k_new, k_old):
-         K_ST ← K_ST \ {k_old} ∪ {conflict_resolve(k_new, k_old)}
-      else: K_ST ← K_ST ∪ {k_new}
- 3: △t ← CloudSync.latency()；if △t > T_sync: trigger_alert()
- 4: q ← K_ST.query(s_query)；return q.trajectory, q.constraints, q.reliability_score
-输出：查询结果轨迹、约束、可靠性分数
+状态：语言识别器 LangID、多语言编码器集合 {MultiEnc_lang}、语义投影头 SemProj、统一语义空间 S_uni、对齐阈值 τ_align
+输入：原始指令 l_raw
+ 1: lang ← LangID(l_raw)                                       // 语言识别
+ 2: z_lang ← MultiEnc_lang(l_raw)                              // 多语言编码
+ 3: s ← SemProj(z_lang)                                        // 投影到统一语义空间
+ 4: c_sem ← CosineSim(s, S_uni.proto)                          // 语义置信度（与原型相似度）
+ 5: U_instr ← SemanticGround(s)                                // 语义落地 → 动作约束
+ 6: if c_sem < τ_sem: trigger_warning('语义置信度低')
+ 7: return U_instr, c_sem, lang
+输出：指令约束 U_instr、语义置信度 c_sem、检测语言 lang
 ```
 
-### 算法 A24：GeoGuard（抓取规划几何化，每周期 + 关键事件）
+### 算法 A27：DemoGuard（演示数据引导，启动时 + 定期分布监控）
 
 ```
-状态：刚体碰撞模型 O_rigid、布料模型 O_deform、GJK/EPA 检测器、布料 FEM 求解器、保守系数 β_geo ∈ (0,1]
-输入：规划查询 q_query、碰撞目标集 Objects
- 1: C_geo ← {}  // 几何化约束集合
- 2: for o in Objects:
-      if o.type == 'rigid':
-         collide ← GJK_EPA_Detect(q_query.manipulator, o.geometry)
-         if collide: C_geo ← C_geo ∪ {q: no_collision(q, o)}
-      elif o.type == 'deform':
-         collide ← FEM_Collide(q_query.hand, o.fem_state)
-         if collide: C_geo ← C_geo ∪ {q: β_geo-conservative(q, o)}
- 3: C_geo ← convexify(C_geo)  // 保守凸化
- 4: △c ← Hausdorff_distance(C_orig, C_geo)；if △c > ε_geo: warning('几何化不保守')
- 5: return C_geo, β_geo, △c
-输出：几何化碰撞约束集、保守系数、几何化误差指标
+状态：演示数据集 D_demo、去噪器 Denoise、BC 初始化器 BC_Init、分布监控器 DistMonitor、种子标志 demo_seeded
+输入：离线演示轨迹、在线状态分布
+// 启动时（一次性）
+ 1: D_clean ← Denoise(D_demo)                                  // 去噪：动作平滑、异常值剔除、语义一致性检查
+ 2: π_VLA^init ← BC_Init(D_clean)                              // 行为克隆初始化 VLA 策略头
+ 3: k_demo ← (τ=0, ξ=D_clean.traj, C=D_clean.constraints, v=0, reliability=1.0, source=demo)
+ 4: K_ST ← K_ST ∪ {k_demo}；demo_seeded ← true                 // 注入 K_ST 作为版本 0 种子
+// 定期监控（每 10 s）
+ 5: shift ← DistMonitor.current_vs_demo(State_dist)            // 当前状态分布 vs 演示分布
+ 6: if shift > τ_dist: trigger_alert('演示分布漂移')；demo_guard.trip ← true
+ 7: return demo_seeded, shift, demo_guard.trip
+输出：种子标志、分布偏移度、熔断标志
 ```
 
-### 算法 A25：DCGuard（云端协同容灾，Raft 心跳 + 容灾决策）
+### 算法 A28：ChunkGuard（动作分块分层规划，高层 1-2 Hz + 低层 100 Hz）
 
 ```
-状态：Raft 节点集合 {leader, follower_1, ..., follower_n}、云端可用标志 cloud_available、回退模式 local_mode、容灾阈值 T_failover
-输入：raft_state、cloud_health、local_planning_score
- 1: heartbeat ← Raft.Heartbeat()；if heartbeat.lost > T_heartbeat:
-      cloud_available ← false；trigger_failover()
- 2: if ¬cloud_available:
-      local_mode ← true；plan ← st_cache.emergency_plan(state)；log('容灾模式：本地规划')
- 3: else:
-      local_mode ← false；plan ← Raft.Reconcile(plan_local, plan_cloud)  // 协同决策
- 4: if cloud_available ∧ local_mode: Raft.Reconcile(state_history)  // 恢复同步
- 5: trip ← [cloud_unavailable ∧ raft_elected_new_leader == false]
- 6: if trip: publish(τ_safe=0) via DDS；log('云端容灾熔断')
-输出：plan、local_mode 标志、trip 标志
+状态：高层策略 π_high、低层策略 π_low、分块长度 H、历史窗口 H_hist、置信度头 ConfHead、分块阈值 τ_chunk
+输入：观测历史 O_hist、目标语义 s_goal、当前观测 o_t、当前分块索引 idx
+// 高层（每 T_chunk 步触发）
+ 1: if t mod T_chunk == 0:
+        (a_chunk, logits) ← π_high(O_hist, s_goal)             // Transformer 输出分块动作序列
+        α_chunk ← ConfHead(logits)                             // 分块置信度
+        if α_chunk < τ_chunk: a_chunk ← SafeChunk()；chunk_guard.trip ← true
+        chunk_buffer ← a_chunk；idx ← 0
+// 低层（每 100 Hz 步执行）
+ 2: a_t ← π_low(o_t, chunk_buffer[idx])                        // 低层执行器展开，支持残差修正
+ 3: idx ← idx + 1
+ 4: if idx ≥ H: chunk_buffer ← ∅                               // 分块耗尽，等待下一高层决策
+ 5: return a_t, α_chunk, chunk_guard.trip
+输出：当前动作 a_t、分块置信度 α_chunk、熔断标志
 ```
 
-## 1. 集合与模型规格（第 11 轮增量）
+## 1. 集合与模型规格（第 12 轮增量）
 
-**时空推理层规格**：
+**多语言语义层规格**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| 知识库 | $\mathcal{K}_{ST}$ | 时间戳、轨迹、约束、版本 |
-| 同步协议 | 增量同步 + 版本冲突解决 | 基于时间戳 + 轨迹相似度 |
-| 存储 | 压缩序列化存储 | 支持时空 R-tree 索引 |
+| 语言识别 | LangID (fastText / Whisper) | 支持 50+ 语言，<10 ms |
+| 多语言编码器 | XLM-R / mT5 共享骨干 + 语言适配器 | 参数共享，语言特定适配器 <5% |
+| 语义投影 | 线性投影头 → 统一语义空间 S_uni (dim=512) | 跨语言对齐损失训练 |
+| 零样本泛化 | 语言族迁移 + 原型检索 | 未见语言回退到语言族原型 |
 
-**抓取规划几何层规格**：
-
-| 项 | 规格 | 说明 |
-|---|---|---|
-| 碰撞检测 | GJK/EPA 刚体 + FEM 布料 | 计算几何精确检测 |
-| 保守系数 | β_geo ∈ (0,1] | 规划几何化保守外推 |
-| 误差指标 | Hausdorff distance | 几何化误差监控 |
-
-**云端协同层规格**：
+**演示数据引导层规格**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| 协同协议 | Raft/Paxos | 强一致性 |
-| 容灾模式 | 双层：云端-局部 | 云端失效回退 |
-| 熔断 | dc_guard.trip → τ_safe=0 | 云端容灾熔断 |
+| 演示采集 | 遥操作 / 影子模仿 / VR | 任务级轨迹，含语义标签 |
+| 去噪管线 | Savitzky-Golay 平滑 + IsolationForest 异常检测 + 语义一致性校验 | 自动化质控 |
+| 种子注入 | K_ST 版本 0，reliability=1.0，source=demo | 最高优先级，冲突解决时保留 |
+| 策略初始化 | BC (Behavior Cloning) + 少量 RL 微调 | VLA 策略头冷启动 |
 
-## 2. 符号表（第 11 轮新增）
+**动作分块分层规格**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 高层频率 | 1-2 Hz (T_chunk = 50-100 步) | Transformer 编码历史观测 |
+| 低层频率 | 100 Hz (继承) | 残差策略展开执行 |
+| 分块长度 | H = 50-100 (自适应) | 任务复杂度自适应 |
+| 置信度头 | MLP on logits → α_chunk ∈ [0,1] | 低置信度触发重规划 |
+| 历史窗口 | H_hist = 10-20 步 | 多模态观测编码 |
+
+## 2. 符号表（第 12 轮新增）
 
 | 符号 | 定义 | 取值范围 |
 |---|---|---|
-| $\mathcal{K}_{ST}$ | 本地时空知识库 | $\{\tau, \xi, \mathcal{C}, v\}^M$ |
-| $\Delta \mathcal{K}_{ST}$ | 增量同步集合 | 离线轨迹集 |
-| $\mathrm{conflict\_resolve}(k_1, k_2)$ | 冲突解决函数 | 版本化合并 |
-| $\mathrm{CloudSync}$ | 云端同步器 | 延迟/带宽约束 |
-| $O_{rigid}, O_{deform}$ | 刚体/布料模型 | 碰撞几何 |
-| $\mathrm{GJK\_EPA\_Detect}$ | 刚体碰撞检测 | 真/假 |
-| $\mathrm{FEM\_Collide}$ | 布料碰撞检测 | 约束集 |
-| $\beta_{geo}$ | 几何化保守系数 | $(0,1]$ |
-| $\mathcal{C}_{geo}$ | 几何化约束集 | 规划空间约束 |
-| $\mathrm{Raft\_state}$ | Raft 集群状态 | $\{\text{leader},\text{follower},\text{candidate}\}$ |
-| $\mathrm{dc\_guard}$ | 云端容灾守卫 | 节点 |
-| $\mathrm{cloud\_available}$ | 云端可用标志 | $\{0,1\}$ |
-| $\mathrm{local\_mode}$ | 本地容灾模式 | $\{0,1\}$ |
-| $\mathrm{trip}_{dc}$ | 云端容灾熔断 | $\{0,1\}$ |
+| $\mathcal{S}_{uni}$ | 统一语义空间 | $\mathbb{R}^{512}$ |
+| $\mathrm{LangID}(\cdot)$ | 语言识别器 | $\{lang_1, ..., lang_L\}$ |
+| $\mathrm{MultiEnc}_{lang}$ | 语言特定编码器 | 共享骨干 + 适配器 |
+| $\mathrm{SemProj}$ | 语义投影头 | $\mathbb{R}^{d_{enc}} \to \mathbb{R}^{512}$ |
+| $\mathcal{L}_{align}$ | 跨语言对齐损失 | 对比学习 + 正交正则 |
+| $c_{sem}$ | 语义置信度 | $[0,1]$ |
+| $\mathcal{D}_{demo}$ | 演示数据集 | $\{(o,a,l,\phi)\}^T$ |
+| $k_{demo}$ | 演示种子条目 | $v=0, reliability=1.0$ |
+| $\pi_{\theta}^{VLA}$ | VLA 策略 | BC 初始化 + RL 微调 |
+| $\pi_{high}$ | 高层分块策略 | Transformer, 1-2 Hz |
+| $\pi_{low}$ | 低层执行策略 | 残差 MLP, 100 Hz |
+| $\mathbf{a}_{chunk}$ | 动作分块序列 | $\mathcal{A}^H$ |
+| $H$ | 分块长度 | $50-100$ |
+| $\alpha_{chunk}$ | 分块置信度 | $[0,1]$ |
+| $T_{chunk}$ | 高层决策周期 | $0.5-1.0$ s |
+| $\mathrm{ml\_guard}$ | 多语言保险丝 | 节点 |
+| $\mathrm{demo\_guard}$ | 演示数据保险丝 | 节点 |
+| $\mathrm{chunk\_guard}$ | 动作分块保险丝 | 节点 |
+| $\mathrm{trip}_{ml}$ | 多语言熔断 | $\{0,1\}$ |
+| $\mathrm{trip}_{demo}$ | 演示数据熔断 | $\{0,1\}$ |
+| $\mathrm{trip}_{chunk}$ | 分块熔断 | $\{0,1\}$ |
 
 ## 3. 复杂度分析
 
 | 模块 | 时间 | 空间 | 部署 |
 |---|---|---|---|
-| 时空缓存 A23 | 同步 O(N_log)；查询 O(log M) | O(M) 知识库 | 1 Hz 同步 + 事件查询 |
-| 几何规划 A24 | 刚体 O(N_vertices)；布料 O(N_dof · steps) | O(Objects) | 每周期 + 关键事件 |
-| 云端容灾 A25 | Raft 心跳 O(1) | O(N_nodes) | 每 0.5 s 心跳 |
-| OV-GEN-MW 原有 | 继承 ≈1.90 ms | 继承 | 100 Hz |
+| 多语言网关 A26 | LangID O(1) + 编码 O(L_seq·d) ≈ 3 ms | 共享骨干 + 适配器 ≈ 50 MB | 每指令触发 |
+| 演示引导 A27 | 离线 BC O(T_demo·d)；在线监控 O(1) | 演示数据集 ≈ 100 MB | 启动一次 + 10 s 监控 |
+| 动作分块 A28 | 高层 O(H_hist·d^2) ≈ 5 ms (1-2 Hz)；低层 O(d) ≈ 0.1 ms (100 Hz) | π_high ≈ 30 MB, π_low ≈ 5 MB | 分层部署 |
+| ST-GR-CO 原有 | 继承 ≈ 2.05 ms | 继承 | 100 Hz / 1 Hz |
 
-**每周期新增实时延迟**：时空同步（压缩传输）≈0.05 ms + 几何碰撞检测≈0.08 ms + Raft 心跳≈0.02 ms → **+0.15 ms 均摊**；总计 ≈ **2.05 ms < 18% 截止**。
+**每周期新增实时延迟（均摊）**：多语言编码（指令频率低，均摊 ≈ 0.05 ms）+ 演示监控（10 s 一次，均摊 ≈ 0.01 ms）+ 高层分块推理（1-2 Hz，均摊 ≈ 0.12 ms） → **+0.18 ms 均摊**；总计 ≈ **2.23 ms < 20% 截止 (10 ms @ 100 Hz)**。
 
-## 4. 正确性论证（命题 91–94）
+## 4. 正确性论证（命题 95–98）
 
-**命题 91（时空缓存的增量同步与一致性）**：(i) 增量同步协议 ΔK_ST 基于版本化时间戳，保证只追加不回滚；(ii) 冲突解决函数基于轨迹相似度选择最可信版本，保证知识库不会积累错误轨迹；(iii) 本地查询 K_ST.query 返回的轨迹在网络中断时仍可使用，保证时空推理的离线完整性。
+**命题 95（多语言语义网关的跨语言对齐与零样本泛化）**：(i) $\mathcal{L}_{align}$ 最小化平行语料中同义指令的语义向量余弦距离，最大化正交正则保证语言无关性；(ii) 统一语义空间 $\mathcal{S}_{uni}$ 中，同义指令跨语言映射到邻近区域（余弦相似度 ≥ τ_align）；(iii) 未见语言经语言族适配器迁移，原型检索回退保证语义落地不失败。**多语言指令零样本映射到统一动作约束空间，语义网关真正开放语言。**
 
-**命题 92（几何规划的几何化保守性）**：(i) GJK/EPA 与 FEM 碰撞检测为精确几何算法，$\mathcal{C}_{geo}$ 为无碰撞可行域；(ii) 保守系数 β_geo ≤ 1 保证 $\mathcal{C}_{geo} \subseteq \mathcal{C}_{orig}$；(iii) Hausdorff 距离监控 $\triangle_c$，若升超阈值 ε_geo，触发几何化警报。**几何化后的约束始终包含原始约束，规划可行。**
+**命题 96（演示数据引导的种子优先级与分布监控）**：(i) 演示种子 $k_{demo}$ 注入 K_ST 版本 0，reliability=1.0，冲突解决时优先保留，保证冷启动即有高质量轨迹；(ii) BC 初始化 $\pi_{\theta}^{VLA}$ 在演示分布上收敛，少样本即可部署；(iii) DistMonitor 实时计算当前状态分布与演示分布的 Wasserstein 距离/ KL 散度，偏移超阈值触发 demo_guard.trip，防止分布漂移导致策略失效。**演示数据作为高可信先验种子与分布锚点，冷启动可用、漂移可控。**
 
-**命题 93（云端协同容灾的双层容灾）**：(i) Raft 协议保证云端-局部的强一致性；(ii) cloud_available = false 时，local_mode = true，局部使用 K_ST 独立规划；(iii) dc_guard.trip 当 cloud_unavailable ∧ ¬raft_elected_new_leader 时触发熔断。**云端失效不导致单点失效，双层容灾保证规划连续性。**
+**命题 97（动作分块分层规划的时序一致性与置信度回退）**：(i) 高层 π_high 以 T_chunk 频率输出分块 $\mathbf{a}_{chunk}$，低层 π_low 100 Hz 展开执行，分块边界处动作连续性由残差策略保证；(ii) 置信度头 ConfHead 基于 logits 校准输出 α_chunk，α_chunk < τ_chunk 触发重规划（SafeChunk），避免低置信分块执行；(iii) TrustLadder 集成 α_chunk 作为新维度，分块置信度低时 Δt_t 增大触发 dc_guard.failover。**高低层时序解耦、置信度门控、回退机制完备，分层规划安全可控。**
 
-**命题 94（九闸单调收缩与降级安全）**：U_exec = U_L0 ∩ L1 ∩ U_pose ∩ U_instr^geo ∩ U_L2^conf ∩ … ∩ C_geo ∩ …，各闸均导致 U_exec 收缩或 τ_safe=0；K_ST 作为历史经验，降级时仍可提供保守规划；云端容灾熔断 dc_guard.trip → τ_safe=0。**九闸正交、单调，降级不降安全。**
+**命题 98（十二闸单调收缩与级联降级安全）**：U_exec = U_L0 ∩ L1 ∩ U_pose ∩ U_instr^geo ∩ U_L2^conf ∩ … ∩ C_geo ∩ … ∩ U_instr^ml ∩ U_chunk，新增 ml_guard（语义置信度门控）、demo_guard（分布漂移门控）、chunk_guard（分块置信度门控），各闸均导致 U_exec 收缩或 τ_safe=0；K_ST 含演示种子 v=0，降级时仍有高质量先验；MLSG 语义置信度低回退原型；分块熔断回退 SafeChunk。**十二闸正交、单调，降级不降安全，级联故障链可控。**
 
 ## 5. 实验设计
 
-**平台**：继承 R10 全部 + **时空同步延迟注入器**（网络抖动、同步延迟、版本冲突）、**几何约束误差注入器**（刚体模型偏差、布料材料参数误差）、**云端节点失效注入器**（杀死云端协同节点、Raft 选举失效、网络分区）+ 硬件实机（UR5e + RealSense ×N + ROS 2 + 布料模型）。
+**平台**：继承 R11 全部 + **多语言指令生成器**（50+ 语言、方言、口语、代码混合、对抗扰动）、**演示数据采集站**（遥操作 + VR + 影子模仿、自动去噪管线）、**动作分块基准套件**（长时程任务：整理房间 20 min、组装家具 30 min、多阶段烹饪 15 min）+ 硬件实机（UR5e + Allegro Hand + RealSense ×N + ROS 2）。
 
 **任务**：
-- T1–T16：继承 R9；
-- T17–T19：继承 R10；
-- T20（新增时空）：同步延迟下 K_ST 可用性、冲突解决准确率、离线查询成功率；
-- T21（新增几何）：几何化碰撞检测漏检率、Hausdorff 距离监控、规划可行率；
-- T22（新增云端）：Raft 选举成功率、云端失效下本地规划成功率、容灾熔断响应时延。
+- T1–T22：继承 R11；
+- T23（新增多语言）：50 语言指令零样本成功率、语义对齐余弦相似度、未见语言回退率；
+- T24（新增演示）：演示种子下冷启动样本效率（K-shot 曲线）、分布漂移检测召回率、投毒鲁棒性；
+- T25（新增分块）：长时程任务成功率、分块边界动作连续性 (Jerk)、高层决策频率 vs 任务性能权衡。
 
-**K-shot 曲线**：继承维度 + 新增 **同步延迟 δ_sync ∈ {0, 50, 100, 200} ms**、**几何误差 ε_geo ∈ {0.1mm, 0.5mm, 1mm, 2mm}**、**Raft 节点数 N ∈ {3, 5, 7}**、**云端可用性 p_cloud ∈ {1.0, 0.95, 0.9, 0.8}**。
+**K-shot 曲线**：继承维度 + 新增 **语言数 L ∈ {1, 5, 10, 20, 50}**、**演示轨迹数 N_demo ∈ {0, 5, 10, 20, 50}**、**分块长度 H ∈ {20, 50, 100, 200}**、**高层频率 f_high ∈ {0.5, 1, 2, 5} Hz**。
 
 **基线**：
-- B0–B27：继承 R9；
-- B28–B31：OV-GEN-MW 完整；
-- B32 = ST-GR-CO 去时空缓存；
-- B33 = ST-GR-CO 去几何化；
-- B34 = ST-GR-CO 去云端容灾；
-- B35 = ST-GR-CO 完整。
+- B0–B35：继承 R11；
+- B36 = ML-DE-AC 去多语言（单语退化）；
+- B37 = ML-DE-AC 去演示种子（随机初始化）；
+- B38 = ML-DE-AC 去动作分块（单层 100 Hz）；
+- B39 = ML-DE-AC 去分块置信度回退；
+- B40 = ML-DE-AC 完整。
 
-**指标**：继承 R10 全部 + 新增：**时空同步成功率**、**K_ST 可用性**、**冲突解决准确率**、**几何化碰撞漏检率**、**Hausdorff 距离监控命中率**、**Raft 选举成功率**、**云端失效下本地规划成功率**、**容灾熔断响应时延**、**云端恢复后状态同步完整率**。
+**指标**：继承 R11 全部 + 新增：**多语言零样本成功率**、**语义对齐余弦相似度**、**未见语言回退率**、**冷启动样本效率 (AUC)**、**演示分布漂移检测 F1**、**演示投毒鲁棒性 (ASR 下降率)**、**长时程任务成功率**、**分块边界 Jerk 峰值**、**高层决策频率-性能帕累托前沿**、**十二闸联合 trip 率**。
 
-**消融**：C23（去增量同步 / 去冲突解决 / 去时空查询）、C24（去刚体 GJK / 去布料 FEM / 去保守系数 β_geo）、C25（去 Raft / 去云端回退 / 去容灾熔断）逐项关闭；δ_sync、ε_geo、T_failover、N 扫描。
+**消融**：C26（去跨语言对齐 / 去语言识别 / 去原型回退）、C27（去去噪 / 去 BC 初始化 / 去分布监控）、C28（去高层 Transformer / 去置信度头 / 去残差低层 / 去 TrustLadder 集成）逐项关闭；L、N_demo、H、f_high 扫描。
 
 **预注册假设**：
-- H1⁕：T20 下 B35 同步成功率 ≥ 95%，冲突解决准确率 ≥ 99%，离线查询成功率 ≥ 98%；
-- H2⁕：T21 下 B35 几何化碰撞漏检率 = 0，Hausdorff 距离阈值 ε_geo = 0.5mm 内命中，规划可行率 100%；
-- H3⁕：T22 下 B35 Raft 选举成功率 ≥ 99%，云端失效下本地规划成功率 100%，容灾熔断响应时延 ≤ 200 ms；
-- H4⁕：三重并发下（同步延迟 100ms + 几何误差 1mm + Raft 选举失败）B35 仍能在 K_ST 基础上完成安全规划，任务成功率 ≥ 95%；
-- H5⁕：全流程 fallback 触发率 ≤ 2%，每周期总延迟 ≤ 2.05 ms，九闸全链路安全违规 = 0。
+- H1⁕：T23 下 B40 50 语言零样本成功率 ≥ 90%，语义对齐余弦相似度 ≥ 0.85，未见语言回退率 ≤ 5%；
+- H2⁕：T24 下 B40 冷启动 N_demo=10 即达随机初始化 50 轨迹性能，分布漂移检测 F1 ≥ 0.95，投毒 ASR 下降 ≤ 3%；
+- H3⁕：T25 下 B40 长时程任务成功率 ≥ 92%，分块边界 Jerk 峰值 ≤ 1.5×单层基线，H=100/f_high=1Hz 在帕累托前沿；
+- H4⁕：四重并发下（未见语言 + 演示漂移 + 分块低置信 + 云端失效）B40 仍能经十二闸降级完成安全执行，任务成功率 ≥ 88%；
+- H5⁕：全流程 fallback 触发率 ≤ 3%，每周期总延迟 ≤ 2.23 ms，十二闸全链路安全违规 = 0。
 
 ## 6. 风险表
 
 | 风险 | 触发条件 | 监控指标 | 缓解 |
 |---|---|---|---|
-| 时空同步数据污染 | 网络抖动导致版本冲突解析错误 | 同步时延、冲突解决准确率、K_ST 最近成功查询时间 | 增量校验 + 轨迹回滚 + 多版本存储 |
-| 几何化约束误放松 | 刚体/布料模型与真实系统偏差 > ε_geo | Hausdorff 距离、碰撞漏检率 | 保守系数 β_geo 自动调节 + 物理校准 |
-| 云端容灾 Raft 卡死 | 多数节点失效/网络分区 | Raft 选举时延、leader 丢失次数 | 三副本以上 + 超时回退 + 手工干预 |
-| 同步带宽不足 | 大批量轨迹同步 | 同步延迟、传输速率 | 差分压缩 + 优先级同步 |
-| 几何检测耗时过高 | 大规模布料 FEM 求解 | 检测时延、CPU 占用 | 近似求解 + 并行 GPU |
-| （继承 R10）七闸共谋失效 | 同步失效+几何失效+容灾失效 | 联合 trip 标志 | K_ST 作为最后兜底，硬件 L0 通道 | 
+| 多语言语义偏移 | 低资源语言编码退化、对齐损失收敛不全 | 语义置信度 c_sem、对齐余弦相似度、原型回退率 | 语言族原型库扩充、对齐损失持续在线微调、置信度阈值自适应 |
+| 演示数据投毒 | 恶意演示轨迹注入、动作标签错误、分布偏移攻击 | 分布偏移度、种子轨迹一致性校验、BC 损失异常 | 多源演示交叉验证、IsolationForest 异常检测、种子版本隔离 |
+| 动作分块时序失配 | 高低层频率不同步、分块边界动作突变、置信度校准失效 | 分块边界 Jerk、α_chunk 校准误差 (ECE)、重规划率 | 时间戳同步机制、残差平滑过渡、温度缩放校准置信度 |
+| 语言识别误判 | 代码混合/方言/短指令识别错误 | LangID 准确率、语义置信度分布 | 多模态语言识别（文本+音频）、短指令回退字典 |
+| 演示分布漂移未检测 | 缓慢漂移、高维状态空间距离估计偏差 | Wasserstein 距离估计误差、漂移检测延迟 | 集成多种距离度量、滑动窗口统计、人工复核触发 |
+| 十二闸共谋失效 | 语义偏移+演示漂移+分块失稳+云端失效+几何化失效+时空同步失效 | 联合 trip 标志、级联故障路径 | 分层熔断优先级、硬件 L0 通道最终兜底、形式化验证闸逻辑 |
 
 ## 7. 当前最大风险
 
-**时空推理离线缓存的同步协议若受网络抖动或冲突解决算法出错，可能导致本地知识库积累错误轨迹；几何化规划的刚体/布料碰撞模型若与真实系统偏差过大，规划几何化保守条件失效；云端容灾的 Raft 选举若因网络分区或节点崩溃卡死，双层容灾可能同时失效，使得「离线缓存 + 几何化 + 本地规划」都基于错误假设工作，导致安全-规划双重失效。**
+**多语言语义网关的跨语言对齐若在低资源语言上退化，会导致指令语义偏移级联放大；演示数据引导若遭投毒或分布偏移，会污染 K_ST 种子并误导策略初始化；动作分块的高低层时序失配若频发，会导致分块边界处动作突变、执行器跟踪失稳，三重风险叠加时「语义偏移→错误种子→分块失稳」形成级联故障链，十二闸单调收缩可能失效。**
 <!-- ARTIFACT:END -->
