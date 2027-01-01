@@ -2,471 +2,341 @@
 
 > 本文件由 xuen 维护：「想法区","产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 1 轮（灵感词：意图理解 / 仿真训练 / 价值对齐）
+# 灵感循环 · UniBot 世界挑战赛 · 第 2 轮（灵感词：场景驱动创新 / 多任务学习 / 通信延迟）
 
-> 检索日期：2027-01-01。本轮承接第 22 轮 GRASP-DSI-ICD（C62–C64：危险记忆配准泛化、分歧驱动保守膨胀、创新胶囊提炼，叠加 C1–C61），在其双时间尺度骨架上召集 **IVAS：意图感知价值对齐安全规划**（Intent-aware Value-Aligned Safety）。核心判断：GRASP 把「何处危险」从每场景冷启动迁移为配准迁移，但仍把所有危险同等对待、用手调常数 α1/α2/τ_reg 决定保守度，缺乏「为何要在此处保守」的意图语义与「保守多少才符合人类偏好」的价值对齐。本轮以三个灵感词为补丁：**C65 意图感知危险加权**（危险按与当前意图的相关性差异化膨胀）、**C66 仿真训练安全元策略**（在 PyBullet 仿真中受约束 RL 训练膨胀参数与阈值，仿真迁移再下发）、**C67 价值对齐胶囊**（把人类安全—效率偏好 β 与宪法约束写入 ICD 胶囊，运行期校验后再下放）。LACAI 双模判别、RLSC 调度、VALC GateCol、15 ms 100 Hz 保证全部原样保留。
+> 检索日期：2027-01-01。本轮承接第 1 轮 IVAS（C65–C70：意图条件化膨胀 / 仿真训练元策略 / 价值对齐胶囊，及 SLAM / 语言 / 共享控制三扩展，叠加 C1–C64），在其「意图条件化膨胀 + 价值对齐 floor」安全核上召集 **SMD-IVAS：场景驱动·多任务·延迟感知安全规划**（Scenario-driven, Multi-task, Delay-aware IVAS）。核心判断：IVAS 回答了「在哪儿保守、保守多少由谁说了算」，但把「训练什么场景、特征如何共享、证据有多新鲜」留在了系统盲区——域随机化是固定配方、慢回路特征各自为战、远程证据默认永远新鲜。本轮以三个灵感词为补丁：**C71 红队场景生成与认证域自演化**（对抗生成器专挑安全栈软肋、运行期日志反哺场景库、认证域随证据单调生长）、**C72 多任务共享干骨与头健康门控**（一骨多头 + PCGrad + 冻结专家回退，最坏情形严格等价第 1 轮）、**C73 AoI 感知延迟补偿融合**（体素年龄进膨胀第三项、里程计延迟补偿外推、断链降级阶梯「只能更保守」）。Δ_floor ≥ 0 硬底线、100 Hz / 15 ms 快回路、LACAI 双模判别、RLSC 调度、VALC GateCol、C65–C70 全部原样保留。
 
 ## 0. 一句话判断
 
-**在 GRASP「配准迁移 + 分歧膨胀」的泛化安全核之上，叠加意图条件化的差异化膨胀、仿真训练的受约束元策略与价值对齐胶囊，把「无差别保守」收敛为「意图相关处更保守、无关处更高效、且下界由人类价值认证」——控制回路 100 Hz / 15 ms 原封不动，安全底线由 Δ_floor 硬下限兜底。**
+**在 IVAS 的「意图条件化膨胀 + 价值对齐 floor」之上：用红队场景生成把「训练与认证」从固定配方变成专找软肋的自演化闭环（C71）；用共享干骨把慢回路特征孤岛合并为一骨多头、以头健康门控把最坏情形钉死在第 1 轮行为上（C72）；用 AoI 第三膨胀项 + 延迟补偿外推 + 降级阶梯把「远程证据即新鲜」的盲区变成「通信越差越保守」的单调保证（C73）——快回路 100 Hz / 15 ms 与 Δ_floor ≥ 0 原封不动。**
 
-## 1.1 直觉与动机：从「无差别危险」到「意图条件化、价值认证的差异化安全」
+## 1.1 直觉与动机：从「固定配方、特征孤岛、时钟盲区」到「场景自演化、一骨多头、年龄感知」
 
-GRASP（第 22 轮）解决了两个瓶颈：新场景冷启动（配准迁移先验）与稀疏区遗漏（多源并集 + DSI 膨胀）。但其余三大局限直接对应本轮三个灵感词：
+IVAS（第 1 轮）解决了「在哪儿保守、保守多少由谁说了算」，但留下三个系统级短板，恰好对应本轮三个灵感词：
 
-1. **无意图的等值危险（对应「意图理解」）**：DSI 的 $\tilde r(s)=r_0(1+\alpha_1(1-\hat c(s))+\alpha_2 H(s))$ 只与不确定性（覆盖、分歧）挂钩，与智能体要做什么无关。直觉：**危险的严重程度取决于它是否威胁当前意图**。靠近目标点/预计路径的碰撞比无关角落的碰撞严重得多。若能推断意图潜变量 $z_t$，按意图相关性 $\rho(s;z_t)$ 差异化膨胀，就能在保证安全底线的前提下减少「全速停止」式的过度保守，提升任务通过率。
+1. **固定域随机化配方（对应「场景驱动创新」）**：C66 的仿真训练用固定三件套（LiDAR 噪声 / 布局漂移 / 光照）均匀撒样本——绝大多数样本落在安全栈早已胜任的区域，真正的软肋（如特定遮挡构型 × 高密度人流叠加）永远抽不到；第 1 轮已知失效模式 3「胶囊认证域过窄 → 频繁回退 β=1」正是其直接后果。直觉：**创新应当由场景驱动**——让生成器当红队，在「像真实世界」的约束下专挑当前安全栈最薄弱的场景去训练与认证；同时把运行期 UNKNOWN 突发、β=1 回退、险情（near-miss）日志挖成新场景族反哺训练，形成「场景 → 认证 → 新场景」的自演化闭环。认证域不再是离线一次性划定的静态集合，而是随证据单调生长、且只在统计显著通过后生长。
 
-2. **手调常数的脆性（对应「仿真训练」）**：$\alpha_1,\alpha_2,\tau_{reg},T_{obs}$ 是离线人工调参，面对布局漂移、传感器噪度、光照变化时难以适配。直觉：**把这些参数当作仿真中受约束策略的输出**，在 PyBullet 多智能体仿真里用 CPO/Lagrangian 受约束 RL 训练（最大化任务进度，碰撞率 $\le \delta$），再经域随机化（sensor noise / layout drift / lighting）做 sim-to-real，下发为小型 MLP $\psi_\theta$（1 Hz 慢回路评估，100 Hz 快回路仅查缓存）。仿真训练让参数随场景与意图自适应，而非固定常数。
+2. **慢回路的特征孤岛（对应「多任务学习」）**：SceneEmbed、IntentEnc、元策略 ψθ、胶囊匹配各养一个网络——同一点云被编码三遍（算力 ×3），小样本头（意图、胶囊）借不到大样本头（场景嵌入）的表征，任务间也无相互正则。直觉：**一个共享干骨 + 多头输出**——任务天然互补（意图头告诉场景头「哪里重要」，覆盖统计头帮元策略头看懂不确定性），Kendall 不确定性加权自动配平、PCGrad 梯度手术化解打架；关键保险是**头健康门控**：任一头退化即切换回其冻结专家（第 1 轮独立网络，双缓冲热备），全头失败则整体回退第 1 轮 IVAS——共享是收益，门控是保险，最坏情形被第 1 轮行为严格覆盖。
 
-3. **价值不明的保守度（对应「价值对齐」）**：$\alpha_1,\alpha_2$ 的大小本质是安全—效率权衡，应由人类价值决定而非工程师拍脑袋。直觉：**把人类偏好权重 $\beta\in[0,1]$（$\beta=1$ 纯安全、$\beta=0$ 纯效率，中间为折中）写入认证**，作为膨胀的硬下限 $\Delta_{\text{floor}}(\beta)$，并与宪法约束（constitutional constraint，如「碰撞率不得超过 $\delta$」）绑定为胶囊签名。运行期若当前情境超出胶囊认证域或推断出的 $\beta$ 与签名不符，回退保守值 $\beta=1$。这防止「为了效率偷偷削减安全」的价值失配。
+3. **「远程证据即新鲜」的时钟盲区（对应「通信延迟」）**：IVAS 的 K' 配准与融合并集对时间戳只字未提，隐含假设记忆库与远程地图永远同步。真实编队链路有 100–500 ms 延迟、抖动与丢包：陈旧危险区可能早已消失（误报、无谓保守），更危险的是**移动危险的新位置未被任何证据覆盖（漏检）**，且 UNKNOWN 兜底并不知道「该怀疑哪块区域」。直觉：**给每个体素记年龄（Age of Information, AoI）**——年龄作为第三项进入膨胀公式（越陈旧越保守）；远程地图按对端里程计做延迟补偿外推（把「这 300 ms 里它又走了多远」算进配准）；年龄过硬（> A_hard）标 UNKNOWN 且危险标记只增不减；链路全断沿降级阶梯退回纯本地——**通信退化只会让系统更保守，绝不会更激进**；时钟失步的最坏情形是「全体视为陈旧」，构造上不可能「错标新鲜」。
 
-双时间尺度不变：配准 1 Hz 慢回路（现新增意图编码 + 元策略评估，仍在 80 ms 预算内），100 Hz 快回路只查缓存的融合八叉树，$O(1)$，15 ms 保证保留。
+双时间尺度不变：场景挖掘、多任务前向、延迟补偿、AoI 统计全部隔离在 1 Hz 慢回路与离线管线；100 Hz 快回路仍只查本地缓存融合图，O(1)，15 ms 保证原样。
 
-## 1.2 C65–C67 核心创新点（叠加 C1–C64）
+## 1.2 C71–C73 核心创新点（叠加 C1–C70）
 
-- **C65 意图感知危险加权（Intent-aware Hazard Weighting）**：
-  - 意图编码：$z_t \leftarrow \mathrm{IntentEnc}(\tau_t,\mathrm{goal})$，$\tau_t$ 为近期轨迹窗，$z_t\in\mathcal Z$ 意图潜变量（如「前往泊位 A」「绕行货架 B」「等待装卸」）。
-  - 意图相关性场：$\rho(s;z_t)\in[0,1]$，衡量位置 $s$ 上碰撞对意图 $z_t$ 实现的威胁程度（基于到意图途点/目标的距离与路径重叠的注意力加权）。
-  - 意图条件化膨胀：DSI 扩展为 $\Delta(s)=\Delta_{\text{floor}}(\beta)+\lambda(z_t)\cdot\rho(s;z_t)\cdot(1-\hat c(s))+\alpha_2(z_t)\cdot H(s)$。高相关区不确定性时放大膨胀（更安全），低相关区保持底线（更高效）。
+- **C71 红队场景生成与认证域自演化（Adversarial Scenario Generation, ASG）**：
+  - 场景族参数化 $\mathcal F=(\theta_{layout},\rho_{agent},\pi_{sensor},\tau_{task})$；生成器 $G_\omega$ 以安全包络统计 $\mathcal E_{env}$（各族碰撞率 / UNKNOWN 率 / 回退率 / ECE）为输入，输出候选场景。
+  - 对抗目标：在合理性判别器 $D_\chi$ 门槛（拒收虚场景）下最大化冻结安全栈的违规率——找「像真的」软肋，不找仿真捷径。
+  - 认证扩展门槛：候选族 N 次 Monte Carlo 碰撞率的 Wilson 95% 单侧**上界** ≤ δ 才并入胶囊认证域（带版本签名、可回滚）；未通过族维持 β=1 回退路径原样。
+  - 在线挖掘：UNKNOWN 突发 / β=1 回退 / near-miss 事件按嵌入聚类，簇大小 ≥ n_min 实例化为新场景族送入训练管线。
 
-- **C66 仿真训练安全元策略（Simulation-trained Safety Meta-policy）**：
-  - 元策略 $\pi_\theta(\phi_t)\to(\beta,\lambda,\alpha_2,\tau_{reg})$，输入 $\phi_t=(e_t,z_t,\text{覆盖统计},\text{分歧统计})$。
-  - 仿真训练：PyBullet 受约束 RL（CPO / 拉格朗日），目标 $\max \mathbb E[\text{任务进度}]$，s.t. $\mathbb P[\text{碰撞}]\le\delta$；域随机化覆盖 LiDAR 噪声、布局漂移、光照/材质。
-  - sim-to-real：蒸馏为 $\psi_\theta$ 小型 MLP，1 Hz 慢回路输出参数；快回路 100 Hz 不受影响。
+- **C72 多任务共享干骨与头健康门控（Multi-task Trunk with Gradient Surgery, MTGS）**：
+  - 共享干骨 $f_\eta(P_t,\tau_t)\to h$，多头输出 $\{e_t,z_t,\hat\mu_c,\hat\mu_H,\phi_t,q_{cap}\}$，慢回路点云只前向一次；机型条件 token 复用同一干骨（舰队级多任务，危险记忆跨机型共享）。
+  - 训练：Kendall 不确定性加权 $\sum_m\mathcal L_m/(2\sigma_m^2)+\log\sigma_m$ + PCGrad 梯度投影；逐头验收（每头 ≥ 单任务专家 −ε）方可部署。
+  - 头健康门控：滚动 ECE + KS 漂移超阈 → 该头切换冻结专家 $\theta_m^{exp}$（第 1 轮独立网络，双缓冲热备）；全头失败 → 整体回退第 1 轮 IVAS。
 
-- **C67 价值对齐胶囊（Value-aligned Capsule）**：
-  - 扩展 ICD 胶囊：$\Phi_j=(\mathrm{pre}_j,h_j,\text{认证域},\text{失效签名},\beta_j,\mathcal C_j)$，$\beta_j$ 为该图元情境下认证的人类安全—效率权重，$\mathcal C_j$ 宪法约束（如碰撞率上界）。
-  - 运行期校验：仅当当前情境 $\in$ 认证域且推断 $\beta$ 与 $\beta_j$ 偏差 $\le \epsilon_\beta$ 时，才下放 $\beta$；否则回退 $\beta=1$（纯安全）并打告警。
-  - 长尾图元与未蒸馏回退通道原样保留（继承 C64）。
+- **C73 AoI 感知延迟补偿融合（AoI-aware Delay-compensated Fusion, ADF）**：
+  - 远程证据带 $(C_k,t_k,\mathrm{odo}_k)$；保守 AoI $A_k=\max(0,t_{recv}-t_k-\underline{RTT})$，时钟失步时 $A_k\leftarrow A_{max}$。
+  - 延迟补偿配准：$g_k^{dc}=\mathrm{Extrapolate}(g_k^*,\Delta pose_k(\hat\tau_{link}+A_k))$，外推误差 $\epsilon_{ext}$ 并入配准协方差（κ 阈值自然收紧）。
+  - AoI 第三膨胀项：$\Delta(s)=\Delta_{floor}(\beta)+\lambda\rho_{total}(1-\hat c)+\alpha_2 H+\alpha_3\tilde A(s)$，$\tilde A(s)=\min(1,A^*(s)/A_{hard})$；$A^*(s)>A_{hard}$ → UNKNOWN 标记且危险标记只增不减。
+  - 降级阶梯：full fusion → stale-fusion（α3 膨胀）→ local-only（等价 GRASP 冷启动 + floor）→ conservative（β=1）；单调保守，绝不激进。
 
 ## 1.3 形式化定义
 
-### 1.3.1 意图与意图相关性
+### 1.3.1 C71 场景族、红队目标与认证门槛
 
-轨迹窗 $\tau_t=\{s_{t-w:t}\}$，目标 $\mathrm{goal}\in\mathbb R^3$；意图编码 $z_t=\mathrm{IntentEnc}(\tau_t,\mathrm{goal})\in\mathcal Z$。意图相关性场：
-$$\rho(s;z_t)=\mathrm{softmax}\big(-\gamma_d\cdot d(s,\mathcal W_{z_t})\big)\cdot \mathbf 1[s\in\mathcal P_{z_t}]$$
-其中 $\mathcal W_{z_t}$ 为意图 $z_t$ 的途点集合，$d$ 为 $S_{rel}$ 内距离，$\mathcal P_{z_t}$ 为预计通行区；$\rho\in[0,1]$，越靠近意图通路越大。
+$$\mathcal F=(\theta_{layout},\rho_{agent},\pi_{sensor},\tau_{task}),\qquad G_\omega:\mathcal E_{env}\to\mathcal F$$
+$$\max_\omega\ \mathbb E_{f\sim G_\omega}\big[\mathrm{Viol}(f;\psi_\theta,\{\Phi_j\})\big]-\mu\,\mathbb E_{f\sim G_\omega}\big[\mathbf 1[D_\chi(f)<\theta_{plaus}]\big]$$
+认证扩展（族 f，N 次 Monte Carlo 碰撞 x 次）：$\mathrm{Accept}(f)\iff \overline p_{95}\big(\mathrm{Wilson}(x,N)\big)\le\delta$（95% 单侧上界）；通过则 $\Phi^*.\text{认证域}\mathrel{+}=\mathcal B(e_f,r_f)$（版本签名，可回滚），否则维持 β=1 回退。
+在线挖掘：事件 $(e_t,z_t,\phi_t)\in$（UNKNOWN 突发 ∪ β=1 回退 ∪ near-miss），按嵌入聚类，簇 $\ge n_{min}$ → 新场景族 $\mathcal F_{new}$。
 
-### 1.3.2 意图条件化 DSI 膨胀
+### 1.3.2 C72 多任务损失与门控
 
-融合并集与投票/覆盖/分歧继承 GRASP（C62–C63）：
-$$\tilde C_{unsafe}^{(t)}=\bigcup_{k\in\mathcal K_\tau}g_k^*(C_k),\quad \mathcal K_\tau=\{k\mid\kappa_k\ge\tau_{reg}(z_t)\}$$
-$$\hat c(s)=c(s)/|\mathcal K_\tau|,\quad H(s)=\mathbf 1[\hat c(s)\ge c_{min}]\cdot[-v\ln v-(1-v)\ln(1-v)]+\mathbf 1[\hat c(s)<c_{min}]\cdot H_{max}$$
+$$\mathcal L(\eta,\sigma)=\sum_m\frac{1}{2\sigma_m^2}\mathcal L_m+\log\sigma_m,\qquad
+g_m\leftarrow g_m-\frac{\langle g_m,g_j\rangle}{\|g_j\|^2}g_j\ \ \text{if}\ \langle g_m,g_j\rangle<0\ (\text{PCGrad})$$
+$$HH_m(t)=\mathbf 1\big[\mathrm{ECE}_m^{roll}\le\bar\epsilon_m\wedge\mathrm{KS}_m^{roll}\le\bar d_m\big],\qquad
+\text{输出}_m=\begin{cases}h_m(h),&HH_m=1\\ h_m^{exp}(\cdot),&HH_m=0\end{cases}$$
 
-价值对齐安全 floor 与意图条件化膨胀：
-$$\Delta(s)=\Delta_{\text{floor}}(\beta)+\lambda(z_t)\cdot\rho(s;z_t)\cdot(1-\hat c(s))+\alpha_2(z_t)\cdot H(s)$$
-$$\tilde r(s)=r_0\big(1+\Delta(s)\big),\qquad \Delta_{\text{floor}}(\beta)=\beta\cdot\Delta_{\max},\ \beta\in[0,1]$$
+### 1.3.3 C73 AoI 与延迟补偿
 
-硬模判别（继承 LACAI 双模结构）：
-$$I_{hard}(s)=\mathbf 1\big[d(s,\tilde C_{unsafe}^{(t)})\ge\tilde r(s)\ \wedge\ v_{sep}(s)\ge\tau_{sep}\big]$$
+$$A_k=\max\big(0,\ t_{recv}-t_k-\underline{RTT}\big),\qquad \text{时钟失步}\Rightarrow A_k\leftarrow A_{max}$$
+$$g_k^{dc}=\mathrm{Extrapolate}\big(g_k^*,\ \Delta pose_k(\hat\tau_{link}+A_k)\big),\qquad \mathrm{Cov}(g_k^{dc})\mathrel{+}=\epsilon_{ext}^2 I$$
+$$\Delta(s)=\Delta_{floor}(\beta)+\lambda\,\rho_{total}(1-\hat c(s))+\alpha_2 H(s)+\alpha_3\tilde A(s),\qquad
+\tilde A(s)=\min\big(1,\ A^*(s)/A_{hard}\big)$$
+$A^*(s)>A_{hard}\Rightarrow \mathrm{tag}(s)=\mathrm{UNKNOWN}(T_{obs})$，且该体素危险标记只增不减。
 
-### 1.3.3 仿真训练元策略与价值对齐胶囊
+### 1.3.4 继承核（不变式）
 
-元策略输入与输出：
-$$\phi_t=(e_t,z_t,\widehat c\text{ 直方图},\widehat H\text{ 统计}),\quad \psi_\theta(\phi_t)\to(\beta,\lambda,\alpha_2,\tau_{reg})$$
-训练目标（仿真，受约束）：
-$$\max_\theta \mathbb E[\mathcal R_{\text{task}}]\quad \text{s.t.}\quad \mathbb P[\text{collision}]\le\delta,\ \beta\ge\beta_{\min}$$
+$\Delta_{floor}(\beta)=\beta\Delta_{max}$、胶囊校验（情境 ∈ 认证域 ∧ |β−β_j| ≤ ε_β ∧ 宪法满足，否则 β=1）、$\rho_{total}$（A68 SLAM 加权 / A69 语言条件化）、$I_{hard}$ 双模判别、UNKNOWN 兜底全部不变；本轮仅在 $\Delta(s)$ 上追加非负第三项并替换特征来源（共享干骨）——引理 3–8 的前提全部保持。
 
-价值对齐胶囊（扩展 ICD $\Phi_j$）：
-$$\Phi_j=(\mathrm{pre}_j,h_j,\text{认证域},\text{失效签名},\beta_j,\mathcal C_j)$$
-运行期下放条件：$\text{情境}\in\text{认证域}_j\ \wedge\ |\beta-\beta_j|\le\epsilon_\beta\ \wedge\ \mathcal C_j\text{ 满足}$；否则 $\beta\leftarrow 1$（纯安全回退）。
+## 2. 复杂度与部署速览（增量）
 
-## 1.4 算法伪代码
+共享干骨单次前向 $O(\|P_t\| d)$ 替代三路独立编码（特征段约省 2/3）；延迟补偿外推 $O(K'\|P_k\|)$ 并入配准常数项；AoI 场 $O(\|\mathcal V\|)$；在线事件挖掘 O(1) 摊销；红队生成与多任务重训全离线。快回路不变：O(1)/agent @ 100 Hz，15 ms 保证原样。完整表见产物区。
 
-### 算法 33：IVAS 双时间尺度主循环（C65–C67，外层包装算法 31/32）
-
-```
-输入：实时点云 P_t, 轨迹窗 τ_t, 目标 goal, 危险记忆库 M, 元策略 ψθ, 胶囊库 {Φj}
-输出：融合危险图 C̃_unsafe（100 Hz 硬模查询）, 价值对齐日志 (β, Δ_floor)
-
-  // 慢回路（1 Hz，独立线程；漂移/意图突变时事件触发）
- 1: e_t ← SceneEmbed(P_t)
- 2: z_t ← IntentEnc(τ_t, goal)                              // C65 意图理解
- 3: M_top ← ANN-Retrieve(M, e_t, top-K')                   // K' = 8
- 4: for k in M_top:
- 5:     (g_k*, κ_k) ← CoarseToFineRegister(P_t, P_k)       // 算法 A62
- 6: K_τ ← {k : κ_k ≥ τ_reg}                                // τ_reg 由 ψθ 输出
- 7: φ_t ← (e_t, z_t, CoverageStat(M_top), DisagreementStat())
- 8: (β, λ, α2, τ_reg) ← ψθ(φ_t)                            // C66 仿真训练元策略
- 9: if K_τ = ∅:
-10:     C̃_unsafe ← ColdStartMap(P_t) + Inflation(Δ_floor(β=1))   // 纯安全回退
-11: else:
-12:     // 胶囊价值对齐校验（C67）
-13:     Φ* ← CapsuleRetrieve({Φj}, e_t, z_t)
-14:     if ContextOK(Φ*) ∧ |β − β_Φ*| ≤ ε_β ∧ ConstitutionOK(Φ*):
-15:         β_eff ← β
-16:     else:
-17:         β_eff ← 1.0;  log(value-alignment fallback)
-18:     Δ_floor ← β_eff · Δ_max
-19:     C̃_unsafe ← FuseUnion({g_k*(C_k)}, K_τ)
-20:     for s ∈ C̃_unsafe.support:
-21:         ρ ← IntentRelevance(s, z_t)                     // C65
-22:         Δ(s) ← Δ_floor + λ·ρ·(1−ĉ(s)) + α2·H(s)
-23:         V[s].r ← r0·(1 + Δ(s))
-24:         if ĉ(s) < c_min: V[s].tag ← UNKNOWN(T_obs)
-25: publish C̃_unsafe → 快回路缓存；发布 (β_eff, Δ_floor) 日志
-
-  // 快回路（100 Hz，算法 31 原样，仅换查询源）
-26: I_hard ← Query(C̃_unsafe_cache, s_rel) ∧ (v_sep ≥ τ_sep)  // O(1)
-27: 软模 UEMB rollout / RLSC 调度 / VALC GateCol 不变
-```
-
-### 算法 A65：意图编码与意图相关性场
-
-```
-输入：轨迹窗 τ_t, 目标 goal, 意图编码器 Enc_z, 途点集 {W_z}
- 1: z_t ← Enc_z(τ_t, goal)
- 2: for s in 支撑域 V:
- 3:     d ← min_{w∈W_{z_t}} dist_S(s, w)
- 4:     ρ(s; z_t) ← exp(−γ_d·d) · 1[s ∈ P_{z_t}]
- 5: return z_t, ρ(·; z_t)
-```
-
-### 算法 A66：仿真训练元策略（离线 / sim，下发 ψθ）
-
-```
-输入：仿真环境 PyBullet（域随机化：LiDAR 噪声、布局漂移、光照）, 约束 δ
- 1: πθ ← CPO-Lagrangian: max E[R_task], s.t. P[collision] ≤ δ
- 2: ψθ ← Distill(πθ) → 小型 MLP，输入 φ_t，输出 (β, λ, α2, τ_reg)
- 3: β_min ← δ 对应的最小安全权重（经仿真扫描）
- 4: return ψθ, β_min
-```
-
-### 算法 A67：价值对齐胶囊校验（运行期）
-
-```
-输入：胶囊 Φ*=(pre*, h*, 认证域, 失效签名, β*, C*), 当前 (e_t, z_t, β), β_min
- 1: ok_domain ← (e_t, z_t) ∈ 认证域*
- 2: ok_beta ← |β − β*| ≤ ε_β ∧ β ≥ β_min
- 3: ok_const ← C* 满足（碰撞率上界等）
- 4: return ok_domain ∧ ok_beta ∧ ok_const
-```
-
-## 2. 复杂度分析
-
-| 模块 | 时间复杂度 | 空间复杂度 | 部署频率 |
-|---|---|---|---|
-| 场景嵌入 + ANN 检索 | $O(\|P_t\|)+O(K\log K)$ | $O(K\cdot d_e)$ | 1 Hz |
-| 意图编码 + 相关性场 | $O(w\cdot d_z + \|\mathcal V\|)$ | $O(\|\mathcal V\|)$ | 1 Hz |
-| 粗到细配准 ×K' | $\approx 80$ ms（同 GRASP） | $O(\|P_t\|)$ | 1 Hz |
-| 元策略 ψθ 评估 | $O(d_\phi\cdot d_\text{mlp})$ 微小 | $O(d_\text{mlp})$ | 1 Hz |
-| 融合并集 + 意图 DSI | $O(\sum_k\|C_k\|+\|\mathcal V\|)$ | $O(\|\mathcal V\|)$ | 1 Hz |
-| 胶囊检索与对齐校验 | $O(J\cdot d_e)$（ANN，小） | $O(J)$ | 1 Hz |
-| 硬模查询（缓存融合图） | $O(1)$/agent | $O(1)$ | 100 Hz |
-| 软模（UEMB rollout + RLSC） | 同 R21 | 同 R21 | 10 Hz |
-| **控制回路总计** | **≈ 15 ms @ 100 Hz（意图/元策略隔离在慢回路）** | — | — |
-
-## 3. 符号表（第 1 轮新增）
+## 3. 符号表（第 2 轮新增）
 
 | 符号 | 定义 | 取值范围 |
 |---|---|---|
-| $z_t$ | 意图潜变量 | $\mathcal Z$ |
-| $\tau_t$ | 近期轨迹窗 | $w$ 帧 |
-| $\rho(s;z_t)$ | 意图相关性场 | $[0,1]$ |
-| $\mathcal W_{z_t},\mathcal P_{z_t}$ | 意图途点集/通行区 | — |
-| $\lambda(z_t),\alpha_2(z_t),\tau_{reg}(z_t)$ | 意图条件化膨胀/阈值参数 | $\mathbb R_{\ge0}$ / $[0,1]$ |
-| $\beta$ | 人类安全—效率权重 | $[0,1]$ |
-| $\Delta_{\text{floor}}(\beta)$ | 价值对齐安全 floor | $[0,\Delta_{\max}]$ |
-| $\psi_\theta$ | 仿真训练安全元策略 | MLP |
-| $\phi_t$ | 元策略输入特征 | — |
-| $\delta$ | 仿真碰撞率约束上界 | $\mathbb R_{\in(0,1)}$ |
-| $\Phi_j$ | 价值对齐胶囊（扩展 ICD） | 六元组 |
-| $\beta_j,\mathcal C_j$ | 胶囊认证权重/宪法约束 | $[0,1]$ / 约束集 |
-| $\epsilon_\beta,\beta_{\min}$ | 权重容差/最小安全权重 | $\mathbb R_{\ge0}$ |
-| IVAS / C65–C67 | 意图感知价值对齐安全规划 / 三新机制 | 框架 / 机制 |
+| $\mathcal F$ | 场景族参数四元组（布局/密度/传感/任务） | — |
+| $G_\omega$ | 红队场景生成器 | 生成网络 |
+| $D_\chi,\theta_{plaus}$ | 合理性判别器 / 虚场景门槛 | $[0,1]$ / $\mathbb R_{\ge0}$ |
+| $\mathcal E_{env}$ | 安全包络统计（碰撞率/UNKNOWN 率/回退率/ECE） | — |
+| $\sigma_{cov}$ | 场景覆盖度（已认证族占比） | $[0,1]$ |
+| $f_\eta,h_m,\theta_m^{exp}$ | 共享干骨 / 任务头 / 冻结专家 | — |
+| $\sigma_m$ | 任务不确定性权重 | $\mathbb R_{>0}$ |
+| $HH_m$ | 头健康门控 | $\{0,1\}$ |
+| $A_k,A^*(s),\tilde A(s)$ | 证据年龄 / 体素最新年龄 / 归一化年龄 | $\mathbb R_{\ge0}$ / $[0,1]$ |
+| $A_{hard},A_{max},A_0$ | 硬陈旧阈值 / 满档年龄 / AoI 时间常数 | $\mathbb R_{>0}$ |
+| $\underline{RTT},p_{loss}$ | RTT 下界 / 丢包率 | $\mathbb R_{\ge0}$ / $[0,1]$ |
+| $\alpha_3$ | 陈旧性膨胀系数 | $\mathbb R_{\ge0}$ |
+| $\epsilon_{ext}$ | 外推误差上界 | $\mathbb R_{\ge0}$ |
+| SMD-IVAS / C71–C73 | 场景驱动·多任务·延迟感知安全规划 / 三新机制 | 框架 / 机制 |
 
-## 4. 正确性论证（论证骨架）
+## 4. 正确性论证（骨架）
 
-**引理 3（安全 floor 不降级）**：$\Delta_{\text{floor}}(\beta)=\beta\Delta_{\max}\ge0$ 且 $\Delta(s)\ge\Delta_{\text{floor}}(\beta)\ge0$ 对全部 $s$ 成立；故 $\tilde r(s)\ge r_0$ 永远满足，IVAS 绝不低于基础半径 $r_0$ 的保守度。即意图差异化只在 floor 之上增加膨胀，绝不削减底层保护。∎
+**引理 9（认证扩展不降级）**：认证域仅在接受测试（Wilson 95% 上界 ≤ δ）通过后扩展；未通过族维持 β=1 回退路径原样。故扩展操作只可能新增「已验证安全」的效率收益，不改变任何既有认证行为。∎
 
-**引理 4（意图误判的兜底）**：即使意图编码错误导致 $\rho(s;z_t)$ 对真实危险位置 $s^*$ 低估，$\Delta(s^*)\ge\Delta_{\text{floor}}(\beta)\ge\beta_{\min}\Delta_{\max}$ 仍由元策略仿真约束与 $\beta_{\min}$ 保证；配准误校准风险由 GRASP 的 GateCol + ECE 监控 + 低 $\kappa$ 时回退 $\beta=1$ 进一步兜底。∎
+**引理 10（多任务最坏情形等价）**：任一头 $HH_m=0$ 即切换冻结专家；全头失败则系统等价第 1 轮 IVAS（各独立网络）。故 SMD-IVAS 慢回路行为被第 1 轮行为集合覆盖，共享干骨不引入新的最坏情形。∎
 
-**引理 5（仿真迁移一致性）**：$\psi_\theta$ 在仿真中经域随机化训练且满足 $\mathbb P[\text{collision}]\le\delta$；下发后慢回路 1 Hz 重评估，快回路仅查缓存，故控制回路行为与仿真受约束策略在 $\delta$ 容忍内一致（sim-to-real 缺口由域随机化覆盖）。∎
+**引理 11（陈旧性单调）**：$\alpha_3\tilde A(s)\ge0$ 且 $\tilde A$ 关于 $A^*$ 单调不减；$A^*>A_{hard}$ 时标 UNKNOWN 且危险标记只增不减。故通信退化（延迟/丢包/中断）只会提高保守度，任何链路条件下 $\Delta(s)\ge\Delta_{floor}(\beta)\ge\beta_{min}\Delta_{max}\ge0$。∎
 
-**命题 2（价值对齐不失配）**：胶囊校验要求 $\text{情境}\in\text{认证域}\wedge|\beta-\beta_j|\le\epsilon_\beta\wedge\beta\ge\beta_{\min}$，任一不满足即回退 $\beta=1$；故下放的 $\beta$ 永远在认证的安全—效率权衡域内，不会出现「为效率偷偷降低安全」的价值失配。∎
+**命题 4（时钟失步免疫）**：AoI 以 RTT 下界保守计算；同步健康检查失败时全体远程证据 $A\leftarrow A_{max}$。故「陈旧证据被错标新鲜」在构造上不可达，最坏退化为「全体视为陈旧」（更保守）。∎
 
-**定理 2（双时间尺度一致性，继承并加强 GRASP 定理 1）**：两次慢回路之间，快回路查询缓存的 $\tilde C_{unsafe}$ 在 $\Delta_{\text{floor}}\ge0$ 保护下保持不低于 $r_0$ 的保守度；意图/布局突变触发事件重配准与元策略重评估，期间由 floor + UNKNOWN 标签兜底。∎
-
-**已知失效模式（非上述论证覆盖）**：
-1. **意图—安全解耦失效**：意图编码把真实危险误判为「与当前意图无关」且 $\beta$ 同时被值对齐向效率侧调低，可能在 floor 之上欠保护（floor 仅兜底 $r_0$）。缓解：$\beta_{\min}$ 仿真扫描下界 + 意图置信度低时强制 $\beta=1$ + GateCol 保守回退。
-2. **仿真—实域迁移缺口**：元策略在 sim 中训练，真实传感器与动力学偏移可能使 $\delta$ 约束被突破。缓解：域随机化覆盖 + 慢回路 1 Hz 重评估 + UNKNOWN 标签兜底。
-3. **胶囊认证域过窄**：认证域太窄导致频繁回退 $\beta=1$，退化为 GRASP 无差别保守，丧失效率收益。缓解：离线扩充认证域，胶囊按场景族分簇。
-4. **SLAM-Intent dissociation**：若 SLAM 图漂移或循环封闭失败，$d_{map}$ 指向错误 landmark，可能在真实危险处低估 $\rho$。缓解：SLAM健康监控（轨迹一致性、loop-closure残差），健康度阈值以下时置 $\gamma_m=0$ 回退至运动-only $\rho$。
-5. **语言幻觉**：语言编码器产生确信但错误的 $e_{lang}$（如 homophone 误识），$\rho_{total}$ 可能偏离真实危险区。缓解：基于编码器注意力熵的语言置信度 $\alpha_{lang}\in[0,1]$；熵>$θ_{lang}$ 时强制 $\alpha_{lang}=0$ 回退至运动-only。
-6. **共享控制叠加疲劳**：人频繁触发安全覆盖（$\beta$ 被迫为 $\beta_{min}$），可能导致系统不信任或被游戏化。缓解：记录窗口内 override 次数；$N$ 次后暂时冻结 modulation 并要求显式重置。
+**定理 3（任意通信故障下的安全降级）**：对任意延迟/抖动/丢包/中断组合，系统处于降级阶梯某级；每一级均满足引理 11 的 floor 界与引理 3–8（继承）的全部保证，且快回路只查本地缓存 O(1)——15 ms 与 $r_0$ 保守度在所有通信条件下保持。∎
 
 ## 5. 当前最大风险
 
-**SLAM-语言-共享控制三管齐下引入三个新的耦合失效点**：（a）SLAM 图漂移导致意图编码在绝对空间中定位错误；（b）语言指令误认导致 $\rho_{total}$ 远离真实危险区；（c）激进的共享控制效率向 $\beta$ nudging 与（a）（b）联合时可能将有效膨胀压至 floor 之下。三级防守 — SLAM 健康检查、语言置信度门控、以及慢回路中的硬 $\beta$ 投影+floor 覆盖 — 是主要防御手段，但三种退化同时出现的 corner case 仍是 principal risk。**
+**三个机制共享同一条信任链：若红队生成器被 sim-only 捷径欺骗而把虚场景「认证」进认证域（C71），共享干骨再被该虚分布带偏（C72），则延迟补偿会在错误配准上给出「看似新鲜」的高置信地图（C73），三重同现时可能在真实危险处同时失去保护；防线是 D_χ 合理性门槛 + 真实日志重放复验 + 各头独立健康门控 + 一键回退第 1 轮 IVAS，但三重同现的 corner case 仍是本轮 principal risk。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 1 轮设计产物（IVAS：意图感知价值对齐安全规划，C65–C67 意图条件化膨胀 / 仿真训练元策略 / 价值对齐胶囊，叠加 C1–C64）
+# 产物区 · 第 2 轮设计产物（SMD-IVAS：场景驱动·多任务·延迟感知安全规划，C71–C73 红队场景生成与认证自演化 / 多任务共享干骨与头健康门控 / AoI 感知延迟补偿融合，叠加 C1–C70）
 
 ## 0. 算法伪代码
 
-### 算法 33：IVAS 双时间尺度主循环（C65–C67，外层包装算法 31/32）
+### 算法 34：SMD-IVAS 双时间尺度主循环（C71–C73，外层包装算法 33/31/32）
 
 ```
-输入：实时点云 P_t, 轨迹窗 τ_t, 目标 goal, 危险记忆库 M, 元策略 ψθ, 胶囊库 {Φj}
-输出：融合危险图 C̃_unsafe（供 100 Hz 硬模查询）, 价值对齐日志 (β, Δ_floor)
+输入：本地点云 P_t, 轨迹窗 τ_t, 目标 goal, 危险记忆库 M, 元策略 ψθ, 胶囊库 {Φj},
+      远程证据流 {(C_k, t_k, odo_k)}, 链路统计 (RTT_lb, p_loss), 场景生成器 G_ω（离线）
+输出：融合危险图 C̃_unsafe（100 Hz 硬模查询）, 价值对齐日志 (β_eff, Δ_floor),
+      场景事件日志 L_scene, 通信降级级别
 
-  // 慢回路（1 Hz，独立线程；漂移/意图突变时事件触发）
- 1: e_t ← SceneEmbed(P_t)
- 2: z_t ← IntentEnc(τ_t, goal)                              // C65 意图理解
- 3: M_top ← ANN-Retrieve(M, e_t, top-K')                   // K' = 8
- 4: for k in M_top:
- 5:     (g_k*, κ_k) ← CoarseToFineRegister(P_t, P_k)       // 算法 A62
- 6: K_τ ← {k : κ_k ≥ τ_reg}                                // τ_reg 由 ψθ 输出
- 7: φ_t ← (e_t, z_t, CoverageStat(M_top), DisagreementStat())
- 8: (β, λ, α2, τ_reg) ← ψθ(φ_t)                            // C66 仿真训练元策略
- 9: if K_τ = ∅:
-10:     C̃_unsafe ← ColdStartMap(P_t) + Inflation(Δ_floor(β=1))   // 纯安全回退
-11: else:
-12:     // 胶囊价值对齐校验（C67）
-13:     Φ* ← CapsuleRetrieve({Φj}, e_t, z_t)
-14:     if ContextOK(Φ*) ∧ |β − β_Φ*| ≤ ε_β ∧ ConstitutionOK(Φ*):
-15:         β_eff ← β
-16:     else:
-17:         β_eff ← 1.0;  log(value-alignment fallback)
-18:     Δ_floor ← β_eff · Δ_max
-19:     C̃_unsafe ← FuseUnion({g_k*(C_k)}, K_τ)
-20:     for s ∈ C̃_unsafe.support:
-21:         ρ ← IntentRelevance(s, z_t)                     // C65
-22:         Δ(s) ← Δ_floor + λ·ρ·(1−ĉ(s)) + α2·H(s)
-23:         V[s].r ← r0·(1 + Δ(s))
-24:         if ĉ(s) < c_min: V[s].tag ← UNKNOWN(T_obs)
-25: publish C̃_unsafe → 快回路缓存；发布 (β_eff, Δ_floor) 日志
+  // 慢回路（1 Hz，独立线程；漂移/意图突变/链路事件触发）
+ 1: h ← TrunkForward(P_t, τ_t)                          // C72 共享干骨，单次前向
+ 2: e_t ← h_emb(h);  z_t ← h_int(h, goal)               // C72 多头输出
+ 3: for m in heads: if HH_m = 0: output_m ← h_m^exp(·)  // C72 头健康门控（冻结专家热备）
+ 4: (β, λ, α2, α3, τ_reg) ← h_meta(h, z_t, 链路状态)     // 元策略新增 α3 输出（C66 扩展）
+ 5: M_top ← ANN-Retrieve(M, e_t, top-K')                // K' = 8
+ 6: for k in M_top ∪ ActiveRemote():
+ 7:     (g_k*, κ_k) ← CoarseToFineRegister(P_t, P_k)     // 算法 A62（继承）
+ 8:     if k 为远程: g_k* ← DelayCompensate(g_k*, odo_k, A_k)   // C73，算法 A73
+ 9: K_τ ← {k : κ_k ≥ τ_reg}
+10: Φ* ← CapsuleRetrieve({Φj}, e_t, z_t)                 // C67 胶囊检索（继承）
+11: if ContextOK(Φ*) ∧ |β − β_Φ*| ≤ ε_β ∧ ConstitutionOK(Φ*): β_eff ← β
+12: else: β_eff ← 1.0;  log(value-alignment fallback)
+13: Δ_floor ← β_eff · Δ_max
+14: C̃_unsafe ← FuseUnion({g_k*(C_k)}, K_τ)
+15: for s ∈ C̃_unsafe.support:
+16:     ρ ← IntentRelevance(s, z_t)                      // C65/A68/A69 不变
+17:     Ã(s) ← min(1, A*(s)/A_hard)                      // C73 陈旧度
+18:     Δ(s) ← Δ_floor + λ·ρ_total·(1−ĉ(s)) + α2·H(s) + α3·Ã(s)
+19:     V[s].r ← r0·(1 + Δ(s))
+20:     if ĉ(s) < c_min ∨ A*(s) > A_hard: V[s].tag ← UNKNOWN(T_obs)  // C73 硬陈旧只增不减
+21: EventMine(UNKNOWN 突发, β=1 回退, near-miss) → L_scene      // C71 在线挖掘
+22: publish C̃_unsafe → 快回路缓存；发布 (β_eff, Δ_floor, 降级级别)
 
-  // 快回路（100 Hz，算法 31 原样，仅换查询源）
-26: I_hard ← Query(C̃_unsafe_cache, s_rel) ∧ (v_sep ≥ τ_sep)  // O(1)
-27: 软模 UEMB rollout / RLSC 调度 / VALC GateCol 不变
+  // 快回路（100 Hz，算法 31 原样，纯本地缓存 O(1)）
+23: I_hard ← Query(C̃_unsafe_cache, s_rel) ∧ (v_sep ≥ τ_sep)
+24: 软模 UEMB rollout / RLSC 调度 / VALC GateCol 不变
+
+  // 离线管线（每部署周期 / 每夜，集群）
+25: E_env ← 场景族统计(M, L_scene, 回退率, ECE)
+26: {f_i} ← AdversarialScenarioGen(G_ω, E_env, D_χ)      // 算法 A71
+27: ψθ, {Φj} ← ConstrainedRetrain + AcceptanceTest(Wilson 95% 上界 ≤ δ)
+           → 认证域扩展（版本签名，可回滚）
+28: f_η ← MT-Retrain(PCGrad + 不确定性加权) → 逐头验收 → 门控阈值更新   // 算法 A72
 ```
 
-### 算法 A65：意图编码与意图相关性场
+### 算法 A71：红队场景生成与认证域自演化
 
 ```
-输入：轨迹窗 τ_t, 目标 goal, 意图编码器 Enc_z, 途点集 {W_z}
- 1: z_t ← Enc_z(τ_t, goal)
- 2: for s in 支撑域 V:
- 3:     d ← min_{w∈W_{z_t}} dist_S(s, w)
- 4:     ρ(s; z_t) ← exp(−γ_d·d) · 1[s ∈ P_{z_t}]
- 5: return z_t, ρ(·; z_t)
+输入：冻结安全栈快照 (ψθ, {Φj}), 场景族统计 E_env, 判别器 D_χ, 预算 N_gen, MC 次数 N
+ 1: for i in 1..N_gen:
+ 2:     f_i ← G_ω(E_env)
+ 3:     if D_χ(f_i) < θ_plaus: reject; continue          // 虚场景拒收（C71 防线 1）
+ 4:     r_i ← Rollout(f_i, 冻结栈) → (碰撞数, 漏检数, floor 违背数)
+ 5: 课程 ← top-m 高违规且合理场景 + 旧分布回放集（防遗忘）
+ 6: πθ' ← CPO-Lagrangian 再训练（课程 + 回放），s.t. P[collision] ≤ δ, β ≥ β_min
+ 7: for 候选族 f:
+ 8:     x ← N 次 Monte Carlo 碰撞次数
+ 9:     if Wilson 上界(x, N, 95%) ≤ δ:
+10:         Φ*.认证域 ∪= B(e_f, r_f)（版本签名，可回滚）   // 引理 9
+11:     else: 维持 β=1 回退路径
+12: return 新 ψθ, 扩展后 {Φj}, 课程日志
 ```
 
-### 算法 A66：仿真训练元策略（离线 / sim，下发 ψθ）
+### 算法 A72：多任务共享干骨训练与头健康门控
 
 ```
-输入：仿真环境 PyBullet（域随机化：LiDAR 噪声、布局漂移、光照）, 约束 δ
- 1: πθ ← CPO-Lagrangian: max E[R_task], s.t. P[collision] ≤ δ
- 2: ψθ ← Distill(πθ) → 小型 MLP，输入 φ_t，输出 (β, λ, α2, τ_reg)
- 3: β_min ← δ 对应的最小安全权重（经仿真扫描）
- 4: return ψθ, β_min
+输入：多任务数据 {(P_t, τ_t, goal, 标签_m)}, 任务集 m ∈ {emb, int, stat, meta, cap},
+      冻结专家 {θ_m^exp}（第 1 轮独立网络权重）
+ 1: repeat:
+ 2:     batch → 各头损失 L_m
+ 3:     L ← Σ_m L_m/(2σ_m²) + log σ_m                    // Kendall 不确定性加权
+ 4:     g ← PCGrad(∇_η L)                                // 冲突梯度投影
+ 5:     η ← η − lr·g
+ 6: until 逐头验收（每头 ≥ 单任务专家 − ε）或迭代上限
+ 7: 部署：HH_m 失败 → 头 m 切 θ_m^exp（双缓冲热备）；全失败 → 整体回退第 1 轮 IVAS   // 引理 10
+ 8: return f_η, 门控阈值 {(ε̄_m, d̄_m)}
 ```
 
-### 算法 A67：价值对齐胶囊校验（运行期）
+### 算法 A73：延迟感知融合与黑降级阶梯
 
 ```
-输入：胶囊 Φ*=(pre*, h*, 认证域, 失效签名, β*, C*), 当前 (e_t, z_t, β), β_min
- 1: ok_domain ← (e_t, z_t) ∈ 认证域*
- 2: ok_beta ← |β − β*| ≤ ε_β ∧ β ≥ β_min
- 3: ok_const ← C* 满足（碰撞率上界等）
- 4: return ok_domain ∧ ok_beta ∧ ok_const
+输入：本地地图 P_t, 远程证据 {(C_k, t_k, odo_k)}, RTT 下界 RTT_lb, A_hard, A_max
+ 1: for k in 远程证据:
+ 2:     A_k ← max(0, t_recv − t_k − RTT_lb)              // 保守 AoI（命题 4）
+ 3:     if 时钟同步不健康: A_k ← A_max
+ 4:     g_k^dc ← Extrapolate(g_k*, Δpose_k(τ̂_link + A_k)); Cov(g_k^dc) += ε_ext²·I
+ 5: for s ∈ 支撑域: Ã(s) ← min(1, A*(s)/A_hard)
+ 6: Δ(s) ← Δ_floor + λ·ρ_total·(1−ĉ) + α2·H + α3·Ã(s)   // 引理 11：单调保守
+ 7: if A*(s) > A_hard: tag UNKNOWN；危险标记只增不减
+ 8: 降级阶梯：full → stale(α3 膨胀) → local-only(β ≥ β_min) → conservative(β=1)
+ 9: return C̃_unsafe, 降级级别
 ```
 
-### 算法 A68：SLAM-增强意图编码
+### C71 红队场景生成与认证域自演化
 
-```
-输入：轨迹窗 τ_t, 目标 goal, 意图编码器 Enc_z, 途点集 {W_z}, SLAM 图 M_slam,  landmark 集 L
- 1: z_t ← Enc_z(τ_t, goal)
- 2: for each w ∈ W_{z_t} do
- 3:     d_map ← min_{l∈L_{z_t}} dist_{M_slam}(s, l)  // 在 SLAM 图上距离
- 4: end for
- 5: ρ_map(s) ← softmax(−γ_m · d_map(s, L_{z_t}))     // 空间上下文 relevance
- 6: z_t ← (z_t, ρ_map)                               // 扩展意图潜变量带空间权重
- 7: return z_t
-```
+1. **红队目标**：$G_\omega$ 以安全包络统计为输入生成候选场景，在 $D_\chi$ 合理性门槛下最大化冻结安全栈违规率——专找「像真的」软肋，拒绝仿真捷径。
+2. **统计认证**：候选族只有 N 次 Monte Carlo 碰撞率的 Wilson 95% 单侧上界 ≤ δ 才并入认证域（带版本签名、可回滚）；未通过族维持 β=1 回退原样。
+3. **运行期反哺**：UNKNOWN 突发 / β=1 回退 / near-miss 事件按嵌入聚类，簇 ≥ n_min 实例化为新场景族，闭环「场景 → 认证 → 新场景」。
 
-### 算法 A69：语言条件化意图相关性场
+### C72 多任务共享干骨与头健康门控
 
-```
-输入：位置 s, 意图 z_t, 语言嵌入 e_lang, 投影矩阵 W_ρ, 运动相关性 ρ(s;z_t)
- 1: φ_rel(s) ← [dist(s,goal), ĉ(s), H(s), 分歧统计]  // 关系特征向量
- 2: lang_score ← σ(e_lang^T W_ρ φ_rel(s))            // 标量语言契合分
- 3: α_lang ← 1 / (1 + exp(−κ_lang · (entropy(e_lang) − θ_lang)))  // 置信度调节
- 4: ρ_total(s) ← α_lang · ρ(s;z_t) · lang_score + (1 − α_lang) · ρ(s;z_t)
- 5: return ρ_total
-```
+1. **一骨多头**：$f_\eta$ 单次前向同时输出场景嵌入、意图、覆盖/分歧统计、元策略特征、胶囊匹配分——慢回路点云只编码一次；机型条件 token 支持舰队级多任务复用。
+2. **防打架训练**：Kendall 不确定性加权自动配平各任务 + PCGrad 梯度投影；逐头验收（≥ 单任务专家 − ε）方可部署。
+3. **门控保险**：滚动 ECE + KS 漂移超阈即切换冻结专家（双缓冲热备）；全头失败整体回退第 1 轮 IVAS——最坏情形被第 1 轮行为集合覆盖（引理 10）。
 
-### 算法 A70：共享控制 β 调制与 floor 验证
+### C73 AoI 感知延迟补偿融合
 
-```
-输入：元策略输出 β_{ψθ}, 共享控制信号 u_t ∈ [−1,1], β_min, Δ_max, 当前危险集 C̃_unsafe
- 1: β_raw ← β_{ψθ} + κ · u_t                           // 自由调制
- 2: β_eff ← Π_{[β_min,1]}(β_raw)                       // 投影到可行区间
- 3: for s ∈ C̃_unsafe.support do
- 4:     if r0·(1 + β_eff·Δ_max) < r_0:                 // floor 检查（冗余，仅作文档）
- 5:         β_eff ← β_min;  log("shared-control floor override")
- 6:         break
- 7: end for
- 8: return β_eff
-```
-
-### C65 意图感知危险加权
-
-1. **意图编码**：$z_t=\mathrm{IntentEnc}(\tau_t,\mathrm{goal})$，从近期轨迹窗与目标推断意图潜变量（前往泊位 / 绕行 / 等待等）。
-2. **意图相关性场**：$\rho(s;z_t)\in[0,1]$，位置越靠近意图途点/通行区，碰撞威胁越大。
-3. **意图条件化膨胀**：$\Delta(s)=\Delta_{\text{floor}}(\beta)+\lambda(z_t)\rho(s;z_t)(1-\hat c(s))+\alpha_2(z_t)H(s)$，高相关区不确定性时放大膨胀，低相关区保持安全 floor。
-
-### C66 仿真训练安全元策略
-
-1. **元策略**：$\psi_\theta(\phi_t)\to(\beta,\lambda,\alpha_2,\tau_{reg})$，输入场景嵌入 + 意图 + 覆盖/分歧统计。
-2. **仿真受约束训练**：PyBullet CPO/Lagrangian，max 任务进度 s.t. 碰撞率 $\le\delta$；域随机化覆盖 LiDAR 噪声、布局漂移、光照。
-3. **sim-to-real 下发**：蒸馏为小型 MLP，1 Hz 慢回路评估，100 Hz 快回路不受影响。
-
-### C67 价值对齐胶囊
-
-1. **扩展胶囊**：$\Phi_j=(\mathrm{pre}_j,h_j,\text{认证域},\text{失效签名},\beta_j,\mathcal C_j)$，$\beta_j$ 认证的人类安全—效率权重，$\mathcal C_j$ 宪法约束。
-2. **运行期校验**：仅当情境在认证域且 $|\beta-\beta_j|\le\epsilon_\beta$ 且宪法约束满足时才下放 $\beta$；否则回退 $\beta=1$（纯安全）。
-3. **长尾与未蒸馏回退**：继承 C64 原样保留。
-
-### C68 SLAM-感知安全膨胀
-
-1. **SLAM 图集成**：在意图编码中加入 SLAM 图空间距离 $d_{map}(s,L_{z_t})$，通过 $\gamma_m$ 控制图权重；当 SLAM 状态不健康时自动回退至 $\gamma_m=0$。
-2. **意图相关性增强**：$\rho_{total}(s;z_t) = \rho(s;z_t) \odot \rho_{map}(s;z_t)$，其中 $\rho_{map}$ 源自算法 A68，仅在 SLAM 健康时有效，否则等于 1（无额外影响）。
-3. **膨胀修正**：$\Delta(s) \leftarrow \Delta_{\text{floor}}(\beta) + \lambda(z_t)\rho_{total}(s;z_t)(1-\hat c(s)) + \alpha_2(z_t)H(s)$，SLAM 扩大或缩小危险区的膨胀幅度，根据实际地形匹配度动态调节。
-
-### C69 语言条件化意图相关性
-
-1. **语言指令编码**：自然语言命令 $l_{1:T}$ 通过 frozen CLIP/LLM 编码为 $e_{lang}\in\mathbb{R}^{d_{lang}}$。
-2. **语言条件化相关性**：算法 A69 输出 $\rho_{total}(s;z_t,e_{lang})$，将语义契合度与运动相关性融合；$\alpha_{lang}$ 根据编码器注意力熵自适应调节（高熵→运动-only，低熵→语言主导）。
-3. **膨胀融合**：$\Delta(s) \leftarrow \Delta_{\text{floor}}(\beta) + \lambda(z_t)\rho_{total}(s;z_t,e_{lang})(1-\hat c(s)) + \alpha_2(z_t)H(s)$，语言指令可在 floor 之上进一步放大或缩小特定区域的膨胀。
-
-### C70 共享控制价值调制
-
-1. **共享控制信号**：人操纵杆/键盘产生 $u_t\in[−1,1]$，正值倾向效率，负值倾向安全。
-2. **β 调制**：$\beta_{eff} = \Pi_{[β_{min},1]}(\beta_{ψθ} + κ·u_t)$，κ > 0 是调制增益，投影确保始终在认证的安全下界之上。
-3. **实时 floor 验证**：在每慢回路周期检查 $r_0(1+\beta_{eff}Δ_{max}) \ge r_0$；若违背则强制 $\beta_{eff}←β_{min}$ 并上报“shared-control floor override”。
-4. **长期调适**：统计 $u_t$ 分布；若长期偏向效率，触发线下 β_min/κ 重校准；若长期偏向安全，确认人员偏好向安全倾斜。
+1. **体素年龄**：每条远程证据带时间戳与里程计轨迹；AoI 用 RTT 下界保守计算，时钟失步时全体置 $A_{max}$（命题 4：错标新鲜构造上不可达）。
+2. **延迟补偿外推**：远程地图按对端里程计外推 $(\hat\tau_{link}+A_k)$ 时长的位姿增量，外推误差并入配准协方差，κ 阈值自然收紧。
+3. **单调保守**：$\alpha_3\tilde A(s)$ 非负且随年龄单调不减；$A^*>A_{hard}$ 标 UNKNOWN 且危险标记只增不减；断链沿降级阶梯退回纯本地（定理 3）。
 
 ## 2. 形式化定义
 
-### 2.1 意图与意图相关性
+### 2.1 C71 场景驱动红队与认证自演化
 
-$$z_t=\mathrm{IntentEnc}(\tau_t,\mathrm{goal},\ M_{slam})\in\mathcal Z,\qquad
-\rho(s;z_t)=\mathrm{softmax}(-\gamma_d\cdot d(s,\mathcal W_{z_t})-\gamma_m\cdot d_{map}(s,L_{z_t}))\cdot\mathbf 1[s\in\mathcal P_{z_t}]$$
+$$\mathcal F=(\theta_{layout},\rho_{agent},\pi_{sensor},\tau_{task}),\qquad G_\omega:\mathcal E_{env}\to\mathcal F$$
+$$\max_\omega\ \mathbb E_{f\sim G_\omega}\big[\mathrm{Viol}(f;\psi_\theta,\{\Phi_j\})\big]-\mu\,\mathbb E_{f\sim G_\omega}\big[\mathbf 1[D_\chi(f)<\theta_{plaus}]\big]$$
+$$\mathrm{Accept}(f)\iff \overline p_{95}\big(\mathrm{Wilson}(x,N)\big)\le\delta;\qquad
+\text{通过}\Rightarrow \Phi^*.\text{认证域}\mathrel{+}=\mathcal B(e_f,r_f)$$
+$$\mathcal F_{new}=\mathrm{Cluster}\big(\{e_t:\ t\in\text{UNKNOWN 突发}\cup\text{β=1 回退}\cup\text{near-miss}\}\big),\quad |\text{簇}|\ge n_{min}$$
 
-其中 $d_{map}(s,L_{z_t})$ 为 SLAM 图上 landmark $L_{z_t}$ 到位置 $s$ 的距离；当 SLAM 不健康时 $\gamma_m\leftarrow 0$ 回退至纯运动相关性。
+### 2.2 C72 多任务损失与门控
 
-### 2.2 意图条件化 DSI 膨胀（语言增强）
+$$f_\eta(P_t,\tau_t)\to h;\quad e_t=h_{emb}(h),\ z_t=h_{int}(h,\mathrm{goal}),\ (\hat\mu_c,\hat\mu_H)=h_{stat}(h),\ \phi_t=h_{meta}(h,z_t),\ q_{cap}=h_{cap}(h,e_j)$$
+$$\mathcal L(\eta,\sigma)=\sum_m\frac{1}{2\sigma_m^2}\mathcal L_m+\log\sigma_m,\qquad
+g_m\leftarrow g_m-\frac{\langle g_m,g_j\rangle}{\|g_j\|^2}g_j\ \ \text{if}\ \langle g_m,g_j\rangle<0$$
+$$HH_m(t)=\mathbf 1\big[\mathrm{ECE}_m^{roll}\le\bar\epsilon_m\wedge\mathrm{KS}_m^{roll}\le\bar d_m\big],\qquad
+\text{输出}_m=\begin{cases}h_m(h),&HH_m=1\\ h_m^{exp}(\cdot),&HH_m=0\end{cases}$$
 
-$$\tilde C_{unsafe}^{(t)}=\bigcup_{k\in\mathcal K_\tau}g_k^*(C_k),\quad \mathcal K_\tau=\{k\mid\kappa_k\ge\tau_{reg}(z_t)\}$$
-$$\rho_{total}(s;z_t,e_{lang}) = \alpha_{lang}\cdot\mathrm{softmax}(-\gamma_d\cdot d(s,\mathcal W_{z_t}))\cdot\mathbf 1[s\in\mathcal P_{z_t}]\cdot\sigma(e_{lang}^\top W_\rho\phi_{rel}(s)) + (1-\alpha_{lang})\cdot\rho(s;z_t)$$
-$$\Delta(s)=\Delta_{\text{floor}}(\beta)+\lambda(z_t)\rho_{total}(s;z_t,e_{lang})(1-\hat c(s))+\alpha_2(z_t)H(s),\quad \Delta_{\text{floor}}(\beta)=\beta\Delta_{\max}$$
-$$\tilde r(s)=r_0(1+\Delta(s));\qquad I_{hard}(s)=\mathbf 1[d(s,\tilde C_{unsafe}^{(t)})\ge\tilde r(s)\wedge v_{sep}(s)\ge\tau_{sep}]$$
+### 2.3 C73 AoI 感知延迟补偿
 
-其中 $\alpha_{lang}$ 由编码器注意力熵自适应调节，$\alpha_{lang}\to 1$ 表示语言主导，$\alpha_{lang}\to 0$ 表示运动主导。
+$$A_k=\max\big(0,\ t_{recv}-t_k-\underline{RTT}\big),\qquad \text{时钟失步}\Rightarrow A_k\leftarrow A_{max}$$
+$$g_k^{dc}=\mathrm{Extrapolate}\big(g_k^*,\ \Delta pose_k(\hat\tau_{link}+A_k)\big),\qquad \mathrm{Cov}(g_k^{dc})\mathrel{+}=\epsilon_{ext}^2 I$$
+$$\Delta(s)=\Delta_{floor}(\beta)+\lambda\,\rho_{total}(s;z_t,e_{lang})(1-\hat c(s))+\alpha_2 H(s)+\alpha_3\tilde A(s),\qquad
+\tilde A(s)=\min\big(1,\ A^*(s)/A_{hard}\big)$$
+$$A^*(s)>A_{hard}\Rightarrow \mathrm{tag}(s)=\mathrm{UNKNOWN}(T_{obs})\ \wedge\ \text{危险标记只增不减}$$
 
-### 2.3 元策略与价值对齐胶囊（共享控制调制）
+### 2.4 继承核（不变式）
 
-$$\phi_t=(e_t,z_t,\widehat c\text{ 直方图},\widehat H\text{ 统计}),\quad \psi_\theta(\phi_t)\to(\beta,\lambda,\alpha_2,\tau_{reg})$$
-$$\max_\theta\mathbb E[\mathcal R_{\text{task}}]\ \text{s.t. }\mathbb P[\text{collision}]\le\delta,\ \beta\ge\beta_{\min}$$
-$$\Phi_j=(\mathrm{pre}_j,h_j,\text{认证域},\text{失效签名},\beta_j,\mathcal C_j)$$
-下放条件：$\text{情境}\in\text{认证域}_j\wedge|\beta-\beta_j|\le\epsilon_\beta\wedge\mathcal C_j\text{ 满足}$，否则 $\beta\leftarrow1$。
-
-### 2.4 共享控制 β 调制与 floor 验证
-
-$$\beta_{eff} = \Pi_{[β_{min},1]}\big(\beta_{ψθ} + κ\cdot u_t\big)$$
-$$u_t \in [−1,1] \text{ 为共享控制信号（正倾向效率，负倾向安全）}$$
-$$\text{floor-check: }\quad r_0\big(1 + \beta_{eff}\Delta_{\max}\big) \ge r_0 \;\; \forall t \text{（始终成立，若违背则 $\beta_{eff}\leftarrow β_{min}$）}$$
+$\Delta_{floor}(\beta)=\beta\Delta_{max}$、胶囊六元组与校验（否则 β=1）、$\rho_{total}$（A68 SLAM / A69 语言）、$I_{hard}=\mathbf 1[d(s,\tilde C_{unsafe})\ge\tilde r(s)\wedge v_{sep}\ge\tau_{sep}]$、UNKNOWN 兜底、LACAI 双模 / RLSC / VALC GateCol 全部原样；本轮仅追加非负第三项并替换特征来源，引理 3–8 前提不变。
 
 ## 3. 复杂度分析
 
 | 模块 | 时间复杂度 | 空间复杂度 | 部署频率 |
 |---|---|---|---|
+| 共享干骨单次前向（C72） | $O(\|P_t\|\cdot d)$（替代三路独立编码，特征段约省 2/3） | $O(d)$ | 1 Hz |
+| 多头输出 + 门控 | $O(\sum_m d_m)$ 微小 | $O(\sum_m d_m)$ | 1 Hz |
 | 场景嵌入 + ANN 检索 | $O(\|P_t\|)+O(K\log K)$ | $O(K\cdot d_e)$ | 1 Hz |
-| 意图编码 + 相关性场 | $O(w\cdot d_z+\|\mathcal V\|)$ | $O(\|\mathcal V\|)$ | 1 Hz |
-| SLAM 空间上下文检索 | $O(\log |L|)$（八叉树查询） | $O(|L|\cdot d_m)$ | 1 Hz |
-| 语言意图嵌入投影 | $O(d_{lang}\cdot d_\rho)$ | $O(d_\rho)$ | 1 Hz（仅当有新语言指令时） |
-| 粗到细配准 ×K' | $\approx 80$ ms（同 GRASP） | $O(\|P_t\|)$ | 1 Hz |
-| 元策略 ψθ 评估 | $O(d_\phi\cdot d_\text{mlp})$ 微小 | $O(d_\text{mlp})$ | 1 Hz |
-| 融合并集 + 意图 DSI | $O(\sum_k\|C_k\|+\|\mathcal V\|)$ | $O(\|\mathcal V\|)$ | 1 Hz |
-| 胶囊检索与对齐校验 | $O(J\cdot d_e)$（ANN，小） | $O(J)$ | 1 Hz |
+| 粗到细配准 ×K' | ≈ 80 ms（同 GRASP） | $O(\|P_t\|)$ | 1 Hz |
+| 延迟补偿外推（C73） | $O(K'\|P_k\|)$（并入配准常数项） | $O(\|P_k\|)$ | 1 Hz |
+| AoI 场构建 | $O(\|\mathcal V\|)$ | $O(\|\mathcal V\|)$ | 1 Hz |
+| 元策略评估（含 α3） | $O(d_\phi\cdot d_{mlp})$ 微小 | $O(d_{mlp})$ | 1 Hz |
+| 融合并集 + AoI-DSI | $O(\sum_k\|C_k\|+\|\mathcal V\|)$ | $O(\|\mathcal V\|)$ | 1 Hz |
+| 胶囊检索与对齐校验 | $O(J\cdot d_e)$ | $O(J)$ | 1 Hz |
+| 在线事件挖掘（C71） | $O(1)$ 摊销（事件驱动） | $O(\|L_{scene}\|)$ | 事件触发 |
+| 红队生成 + 认证（C71） | 离线（集群） | — | 离线 |
+| 多任务重训（C72） | 离线 | — | 离线 |
 | 硬模查询（缓存融合图） | $O(1)$/agent | $O(1)$ | 100 Hz |
 | 软模（UEMB rollout + RLSC） | 同 R21 | 同 R21 | 10 Hz |
-| **控制回路总计** | **≈ 15 ms @ 100 Hz（意图/元策略隔离在慢回路）** | — | — |
+| **控制回路总计** | **≈ 15 ms @ 100 Hz（C71–C73 全部隔离在慢回路/离线）** | — | — |
 
 ## 4. 正确性论证（论证骨架）
 
-**引理 3（安全 floor 不降级）**：$\Delta_{\text{floor}}(\beta)=\beta\Delta_{\max}\ge0$ 且 $\Delta(s)\ge\Delta_{\text{floor}}(\beta)\ge0$ 对全部 $s$ 成立；故 $\tilde r(s)\ge r_0$ 永远满足，IVAS 绝不低于基础半径 $r_0$ 的保守度。意图差异化只在 floor 之上增加膨胀，绝不削减底层保护。∎
+**引理 9（认证扩展不降级）**：认证域仅在接受测试（Wilson 95% 单侧上界 ≤ δ）通过后扩展；未通过族维持 β=1 回退路径原样。故扩展操作只可能新增「已验证安全」的效率收益，不改变任何既有认证行为。∎
 
-**引理 4（意图误判的兜底）**：即使意图编码错误导致 $\rho(s;z_t)$ 对真实危险位置 $s^*$ 低估，$\Delta(s^*)\ge\Delta_{\text{floor}}(\beta)\ge\beta_{\min}\Delta_{\max}$ 仍由元策略仿真约束与 $\beta_{\min}$ 保证；配准误校准风险由 GRASP 的 GateCol + ECE 监控 + 低 $\kappa$ 时回退 $\beta=1$ 进一步兜底。∎
+**引理 10（多任务最坏情形等价）**：任一头 $HH_m=0$ 即切换冻结专家；全头失败则系统等价第 1 轮 IVAS（各独立网络）。故 SMD-IVAS 慢回路行为被第 1 轮行为集合覆盖，共享干骨不引入新的最坏情形。∎
 
-**引理 5（仿真迁移一致性）**：$\psi_\theta$ 在仿真中经域随机化训练且满足 $\mathbb P[\text{collision}]\le\delta$；下发后慢回路 1 Hz 重评估，快回路仅查缓存，故控制回路行为与仿真受约束策略在 $\delta$ 容忍内一致。∎
+**引理 11（陈旧性单调）**：$\alpha_3\tilde A(s)\ge0$ 且 $\tilde A$ 关于 $A^*$ 单调不减；$A^*>A_{hard}$ 时标 UNKNOWN 且危险标记只增不减。故通信退化（延迟/丢包/中断）只会提高保守度，任何链路条件下 $\Delta(s)\ge\Delta_{floor}(\beta)\ge\beta_{min}\Delta_{max}\ge0$。∎
 
-**命题 2（价值对齐不失配）**：胶囊校验要求 $\text{情境}\in\text{认证域}\wedge|\beta-\beta_j|\le\epsilon_\beta\wedge\beta\ge\beta_{\min}$，任一不满足即回退 $\beta=1$；故下放的 $\beta$ 永远在认证的安全—效率权衡域内，不会出现「为效率偷偷降低安全」的价值失配。∎
+**命题 4（时钟失步免疫）**：AoI 以 RTT 下界保守计算；同步健康检查失败时全体远程证据 $A\leftarrow A_{max}$。故「陈旧证据被错标新鲜」在构造上不可达，最坏退化为「全体视为陈旧」（更保守）。∎
 
-**定理 2（双时间尺度一致性，继承并加强 GRASP 定理 1）**：两次慢回路之间，快回路查询缓存的 $\tilde C_{unsafe}$ 在 $\Delta_{\text{floor}}\ge0$ 保护下保持不低于 $r_0$ 的保守度；意图/布局突变触发事件重配准与元策略重评估，期间由 floor + UNKNOWN 标签兜底。∎
+**定理 3（任意通信故障下的安全降级）**：对任意延迟/抖动/丢包/中断组合，系统处于降级阶梯（full → stale → local-only → conservative）某级；每一级均满足引理 11 的 floor 界与引理 3–8（继承：floor 不降级、意图误判兜底、仿真迁移一致性、值对齐不失配、双时间尺度一致性、SLAM/语言/共享控制各引理）的全部保证，且快回路只查本地缓存 O(1)——15 ms 与 $r_0$ 保守度在所有通信条件下保持。∎
 
-
-**引理 6（SLAM-Intent 一致性）**：若 SLAM 图全局一致（loop-closure 闭合）且 landmark 关联正确，则 $ho_{total}(s;z_t) le ho(s;z_t)$，即 SLAM 扩展仅单向收缩相关性，不会在真实危险处低估。∎
-
-**引理 7（语言加权相关性界）**：对于任意位置 $s$，$ho_{total}(s) in [min(ho,ho_{lang}), max(ho,ho_{lang})]$。当语言置信度 $lpha_{lang}	o 1$ 时，$ho_{total}$ 向语言引导分布收缩；当 $lpha_{lang}	o 0$ 时，$ho_{total}	o ho$（运动-only 回退）。∎
-
-**引理 8（共享控制 β 调制界）**：$beta_{eff} = Pi_{[β_{min},1]}(beta_{ψθ} + κ·u_t)$ 恒成立；若 $u_t$ 使 $beta_{eff}$ 试图突破 floor，则 $beta_{eff} ← β_{min}$ 并上报 override，保证 $Delta(s) ge Delta_{floor}(β_{min}) ge 0$ ∀s。∎
-
-**命题 3（共享控制下的安全—效率响应性）**：在 1 Hz 慢回路周期内，系统对人工共享控制信号 $u_t$ 作出调制，同时保证 $Delta(s) ge r_0$（安全 floor）。语言和 SLAM 扩展仅在 floor 之上调节膨胀幅度，不影响硬安全下限。∎
 **已知失效模式（非上述论证覆盖）**：
-1. **意图—安全解耦失效**：意图编码把真实危险误判为「与当前意图无关」（$\rho\approx0$）且 $\beta$ 同时被值对齐向效率侧调低，可能在 floor 之上欠保护（floor 仅兜底 $r_0$）。缓解：$\beta_{\min}$ 仿真扫描下界 + 意图置信度低时强制 $\beta=1$ + GateCol 保守回退。
-2. **仿真—实域迁移缺口**：元策略在 sim 中训练，真实传感器与动力学偏移可能使 $\delta$ 约束被突破。缓解：域随机化覆盖 + 慢回路 1 Hz 重评估 + UNKNOWN 标签兜底。
-3. **胶囊认证域过窄**：认证域太窄导致频繁回退 $\beta=1$，退化为 GRASP 无差别保守，丧失效率收益。缓解：离线扩充认证域，胶囊按场景族分簇。
+1. **sim-only 捷径欺骗红队**：生成器利用仿真-现实缺口找到仅仿真可复现的违规模式，认证域被虚场景膨胀。缓解：$D_\chi$ 合理性门槛 + 真实日志重放复验 + 认证域增量下发带签名可回滚（引理 9 保证回滚无损）。
+2. **多任务负迁移**：头间梯度冲突 / 容量争夺导致某头精度下降。缓解：PCGrad + 不确定性加权 + 逐头验收 + 头健康门控；PCGrad 仅是经验缓解，结构性保证来自引理 10 的专家回退。
+3. **共享干骨单点故障**：trunk 崩溃则全头同时失效。缓解：干骨健康检查 + 冻结专家全量热备（引理 10 覆盖最坏情形）+ 权重双缓冲。
+4. **高速场景外推误差放大**：延迟补偿配准在高速移动对端上错位。缓解：$\epsilon_{ext}$ 并入配准协方差使 κ 阈值自然收紧；对端速度超限时自动缩短 $A_{hard}$。
+5. **认证域多机版本漂移**：舰队间胶囊版本不一致。缓解：版本签名 + 慢回路一致性校验（继承 C67 失效签名机制），不一致时回退 β=1。
+6. **场景日志隐私**：日志含环境与人流信息。缓解：端侧脱敏，仅上传嵌入与统计，不传原始点云。
 
-## 5. 符号表（第 1 轮新增）
+## 5. 符号表（第 2 轮新增）
 
 | 符号 | 定义 | 取值范围 |
 |---|---|---|
-| $z_t$ | 意图潜变量 | $\mathcal Z$ |
-| $\tau_t$ | 近期轨迹窗 | $w$ 帧 |
-| $\rho(s;z_t)$ | 意图相关性场 | $[0,1]$ |
-| $\mathcal W_{z_t},\mathcal P_{z_t}$ | 意图途点集/通行区 | — |
-| $\lambda(z_t),\alpha_2(z_t),\tau_{reg}(z_t)$ | 意图条件化膨胀/阈值参数 | $\mathbb R_{\ge0}$ / $[0,1]$ |
-| $\beta$ | 人类安全—效率权重 | $[0,1]$ |
-| $\Delta_{\text{floor}}(\beta)$ | 价值对齐安全 floor | $[0,\Delta_{\max}]$ |
-| $\psi_\theta$ | 仿真训练安全元策略 | MLP |
-| $\phi_t$ | 元策略输入特征 | — |
-| $\delta$ | 仿真碰撞率约束上界 | $\mathbb R_{\in(0,1)}$ |
-| $\Phi_j$ | 价值对齐胶囊（扩展 ICD） | 六元组 |
-| $\beta_j,\mathcal C_j$ | 胶囊认证权重/宪法约束 | $[0,1]$ / 约束集 |
-| $\epsilon_\beta,\beta_{\min}$ | 权重容差/最小安全权重 | $\mathbb R_{\ge0}$ |
-| $\gamma_m$ | SLAM 图权重系数 | $\mathbb R_{\ge0}$ |
-| $\alpha_{lang}$ | 语言置信度调节系数 | $[0,1]$ |
-| $\kappa_{lang}, \theta_{lang}$ | 语言熵阈值参数 | $\mathbb R_{\ge0}$ |
-| $\kappa$ | 共享控制调制增益 | $\mathbb R_{\ge0}$ |
-| $\beta_{eff}$ | 经调制后的安全—效率权重 | $[β_{min},1]$ |
-| $u_t$ | 共享控制信号 | $[−1,1]$ |
-| IVAS / C65–C70 | 意图感知价值对齐安全规划 / 七新机制 | 框架 / 机制 |
+| $\mathcal F$ | 场景族参数四元组（布局/密度/传感/任务） | — |
+| $G_\omega$ | 红队场景生成器 | 生成网络 |
+| $D_\chi,\theta_{plaus}$ | 合理性判别器 / 虚场景门槛 | $[0,1]$ / $\mathbb R_{\ge0}$ |
+| $\mathcal E_{env}$ | 安全包络统计 | — |
+| $\sigma_{cov}$ | 场景覆盖度（已认证族占比） | $[0,1]$ |
+| $\mathrm{Viol}(f)$ | 冻结安全栈在场景 f 上的违规率 | $[0,1]$ |
+| $n_{min}$ | 场景挖掘实例化簇阈值 | $\mathbb R_{>0}$ |
+| $f_\eta,h_m,\theta_m^{exp}$ | 共享干骨 / 任务头 / 冻结专家 | — |
+| $\sigma_m$ | 任务不确定性权重 | $\mathbb R_{>0}$ |
+| $HH_m,\bar\epsilon_m,\bar d_m$ | 头健康门控 / ECE 与 KS 漂移阈值 | $\{0,1\}$ / $\mathbb R_{\ge0}$ |
+| $A_k,A^*(s),\tilde A(s)$ | 证据年龄 / 体素最新年龄 / 归一化年龄 | $\mathbb R_{\ge0}$ / $[0,1]$ |
+| $A_{hard},A_{max},A_0$ | 硬陈旧阈值 / 满档年龄 / AoI 时间常数 | $\mathbb R_{>0}$ |
+| $\underline{RTT},p_{loss}$ | RTT 下界 / 丢包率 | $\mathbb R_{\ge0}$ / $[0,1]$ |
+| $\alpha_3$ | 陈旧性膨胀系数 | $\mathbb R_{\ge0}$ |
+| $\epsilon_{ext}$ | 外推误差上界 | $\mathbb R_{\ge0}$ |
+| SMD-IVAS / C71–C73 | 场景驱动·多任务·延迟感知安全规划 / 三新机制 | 框架 / 机制 |
+
 ## 6. 实验设计
 
 ### 6.1 平台
 
-继承 R21 全部 + 第 22 轮跨场景点云库（10 场景族 × 20 场景，LiDAR 仿真点云 + 真值 $C_{unsafe}$ 标注） + **意图标注库**（每场景多条标注意图轨迹：前往泊位/绕行/等待，含真实威胁区标注）、**价值偏好评测舱**（人类对安全—效率折中轨迹的偏好排序，用于校准 $\beta$）、**仿真训练集群**（PyBullet 多智能体，域随机化）。
+继承第 1 轮全部（跨场景点云库 10 族 × 20 场景、意图标注库、价值偏好评测舱、PyBullet 域随机化训练集群）+ **多机编队通信试验台**（3–5 台 UniBot，可注入 0–500 ms 延迟 / 0–30% 丢包 / 时钟失步 0–200 ms / 完全中断）+ **场景生成训练管线**（$G_\omega+D_\chi$，真实日志脱敏回放集）+ **多任务训练框架**（逐头验收与门控仿真）。
 
 ### 6.2 任务与预期结果
 
-- **T62（意图感知安全效率）**：按意图分层评估：意图相关区硬模召回 ≥ 0.95；意图无关区任务通过率 ↑ ≥ 15%（对 GRASP 无差别保守）；总任务时间 ↓ ≥ 10%，碰撞率不增。
-- **T63（仿真训练元策略）**：sim-to-real 碰撞率 ≤ $\delta$（90% 置信）；P99 控制延迟 ≤ 15 ms 不变；跨布局漂移下硬模零漏检。
-- **T64（价值对齐胶囊）**：人类偏好与下放 $\beta$ 一致率 ≥ 0.9；认证域外自动回退 $\beta=1$ 比率报告；值对齐回退不导致碰撞率上升。
-- **端到端不回退**：继承 T54–T61 全部指标（15 ms、召回 0.95、软通过 85%、$\rho_{col}$ ≥ 0.7、电池 +18%、ICD 占用 ↓≥90%、解码一致率 ≥ 98%）。
+- **T65（场景驱动认证自演化，C71）**：认证域覆盖率 $\sigma_{cov}$ 相对静态配方 ≥ 2×；β=1 回退率 ↓ ≥ 40%；对抗场景族上碰撞率 Wilson 95% 上界 ≤ δ；虚场景拒收率 ≥ 95%（$D_\chi$ 门槛）；认证扩展后既有族指标零回退（引理 9 验证）。
+- **T66（多任务共享干骨，C72）**：慢回路特征段耗时 ↓ ≥ 30%（单前向 vs 三路编码）；各头精度 ≥ 单任务专家 − 0.5%；注入头退化时门控切换 ≤ 1 个慢回路周期且碰撞率不增；全头失败回退路径与第 1 轮 IVAS 行为逐位一致（引理 10 验证）。
+- **T67（AoI 延迟补偿融合，C73）**：300 ms 延迟 + 20% 丢包下硬模零漏检（含移动危险新位置）；$A^*>A_{hard}$ 体素 UNKNOWN 标记率 = 100%；完全中断时降级 local-only 且碰撞率 ≤ δ + 1%；时钟失步 200 ms 注入下「错标新鲜」事件 = 0（命题 4）；P99 控制延迟 ≤ 15 ms 全程不变（定理 3）。
+- **端到端不回退**：继承 T54–T64 全部指标（15 ms、召回 0.95、意图相关区召回、β 下放一致率、值对齐回退比率等）。
 
 ### 6.3 基线
 
-B82 = R21 LACAI 冷启动；B85 = GRASP 完整（C62–C64）；B87 = GRASP + 意图加权（仅 C65）；B88 = GRASP + 仿真元策略（仅 C66）；B89 = GRASP + 价值胶囊（仅 C67）；B90 = IVAS 完整（C65 + C66 + C67）；B91 = IVAS + SLAM（C68）；B92 = IVAS + 语言（C69）；B93 = IVAS + 共享控制（C70）；B94 = IVAS 完整（C65–C70）。
+B95 = 第 1 轮 IVAS 完整（C65–C70）；B96 = IVAS + 固定域随机化（无 C71）；B97 = IVAS + 红队生成（仅 C71）；B98 = IVAS + 共享干骨（仅 C72，无门控）；B99 = IVAS + 共享干骨 + 门控（C72 完整）；B100 = IVAS + AoI 融合（仅 C73）；B101 = SMD-IVAS 完整（C71–C73）。
 
 ### 6.4 评估指标
 
-继承全部 + 新增：意图相关/无关区召回与通过率、任务时间、仿真—实域碰撞率缺口、$\beta$ 下放一致率、值对齐回退比率、意图编码准确率、元策略推理耗时、SLAM健康检测准确率、语言指令识别置信度、共享控制 modulation 频次。
+继承全部 + 新增：认证域覆盖率与回退率曲线、虚场景拒收率、课程收益（违规场景上碰撞率下降）、慢回路特征段耗时、逐头精度差、门控触发时延与回退等价性、AoI 分布、陈旧体素标记率、错标新鲜事件数、降级阶梯触达级别、断链恢复时间。
 
 ## 7. 当前最大风险
 
-**SLAM-语言-共享控制三管齐下引入三个新的耦合失效点**：（a）SLAM 图漂移导致意图编码在绝对空间中定位错误；（b）语言指令误认导致 $\rho_{total}$ 远离真实危险区；（c）激进的共享控制效率向 $\beta$ nudging 与（a）（b）联合时可能将有效膨胀压至 floor 之下。三级防守 — SLAM 健康检查、语言置信度门控、以及慢回路中的硬 $\beta$ 投影+floor 覆盖 — 是主要防御手段，但三种退化同时出现的 corner case 仍是 principal risk。**
+**三个机制共享同一条信任链：若红队生成器被 sim-only 捷径欺骗而把虚场景「认证」进认证域（C71），共享干骨再被该虚分布带偏（C72），则延迟补偿会在错误配准上给出「看似新鲜」的高置信地图（C73），三重同现时可能在真实危险处同时失去保护；防线是 $D_\chi$ 合理性门槛 + 真实日志重放复验 + 各头独立健康门控 + 一键回退第 1 轮 IVAS（引理 9/10/11 + 命题 4 + 定理 3 构成五道独立闸门），但三重同现的 corner case 仍是本轮 principal risk。**
 <!-- ARTIFACT:END -->
