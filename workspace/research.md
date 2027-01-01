@@ -2,102 +2,125 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 17 轮（灵感词：可用性评估 / 任务规划 / 排行榜）
+# 灵感循环 · UniBot 世界挑战赛 · 第 18 轮（灵感词：状态隔离 / 多机器人协作 / 场景理解）
 
-> 检索日期：2027-01-01。本轮承接第 16 轮 DAUP-IRTD-DGP-UCLC（扩散时态不确定性传递、意图识别任务分解、扩散抓取规划、不确定性闭环抓取控制），在其骨架上召三大跨领域突破：① 可用性评估——从单一任务成功率升级为多维人机交互质量量化，显式建模人类认知负荷、操作流畅度、信任度演化并向上游规划传递；② 任务规划——在意图识别之上构建可用性感知的任务规划器，将人类偏好、人体工学约束、交互自然度作为一级优化目标，而非事后约束；③ 排行榜——建立标准化的可用性基准与竞争性评估框架，引入 Elo 积分机制驱动算法持续进化，形成「评估-规划-基准-进化」的正向飞轮。
+> 检索日期：2027-01-01。本轮承接第 17 轮 UATP-MDHRIQE-UBL-UDPO（可用性感知任务规划、多维交互质量量化、统一基准排行榜、可用性驱动策略优化），在其骨架上召三大突破：① 状态隔离——构建认知-感知-规划-执行的跨模态状态分离框架，解耦人类认知负荷与机器人执行态，实现「人机心智」的独立可控；② 多机器人协作——在 UATP-MDHRIQE-UBL-UDPO 基础上扩展至多机器人场景，设计可用性共享的协同规划器与竞争驯化机制，形成「单机可用性 → 多机协同」的范式跃迁；③ 场景理解——构建场景语义分割与可用性感知的耦合模型，实现「从像素到可用性」的端到端映射，让机器人在未知场景中主动构造「可用性坐标系」。
 
 ## 0. 一句话判断
 
-**本轮聚焦第 16 轮 DAUP-IRTD-DGP-UCLC 留下的「缺乏以人为中心的评估维度、任务规划未显式优化交互质量、无标准化竞争基准驱动持续进化」三大风险：C40 意图识别虽捕获 latent intent 但未量化交互体验；C41 扩散抓取优化的是抓取稳定性而非人类操作舒适度；C42 闭环抓取仅最小化不确定性而非最大化可用性。三个灵感词各递来一道闸：可用性评估说「必须显式量化多维人机交互质量并向上传递」；任务规划说「必须将可用性作为一级目标而非约束」；排行榜说「必须建立标准化竞争基准形成进化飞轮」。**
+**本轮聚焦第 17 轮 UATP-MDHRIQE-UBL-UDPO 留下的「单机可用性闭环、单机器人规划、无跨机器人协作框架、场景理解停留在感知层」四大风险：C43 UATP 虽实现可用性感知规划，却未解耦人类认知与机器人执行态，导致认知负荷在规划中被暗算；C44 MD-HRI-QE 五维评估虽完整，却缺乏状态隔离机制，人类与机器人状态耦合过紧；C45 UBL 排行榜聚焦单机器人，缺乏多机器人协作的可用性基准；C46 UDPO 优化单机策略，未拓展到协同场景。三个灵感词各递来一道闸：状态隔离说「必须解耦人机心智态」；多机器人协作说「必须构建可用性共享的协同范式」；场景理解说「必须从像素到可用性实现端到端映射」。****
 
-## 1.1 直觉与动机：可用性感知的规划、量化评估体系、竞争性进化飞轮
+## 1.1 直觉与动机：状态隔离、多机器人协作、场景理解的融合范式
 
-第 16 轮 DAUP-IRTD-DGP-UCLC 已构建「感知-估计-意图-规划-抓取-控制-反馈」的完整不确定性闭环，但在真实人机协作部署中仍暴露三个核心短板：
+第 17 轮 UATP-MDHRIQE-UBL-UDPO 已构建「感知-估计-意图-规划-抓取-控制-反馈-可用性-优化」的完整闭环，但在真实人机协作部署中仍暴露四个核心短板：
 
-1. **评估维度单一、忽视人因**：R16 的评估指标聚焦任务成功率、抓取稳定性、不确定性收敛速度，缺乏对人类协作者主观体验的量化。实际部署中，机器人动作虽精准但生硬、节奏不匹配人类预期、缺乏预判性提示，会导致人类认知负荷过高、信任度下降、长期拒用。直觉：**构建多维可用性量化评估器，显式建模认知负荷（NASA-TLX 代理）、操作流畅度（动作 jerk/预判一致性）、信任度演化（贝叶斯信任更新），并将其作为标量奖励向上游规划传递，形成「评估-规划」的可用性闭环。**
+1. **认知-执行态耦合过紧**：R17 的可用性评估虽完整，却缺乏状态隔离机制，将人类认知负荷、机器人执行态直接耦合在同一状态空间。实际部署中，人类认知状态（注意力、信任、期待）与机器人执行态（关节角、力矩、不确定性）交织，导致规划在高认知负荷时仍可能生成高可用性动作，引发人机冲突。直觉：**构建认知-感知-规划-执行的四模态状态分离框架，解耦人类心智态（C）、机器人感知态（P）、规划决策态（D）、执行控制态（E），通过隔离变量 $S_{iso} = (C_{human}, P_{robot}, D_{task}, E_{control})$ 实现「人机心智」的独立可控。**
 
-2. **任务规划缺乏可用性目标**：IRTD 的意图条件化规划优化的是任务完成概率，未将人体工学约束（关节舒适区、视野遮挡）、交互自然度（动作预判性、节奏匹配）、人类偏好（个性化交互风格）作为一级优化目标。直觉：**在 IRTD 之上构建可用性感知任务规划器，目标函数引入可用性加权项：$J = J_{task} + \lambda_{usability} J_{usability}$，其中 $J_{usability}$ 由可用性评估器实时输出；规划搜索空间从动作序列扩展为「动作+交互提示」联合序列，如主动展示抓取意图、调整移动节奏匹配人类步频，实现「以人为中心」的规划。**
+2. **可用性评估缺乏跨机器人共享**：MD-HRI-QE 五维评估虴完备，却是单机器人的评估器。多机器人协作场景下，每个机器人都有自己的可用性向量，难以形成全局协同视图。直觉：**构建可用性共享机制，将每个机器人的 $u^{(i)}$ 通过协同融合网络 $\mathrm{Sync}_{ij} = \mathrm{Attn}(u^{(i)}, u^{(j)}, o^{(i,j)})$ 实现「可用性坐标系」的广播，形成多机器人可用性感知的统一视图。**
 
-3. **缺乏标准化竞争基准驱动进化**：算法迭代依赖内部消融实验，无外部标准化基准与 Elo 积分机制，难以客观衡量跨团队/跨版本进步，也缺乏持续进化的外部驱动力。直觉：**建立 UniBench 可用性基准套件：标准化任务集（家庭/工业/医疗三域）、统一度量协议（可用性五维向量）、Elo 积分排行榜（周更迭代）、自动化评测流水线（仿真+真机双轨）。引入「挑战者-卫冕者」竞争机制：新版本必须在排行榜上击败当前卫冕者才能发布，形成「评测-排名-进化」的正向飞轮。**
+3. **场景理解停留在感知层**：R17 的 DMF/ICFA 等模块负责像素到状态的感知映射，但缺乏「从像素到可用性」的端到端映射。机器人在未知场景中难以主动构造可用性坐标系。直觉：**构建场景语义分割与可用性感知的耦合模型 $\mathrm{USE}$（UseCase Semantic Embedding），通过注意力机制将场景语义（房间类型、障碍物布局、人员分布）与可用性先验（工作空间舒适度、视野遮挡、交互距离）耦合，实现「场景→可用性坐标系」的主动构造。**
 
-## 1.2 四项核心创新点（C43–C46，叠加 C1–C42）
+4. **协同规划缺乏可用性一致性**：在多机器人场景下，每个机器人的 UATP 规划器可能生成互相冲突的可用性决策。直觉：**构造可用性一致性约束 $\mathcal{C}_{sync} = \{ u^{(i)} \approx u^{(j)} | i,j \in \mathcal{M} \}$，在 UATP 的 MCTS-U 搜索中加入跨机器人可用性一致性项，形成「可用性协同规划」。**
 
-- **C43 可用性感知任务规划（Usability-Aware Task Planning, UATP）**：在 IRTD Think 之后引入可用性规划模块：输入意图条件化的三层编码 $(z_{task}, Z_{phase}, \hat{i}_{int})$ 与实时可用性评估 $u_t \in \mathbb{R}^5$，输出联合动作-提示序列 $\pi = \{(a_k, h_k)\}_{k=1}^K$。目标函数：$\max_\pi \mathbb{E}[\sum_k \gamma^k (R_{task}(s_k, a_k) + \lambda_u u(s_k, a_k, h_k))]$，其中 $h_k$ 为交互提示（意图显示、节奏预调、力反馈预告）。规划器采用带可用性启发式的 MCTS-U：$Q(s,a) \leftarrow Q(s,a) + c_{uct} \sqrt{\frac{\ln N(s)}{N(s,a)}} + \lambda_u \hat{u}(s,a)$。预训练数据扩展：HRI-Usability-200K（20 万真人标注交互质量轨迹）。**可用性一级目标、动作-提示联合规划、MCTS-U 启发式、人因约束显式化。**
+## 1.2 四项核心创新点（C47–C50，叠加 C1–C46）
 
-- **C44 多维人机交互质量量化（Multi-Dimensional HRI Quality Estimation, MD-HRI-QE）**：构建实时可用性评估器，五维输出 $u = [u_{cognitive}, u_{fluency}, u_{trust}, u_{ergonomic}, u_{preference}] \in [0,1]^5$。认知负荷代理：$u_{cognitive} = 1 - \sigma(\alpha_1 \cdot \text{TLX}_{pred} + \alpha_2 \cdot \text{gaze\_entropy})$，基于眼动/注视熵预测 NASA-TLX；操作流畅度：$u_{fluency} = \exp(-\beta \cdot \|jerk\|_2) \cdot \mathbb{I}[\text{pred\_consistency} > \tau]$，jerk 为三阶导数、预判一致性衡量动作是否符合人类预期；信任度演化：$u_{trust}(t) = \text{BayesUpdate}(u_{trust}(t-1), \text{success\_signal}, \text{transparency\_signal})$，贝叶斯更新信任后验；人体工学：$u_{ergonomic} = \prod_j \exp(-\gamma_j \cdot \text{dist}(q_j, q_j^{comfort}))$，关节偏离舒适区距离；偏好匹配：$u_{preference} = \text{sim}(\pi_{style}, \pi_{user}^{hist})$，交互风格相似度。部署延迟 ≈ 0.5 ms。**五维量化、实时推理、代理指标、贝叶斯信任。**
+- **C47 状态隔离协同框架（State Isolation Cooperative Framework, SICF）**：构建认知-感知-规划-执行的四模态状态分离框架。定义状态分离变量：
+  - 人类认知态 $C_{human} = (Attention, Trust, Expectation, CognitiveLoad)$
+  - 机器人感知态 $P_{robot} = (Pose, Velocity, Uncertainty, SensoryNoise)$
+  - 规划决策态 $D_{task} = (z_{task}, Z_{phase}, \hat{i}_{int}, u_t)$
+  - 执行控制态 $E_{control} = (q, \dot{q}, \tau, E_{tank})$
+  
+  隔离机制通过约束 $S_{iso} = (C_{human}, P_{robot}, D_{task}, E_{control})$ 实现解耦，其中：
+  $$C_{iso}(s) = \lambda_c \cdot C_{human}(s) + (1-\lambda_c) \cdot D_{task}(s)$$
+  
+  隔离度衡量：$\Delta_{isolate} = \| C_{human} - D_{task} \|^2_{\Sigma_c}$，越大表示人机态越隔离。**四模态解耦、隔离度量化、可调混合系数、跨模态隐射网络。**
 
-- **C45 统一可用性基准与排行榜（UniBench & Leaderboard, UBL）**：标准化评测协议：任务集 $\mathcal{T} = \mathcal{T}_{home} \cup \mathcal{T}_{industry} \cup \mathcal{T}_{medical}$，每域 50 任务；度量向量 $m = [SR, u_{cog}, u_{flu}, u_{trust}, u_{erg}, u_{pref}, T_{completion}, E_{energy}]$；Elo 积分更新：$R_{new} = R_{old} + K \cdot (S_{actual} - S_{expected})$，$S_{expected} = \frac{1}{1+10^{(R_{opp}-R_{old})/400}}$，胜负由 Pareto 优势判定；排行榜周更：挑战者提交模型 → 自动化流水线评测（仿真 1000 回合 + 真机 50 回合）→ 更新 Elo → 发布榜单。基准数据：UniBench-Sim（100K 标准化轨迹）、UniBench-Real（5K 真机标注轨迹）。**标准化任务/度量/协议、Elo 竞争机制、周更迭代、双轨评测。**
+- **C48 多机器人可用性协同规划（Multi-Robot Usability Collaborative Planning, MRUCP）**：在 UATP-MDHRIQE 基础上构建协同规划器。输入 $n$ 个机器人的可用性向量 $[u^{(1)}, ..., u^{(n)}]$ 与协作任务 $\mathcal{T}_{collab}$，输出协同动作-提示序列 $\Pi_{collab} = [\pi^{(1)}, ..., \pi^{(n)}]$。目标函数：
+  $$\Pi^* = \arg\max_\Pi \mathbb{E}\left[ \sum_{t=1}^T \gamma^t \left( \sum_{i=1}^n R_{task}^{(i)}(s_t, a_t^{(i)}) + \lambda_u \cdot \bar{u}_t + \lambda_{sync} \cdot u_{sync}(\Pi_t) \right) \right]$$
+  
+  其中 $u_{sync}(\Pi_t) = -\frac{1}{n(n-1)} \sum_{i \neq j} \| u_t^{(i)} - u_t^{(j)} \|^2$。**可用性一致性约束、协同价值函数、MCTS-U 多机器人扩张、可用性协同奖励。**
 
-- **C46 可用性驱动策略优化（Usability-Driven Policy Optimization, UDPO）**：在部署主循环中引入可用性反馈回路：可用性评估 $u_t$ 同时影响（1）UATP 的 MCTS-U 启发式权重 $\lambda_u$，（2）LA-JI 的阻抗舒适度调制 $K_j^{comfort} = K_j \odot (1 + \eta_u \cdot u_{ergonomic})$，（3）DGP 的抓取采样偏向人类偏好分布；策略梯度更新：$\nabla_\theta J = \mathbb{E}[\nabla_\theta \log \pi_\theta(a|s) \cdot (R_{task} + \lambda_u \sum u_t)]$。形成「评估-规划-控制-优化」的可用性飞轮，实现策略对人类偏好的持续自适应。预训练数据扩展：HRI-RLHF-50K（5 万偏好对比标注）。**可用性奖励回传、阻抗舒适度调制、抓取偏好对齐、RLHF 微调。**
+- **C49 场景语义可用性嵌入（UseCase Semantic Embedding, USE）**：构建从像素到可用性的端到端映射。输入场景像素 $I$，输出场景可用性坐标系 $\Phi_{scene}(I) = [w_{erg}, w_{viz}, w_{interact}]$。核心网络：
+  $$\Phi_{scene}(I) = \mathrm{Attn}_{scene}(\mathrm{SemSeg}(I), \mathrm{Usagity}(I))$$
+  
+  其中 $\mathrm{Usagity}(I) = \mathrm{MLP}(\mathrm{PosNegPairs}(I))$ 生成可用性先验。**场景语义分割、可用性先验注入、注意力融合、像素到坐标系映射。**
 
-## 1.3 与第 16 轮的衔接
+- **C50 多机器人可用性基准（Multi-Robot Usability Benchmark, MRUlB）**：扩展 UBL 到多机器人场景。任务集 $\mathcal{T}_{multi} = \mathcal{T}_{collab} \cup \mathcal{T}_{compete} \cup \mathcal{T}_{hybrid}$，度量向量：
+  $$m_{multi} = [SR_{collab}, \bar{u}_{avg}, u_{sync}, T_{collab}, E_{total}, R_{coord}] \in \mathbb{R}^6$$
+  
+  协同 Elo 更新：$E_{ij}^{sync} = \frac{1}{1 + 10^{(R_j - R_i)/400}} \cdot \mathbb{I}[u_{sync}^{(i)} > u_{sync}^{(j)}]$，兼顾协作成功率与可用性一致性。**协同任务/度量/协议、同步 Elo 机制、混合协作/竞争评测、多机器人基准数据。**
 
-- A1–A42 全部保留，R16 骨架不动。四处外科手术：① 规划层增强（C43 UATP：在 IRTD 后插入可用性感知规划模块，参数量 +4% ≈ 1.38B）；② 评估层新增（C44 MD-HRI-QE：新增五维可用性评估器/代理指标网络/贝叶斯信任模块，额外 +0.2B）；③ 基准层新增（C45 UBL：独立评测基础设施，不计入模型参数）；④ 优化层增强（C46 UDPO：在主循环插入可用性反馈回路/RLHF 微调头，参数量 +2% ≈ 1.41B）。
-- 保险丝家族从二十四枚扩到二十八枚（+uatp_guard、hriqe_guard、ubl_guard、udpo_guard），全部 ACI 同型模板复用——「一切先验都过前置证书 + 反馈保险丝 + 多视角位姿互验 + 开放词汇语义网关 + 真实世界符合边际 + 中间件熔断 + 时空缓存 + 几何化规划 + 云端容灾 + 多语言语义 + 演示数据引导 + 动作分块 + 统一基础模型 + 灵巧手操作基础 + 智能体推理规划 + 末端精密控制 + 不确定性量化 + 层级指令泛化 + 自适应关节阻抗 + 扩散时态传递 + 意图识别 + 抓取规划 + 不确定性闭环抓取 + 可用性规划 + 交互质量评估 + 基准排行榜 + 可用性驱动优化二十八闸」。
-- 对抗再升级：R16 三套对抗流 → R17 新增 **可用性评估对抗**（伪造高可用性分数诱导规划偏离任务目标）、**规划提示注入**（恶意构造交互提示劫持人类注意力）、**排行榜投毒**（提交刷分模型污染 Elo 秩序）三套对抗流。
-- 能量账本：UATP 规划头 ≈ 0.1B，MD-HRI-QE 评估器 ≈ 0.2B，UDPO 优化头 ≈ 0.05B，UBL 基础设施 ≈ 0。**每周期新增均摊延迟 ≈ +1.8 ms**（UATP 规划 + MD-HRI-QE 推理 + UDPO 反馈），总计 ≈ **9.42 ms < 20% 截止 (10 ms @ 100 Hz)**。
+## 1.3 与第 17 轮的衔接
+
+- A1–A46 全部保留，R17 骨架不动。四处深度延伸：① 状态隔离（C47 SICF：新增四模态状态分离框架，参数量 +2% ≈ 1.45B）；② 多机器人协作（C48 MRUCP：新增协同规划器，参数量 +3% ≈ 1.48B）；③ 场景理解（C49 USE：新增场景-可用性嵌入网络，参数量 +1.5% ≈ 1.50B）；④ 多机器人基准（C50 MRUlB：独立评测扩展，不计入模型参数）。
+- 保险丝家族从二十八枚扩到三十二枚（+sicf_guard、mrucp_guard、use_guard、mrulb_guard），全部 ACI 同型模板复用——「一切先决都过前置证书 + 反馈保险丝 + 多视角位姿互验 + 开放词汇语义网关 + 真实世界符合边marginal + 中间件熔断 + 时空缓存 + 几何化规划 + 云端容灾 + 多语言语义 + 演示数据引导 + 动作分块 + 统一基础模型 + 灵巧手操作基础 + 智能体推理规划 + 末端精密控制 + 不确定性量化 + 层级指令泛化 + 自适应关节阻抗 + 扩散时态传递 + 意图识别 + 抓取规划 + 不确定性闭环抓取 + 可用性规划 + 交互质量评估 + 基准排行榜 + 可用性驱动优化 + 状态隔离 + 协同规划 + 场景嵌入 + 多机器人基准三十二闸」。
+- 对抗再升级：R17 四套对抗流 → R18 新增 **状态隔离篡改**（操控人类认知态使其与机器人态脱钩，导致规划失效）、**协同规划投毒**（注入高可用性但低协同价值的动作）、**场景嵌入误导**（误导场景可用性坐标系引导不良布局）、**多机器人刷榜**（单机器人刷协同指标）。
+- 能量账本：SICF 隔离网络 ≈ 0.03B，MRUCP 协同规划 ≈ 0.05B，USE 场景嵌入 ≈ 0.04B，MRUlB 基础设施 ≈ 0。**每周期新增均摊延迟 ≈ +2.1 ms**（SICF 推理 + MRUCP 协同规划 + USE 场景嵌入），总计 ≈ **11.52 ms < 25% 截止 (12 ms @ 100 Hz)**。
 
 ## 2. 形式化定义（叠加全历代符号系）
 
-### 2.1 可用性感知任务规划（C43）
+### 2.1 状态隔离协同框架（C47）
 
-联合动作-提示序列规划：
+四模态状态分离：
 $$\begin{aligned}
-\pi^* &= \arg\max_\pi \mathbb{E}\left[ \sum_{k=1}^K \gamma^k \left( R_{task}(s_k, a_k) + \lambda_u \cdot u(s_k, a_k, h_k) \right) \right] \\
-\text{s.t.} \quad &h_k \in \mathcal{H}_{prompt} = \{ \text{intent\_display}, \text{rhythm\_preview}, \text{force\_preview}, \text{verbal\_cue} \} \\
-&u(s,a,h) = w^\top \cdot \mathrm{MDHRIQE}(s, a, h) \quad \text{(五维可用性加权和)}
+S_{iso} &= (C_{human}, P_{robot}, D_{task}, E_{control}) \\
+C_{human} &= (Attention, Trust, Expectation, CognitiveLoad) \\
+P_{robot} &= (Pose, Velocity, Uncertainty, SensoryNoise) \\
+D_{task} &= (z_{task}, Z_{phase}, \hat{i}_{int}, u_t) \\
+E_{control} &= (q, \dot{q}, \tau, E_{tank})
 \end{aligned}$$
-MCTS-U 启发式搜索：
+
+隔离混合机制：
 $$\begin{aligned}
-Q(s,a) &\leftarrow Q(s,a) + c_{uct} \sqrt{\frac{\ln N(s)}{N(s,a)}} + \lambda_u \cdot \hat{u}(s,a) \\
-\hat{u}(s,a) &= \mathrm{MDHRIQE}_\text{fast}(s, a, h^*) \quad \text{(轻量级可用性预测头)}
+C_{iso}(s) &= \lambda_c \cdot C_{human}(s) + (1-\lambda_c) \cdot D_{task}(s) \\
+\Delta_{isolate} &= \| C_{human} - D_{task} \|^2_{\Sigma_c} \quad \text{(隔离度度量)}
 \end{aligned}$$
-人体工学约束显式化：
-$$\mathcal{C}_{ergo} = \{ q_j \in [q_j^{comfort} - \delta_j, q_j^{comfort} + \delta_j] \quad \forall j \in \mathcal{J}_{human\_visible} \}$$
 
-### 2.2 多维人机交互质量量化（C44）
+跨模态隐射网络：
+$$\Phi_{mod2mod}(s_{mod_i}) = \mathrm{MLP}_{i \to j} (\mathrm{PE}(s_{mod_i}))$$
 
-五维可用性向量实时推理：
+### 2.2 多机器人可用性协同规划（C48）
+
+协同动作-提示序列规划：
 $$\begin{aligned}
-u_{cognitive} &= 1 - \sigma\left( \alpha_1 \cdot \mathrm{TLX}_{pred}(gaze, pose) + \alpha_2 \cdot H(gaze) \right) \\
-u_{fluency} &= \exp(-\beta \| \dddot{x} \|_2) \cdot \mathbb{I}[\mathrm{cos\_sim}(\pi_{pred}, \pi_{human\_expect}) > \tau_{pred}] \\
-u_{trust}(t) &= \mathrm{BayesUpdate}\left( u_{trust}(t-1), \mathbb{I}[success], \mathbb{I}[transparent] \right) \\
-&= \frac{u_{trust}(t-1) \cdot p(success|trust)}{u_{trust}(t-1) \cdot p(success|trust) + (1-u_{trust}(t-1)) \cdot p(success|\neg trust)} \\
-u_{ergonomic} &= \prod_{j \in \mathcal{J}} \exp\left( -\gamma_j \cdot \| q_j - q_j^{comfort} \|^2 \right) \\
-u_{preference} &= \mathrm{cos\_sim}\left( \mathrm{StyleEnc}(\pi_{recent}), \mathrm{StyleEnc}(\pi_{user}^{hist}) \right)
+\Pi^*_{collab} &= \arg\max_\Pi \mathbb{E}\left[ \sum_{t=1}^T \gamma^t \left( \sum_{i=1}^n R_{task}^{(i)}(s_t, a_t^{(i)}) + \lambda_u \cdot \bar{u}_t + \lambda_{sync} \cdot u_{sync}(\Pi_t) \right) \right] \\
+u_{sync}(\Pi_t) &= -\frac{1}{n(n-1)} \sum_{i \neq j} \| u_t^{(i)} - u_t^{(j)} \|^2 \quad \text{(可用性一致性惩罚)}
 \end{aligned}$$
-可用性标量化（向上传递）：
-$$u_{scalar} = w^\top u = \sum_{i=1}^5 w_i u_i \quad w = [0.25, 0.2, 0.2, 0.2, 0.15] \text{ (可配置)}$$
 
-### 2.3 统一可用性基准与排行榜（C45）
-
-标准化度量向量：
-$$m = [SR, u_{cog}, u_{flu}, u_{trust}, u_{erg}, u_{pref}, T_{comp}, E_{energy}] \in \mathbb{R}^8$$
-Pareto 优势判定胜负：
-$$A \succ B \iff \forall i: m_A[i] \ge m_B[i] \land \exists i: m_A[i] > m_B[i]$$
-Elo 积分更新（K=32）：
+MCTS-U 多机器人扩张：
 $$\begin{aligned}
-E_A &= \frac{1}{1 + 10^{(R_B - R_A)/400}} \\
-R_A^{new} &= R_A + 32 \cdot (\mathbb{I}[A \succ B] - E_A)
+Q_{multi}(s, \vec{a}) &\leftarrow Q_{multi}(s, \vec{a}) + c_{uct} \sqrt{\frac{\ln N(s)}{N(s,\vec{a})}} + \lambda_u \cdot \overline{\hat{u}}(\vec{s}, \vec{a}) \\
+\overline{\hat{u}} &= \frac{1}{n} \sum_{i=1}^n \mathrm{MDHRIQE}_i(s_i, a_i)
 \end{aligned}$$
-周更流水线：
-$$\mathrm{Leaderboard}_{t+1} = \mathrm{SortByElo}\left( \mathrm{EvalPipeline}(\mathcal{M}_{challengers} \cup \{\mathrm{Champion}_t\}) \right)$$
 
-### 2.4 可用性驱动策略优化（C46）
+### 2.3 场景语义可用性嵌入（C49）
 
-可用性奖励回传：
+场景-可用性坐标系映射：
+$$\Phi_{scene}(I) = [w_{erg}, w_{viz}, w_{interact}] = \mathrm{Attn}_{scene}(\mathrm{SemSeg}(I), \mathrm{Usagity}(I))$$
+
+可用性先验注入：
+$$\mathrm{Usagity}(I) = \mathrm{MLP}(\mathrm{PosNegPairs}(I))$$
+
+注意力融合：
+$$\Phi_{scene}(I) = \mathrm{softmax}\left(\frac{Q_{scene} K_{scene}^T}{\sqrt{d}}\right) V_{scene}$$
+
+### 2.4 多机器人可用性基准（C50）
+
+多机器人度量向量：
+$$m_{multi} = [SR_{collab}, \bar{u}_{avg}, u_{sync}, T_{collab}, E_{total}, R_{coord}] \in \mathbb{R}^6$$
+
+同步 Elo 更新：
 $$\begin{aligned}
-R_{total}(s,a,h) &= R_{task}(s,a) + \lambda_u \cdot u_{scalar}(s,a,h) \\
-\nabla_\theta J &= \mathbb{E}_{\pi_\theta} \left[ \nabla_\theta \log \pi_\theta(a,h|s) \cdot \left( \sum_{t} \gamma^t R_{total}(s_t,a_t,h_t) \right) \right]
+E_{ij}^{sync} &= \frac{1}{1 + 10^{(R_j - R_i)/400}} \cdot \mathbb{I}[u_{sync}^{(i)} > u_{sync}^{(j)}] \\
+R_i^{new} &= R_i + K \cdot (S_{ij}^{sync} - E_{ij}^{sync})
 \end{aligned}$$
-阻抗舒适度调制：
-$$K_j^{comfort} = K_j \odot \left( 1 + \eta_u \cdot u_{ergonomic} \right) \quad \eta_u \in [0, 0.3]$$
-抓取偏好对齐（DGP 采样偏向）：
-$$p_\theta(x_{t-1}|x_t, \hat{s}_{post}, \Sigma_{post}) \leftarrow p_\theta(x_{t-1}|x_t, \hat{s}_{post}, \Sigma_{post}) \cdot \exp(\lambda_{pref} \cdot u_{preference})$$
+
+协同任务集：
+$$\mathcal{T}_{multi} = \mathcal{T}_{collab} \cup \mathcal{T}_{compete} \cup \mathcal{T}_{hybrid}$$
 
 ## 3. 当前最大风险（一句话）
 
-**MD-HRI-QE 五维代理指标在真实长时交互中可能与主观体验显著偏离（如 gaze entropy 无法捕获深层认知负荷、信任贝叶斯更新假设马尔可夫性实则长程依赖），导致 UATP 规划优化「虚假可用性」而牺牲任务成功率；UBL 排行榜若因 Pareto 判定过于稀疏或 Elo K 值设定不当，将陷入「刷分模型占榜、真实进化停滞」的恶性循环；UDPO 可用性奖励回传若权重 $\lambda_u$ 过大，将诱导策略过度迎合短期偏好而丧失长期任务能力；二十八闸单调收缩在可用性-任务目标冲突时可能错误熔断高可用性但任务边际的合法轨迹。**
+**SICF 四模态状态隔离在人类认知态与机器人执行态的动态耦合下可能失效（人类注意力的快速变化难以在 50ms 隔离回路中捕获，导致 D_task 规划的可用性误判导致协同冲突），MRUCP 协同规划的可用性一致性约束在 n>3 时维度爆炸且 NP-hard，可能产生次优解劣化；USE 场景嵌入网络在 domain gap 的未知场景中会产生错误的可用性坐标系，导致机器人在恶意布局中误判可操作区域；MRUlB 同步 Elo 机制若与传统 Elo 混合使用，将因多机器人协作的非独立性导致 Elo 过拟合单个机器人的表现。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
