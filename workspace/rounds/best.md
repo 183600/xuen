@@ -2,557 +2,526 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 19 轮（灵感词：通用操作 / 并发推理 / 云边协同）
+# 灵感循环 · UniBot 世界挑战赛 · 第 20 轮（灵感词：价值对齐 / 具身智能大模型 / 电池管理）
 
-> 检索日期：2027-01-01。本轮承接第 18 轮 SICF-MRUCP-USE-MRUlB（状态隔离协同框架、多机器人可用性协同规划、场景语义可用性嵌入、多机器人可用性基准，C47–C50），在其骨架上召四大突破：① 通用操作——构建「符号技能原语库 + LLM 任务编译器 + 神经技能执行器」三层泛化架构（GMSC），把任务泛化从端到端黑盒的分布内拟合转向符号层的组合泛化，实现零样本新物体 / 新任务 / 新场景操作；② 并发推理——把 ARP 思维链从串行三步改造为 K 路并发假设 + 三通道投机验证 + 三级仲裁（CSI），其隔离兼容通道直接复用 C47 的 Δ_isolate，正面回应 R18「人类注意力快于 50ms 隔离回路」的头号风险；③ 云边协同——构建边缘 100 Hz 小脑 + 云端 0.5 Hz 大脑的双脑架构（CECDB），把 MRUCP 的 NP-hard 全局协同规划与 LLM 技能重编译卸载云端，以签名 + OCC 版本校验 + 新鲜度加权融合保证边缘一致性，正面回应 R18「n>3 维度爆炸」的第二大风险；④ 通用操作三级泛化基准（GMB）把「通用」从口号变成可测、可防刷分的量化指标。
+> 检索日期：2027-01-01。本轮承接第 19 轮 GMSC-CSI-CECDB-GMB（通用操作技能组合、并发投机推理、云边协同双脑、三级泛化基准，C51–C54），在其骨架上召三大突破 + 一次风险修复：① 价值对齐——构建「分层价值规范（安全硬约束 ⊃ 宪章规则 ⊃ 学得偏好）+ 偏好奖励模型 + 共形弃权澄清」三层对齐栈（VALC），把 R19「白名单是符号防线、语义层之外仍是空白」的编译幻觉风险收口——白名单管住手，宪章管住心，偏好模型管住口味，共形弃权管住「不知道」，且「不知道就问人」本身被形式化为预算受限的主动澄清；② 具身智能大模型——构建 2.0B 统一 VLA 底座（UEMB），把六代遗产网络（DGP/HDMO/DMF/PEEC/LA-JI/UCLC）吸收为共享底座 + 12 族 LoRA 适配器，一举四得：长尾技能零样本（破 42 原语覆盖天花板）、K 路假设绑定异构适配器-专家强制去相关（治 ρ_h→1）、世界模型头接管 v_phys 验证（治 ρ_V 失配）、六网参数与调度开销整合（付延迟红利）；③ 电池管理——构建电池感知任务-能耗协同规划（BMAP），EKF-SPM 估计 SoC/SoH/电芯温度、动作依赖的退化成本模型、机会约束续航规划、电池维度融入 MRUCP 多机器人可用性向量——「可用性」从人因坐标第一次扩到能量坐标，充电时机由 VALC 偏好澄清（机器人何时可以离岗，由人类价值观决定）；④ C53.1 共形新鲜度带补丁（CFB）治 R19 第三风险：fresh 从点估计升级为共形区间，融合取保守下界，过期采纳概率首次获得可证上界。
 
 ## 0. 一句话判断
 
-**本轮聚焦第 18 轮留下的四大风险：C47 SICF 虽实现四模态状态隔离，却受制于串行思维链的响应延迟——人类注意力变化快于 50ms 隔离回路，单假设推理对意图误判零冗余；C48 MRUCP 虽定义了协同规划目标，却在 n>3 时遭遇 NP-hard 维度爆炸，边缘算力天花板锁死协同最优性；C49 USE 的像素→可用性映射在 domain gap 下脆弱，端到端黑盒的泛化是统计幻觉；C50 MRUlB 的固定任务集测不出「通用」。三个灵感词各递来一味解药：并发推理说「用 best-of-K 的宽度换串行深度，把延迟花在验证而非生成」；云边协同说「把 NP-hard 与 LLM 推到云端，把确定性与反射留给边缘」；通用操作说「把泛化从权重搬到技能库，物体变化只改参数不改结构」。**
+**本轮聚焦第 19 轮留下的三大风险与一个被忽视了十九轮的第一性资源：R19 的 best-of-K 经济学押注在「假设同质化 + 验证器失配」两个前提上悬空，GMSC 的动作白名单是闭集——每个动作都合规的组合仍可能危险（在人手上方倒注），CECDB 的 fresh 点估计在网络抖动下会高估过期云脑输出，而能量始终只是离线审计表里的一行。三个灵感词构成一条修复链：价值对齐把「什么该做」从符号白名单升维到分层价值规范，具身大模型把「怎么做」从 42 个原语专家升维到统一底座（其异构适配器天然是去相关的假设源、其世界模型天然是物理验证器、其开放词汇能力天然破长尾覆盖天花板），电池管理把「以何代价做」从隐性账本升维为一等状态变量与机会约束规划——对齐、泛化与续航三者的公共答案只有两个词：底座统一（表征共享 → 假设去相关 → 验证落地）与价值前置（对齐门设在编译层拦截，而不是在保险丝层兜底）。**
 
-## 1.1 直觉与动机：通用操作、并发推理、云边协同的融合范式
+## 1.1 直觉与动机：价值对齐、具身大模型、电池管理的融合范式
 
-第 18 轮 SICF-MRUCP-USE-MRUlB 已构建「隔离-协同-嵌入-基准」的可用性协同栈，但在真实泛化部署中仍暴露四个核心短板：
+第 19 轮 GMSC-CSI-CECDB-GMB 已构建「技能-并发-云边-基准」的通用操作栈，但真实部署仍暴露四个核心短板：
 
-1. **任务泛化依赖端到端黑盒**：DGP（抓取）/ HDMO（灵巧手）/ DMF（基础模型）在训练分布内强，但对「把左手边第三格的螺母换成垫片再装回去」这类新任务组合，端到端策略只能靠分布外碰运气。直觉：**泛化应发生在符号层而非权重层——构建 42 个带前置/效果语义的技能原语（抓取/放置/旋转/插入/倒注/工具使用六类），LLM 把任务编译为技能 DAG，物体变化只改变技能参数 θ（开放词汇嵌入匹配），不改变技能结构；执行仍复用 DGP/PEEC/LA-JI 神经底座——符号管分解、检索管选择、神经管执行。**
+1. **白名单是符号防线，挡不住语义级危险**：R19 用动作白名单 W_act + SemAudit 拦截编译幻觉，但白名单是闭集——「把水倒进杯口上方 2 cm 处」的每个动作都在 W_act 内，组合语义却危险；SemAudit 是单层黑盒，无覆盖度量、无弃权通道、无「系统不知道自己不知道」的出口。直觉：**对齐必须分层且优先级字典序——𝒱_safe（保险丝硬闸，永不协商）⊃ 𝒱_const（宪章规则，微分逻辑『不可在人手上方倒注』）⊃ 𝒱_pref（学得偏好，『人类偏好杯柄朝右』）**；偏好层用 Bradley-Terry 奖励模型 + 共形校准给出带覆盖保证的下界，覆盖度不足时弃权向人类澄清（每任务预算 1 问、不可逆动作优先问）——**「不知道」本身是一种对齐行为，沉默的自信才是最大的不对齐。**
 
-2. **串行思维链是延迟与脆弱的双重瓶颈**：ARP 串行三步（感知→推理→规划）≈ 9.6 ms，且单假设路径对意图误判零冗余；R18 最大风险已指出人类注意力变化快于 50ms 隔离回路。直觉：**把「思考的深度」换成「思考的宽度」——K 路并发假设（多温度 × 多视角）并行生成，轻量三通道验证器（意图一致性 / SICF 隔离兼容性 / 物理可行性）投机验证，三级仲裁（高置信直采 / 分歧共识合并 / 全低分回退串行）。验证比生成便宜一个数量级，这就是投机推理的经济学。**
+2. **假设同质化的根因是表征同源，解药也是**：CSI 的 K 路假设共享同一解码器，温度与视角扰动改变不了表征层的相关性（实测 ρ_h ≈ 0.72，K_eff ≈ 1.7，增益已缩水）；同理 ρ_V 失配的根因是验证器是「学出来的启发式打分器」，分布外即失灵。直觉：**让每路假设天然住在不同的表征子空间——K 路分支绑定四个异构专家适配器（任务/安全/意图/可用性），训练时加去相关正则**；世界模型头让 v_phys 从「模式匹配打分」变成「想象 0.5 s rollout 的物理校验」，RepairDAG 从「执行后发现失败」变成「执行前预测失败」——**验证器从黑盒打分器升级为可模拟的因果模型，这是 ρ_V 的结构性修复而非调参修复。**附带红利：42 原语的长尾覆盖天花板被底座开放词汇能力打破，编译器输出不再受 |P|=42 封顶。
 
-3. **边缘算力天花板锁死协同最优性**：MRUCP 的 n 机器人联合 MCTS 在 n>3 时爆炸，边缘 GPU 无法承载；dc_guard 只做断网容灾，不做增益协同。直觉：**双脑分工——边缘小脑管 100 Hz 反射（PEEC/LA-JI/UCLC），云端大脑管 0.5 Hz 深思（MRUCP 全局求解、长时程重规划、LLM 技能重编译、多机器人调度）；上行只传增量 KV（top-r 语义压缩，8:1），下行云脑计划需签名 + OCC 版本校验 + 状态签名匹配三重防线，再按新鲜度加权融合；断网严格退化为本地 st_cache 自治——协同是增益，容灾是底线。**
+3. **能量账本不该只在离线表里**：R1–R19 的能量账本是设计时审计表，运行时的电池只是一条「低电强制 dock」触发条件；但电池退化不是均匀背景而是动作依赖成本——C-rate 尖峰、深放电、高温各折损寿命，且「机器人何时可以离岗充电」本质是人类偏好问题。直觉：**电池是一等状态变量——SoC/SoH/电芯温度进入 EKF-SPM 估计器与机会约束规划器 P(SoC ≥ SoC_min ∧ T_cell ≤ T_max) ≥ 1−δ_b**；退化成本 c_deg(DoD, C-rate, T) 进入目标函数，平滑控制层（LA-JI 耦合）顺带省电延寿；电池可用性 u^batt 融入 MRUCP 可用性向量——**「哪个机器人接哪个任务」第一次同时看人因、场景与电量，可用性理论闭环到能量维度。**
 
-4. **「通用」没有度量就没有进化**：UBL/MRUlB 固定任务集上刷分不等于泛化。直觉：**三级泛化矩阵（L1 新物体开放词汇 / L2 新任务技能重组 / L3 新场景 domain gap），泛化保持率 G = SR_novel / SR_seen（难度匹配对照），加难度加权与保守策略惩罚——防止「只做简单任务刷高保持率」的刷分通路。**
+4. **新鲜度不能是点估计**：R19 CECDB 的 fresh = e^{−η·Δvc} 在 5G/WiFi 切换抖动下 η 失准即高估，过期云脑输出被采纳无任何概率保证。直觉：**共形预测给出 fresh 的保守下界带（校准于 replay log 残差），融合用 fresh_lb，带宽超限即拒绝——用可证明的覆盖率换掉不可证明的点估计，不可证新鲜就显式丢弃（宁缺毋滥）。**这是 20 行代码级补丁，不动 CECDB 骨架。
 
-## 1.2 四项核心创新点（C51–C54，叠加 C1–C50）
+## 1.2 四项核心创新点（C55–C58 + C53.1，叠加 C1–C54）
 
-- **C51 通用操作技能组合框架（Generalizable Manipulation via Skill Composition, GMSC）**：技能原语 $p_i = (\mathrm{pre}_i, \mathrm{eff}_i, \theta_i, \pi_i^{NN}) \in \mathcal{P}_{skill}$，|P_skill| = 42 × 6 类；LLM 编译器 $\mathcal{C}: (l_t, s_{sem}, \Phi_{scene}) \to G_{skill} = (V, E)$（边缘 7B 蒸馏版优先，云端 70B 兜底，编译缓存 G_cache）；技能选择 $\mathrm{SkillSelect}(\phi_{owl}(o), \Phi_{scene})$ 开放词汇匹配 + USE 可用性坐标调制参数；失败子图修复 RepairDAG（重编译受限子图，预算 N_repair=2）。**符号-检索-神经三层解耦、编译缓存、开放词汇参数化、子图修复。**
+- **C55 分层价值对齐与主动澄清（Value-ALigned Clarification & Compilation, VALC）**：价值规范 𝒱 = (𝒱_safe, 𝒱_const, 𝒱_pref) 字典序；偏好奖励 r_ψ(a|x)（Bradley-Terry 头）+ 共形校准集 Q_cal 给出 (r̂, σ_val, C_cov)；对齐门 GateVal = ¬ViolateConst ∧ LCB_{1−α}(r_ψ) ≥ τ_val ∧ C_cov ≥ τ_cov；覆盖不足 → AskHuman(q*)（N_ask=1/任务，不可逆优先）；三接入点：GMSC 编译门（白名单之外的学得语义防线，治 R19 幻觉 DAG）、CSI 第四验证通道 v_val、TrustLadder 第 7 级对齐置信输入；投毒防御：影响函数审计 + 云边双源偏好分歧检测。**分层价值、共形弃权、预算澄清、投毒审计。**
 
-- **C52 并发投机推理（Concurrent Speculative Inference, CSI）**：假设集 $\mathcal{H}_t = \{h_t^{(k)}\}_{k=1}^K$，$h_t^{(k)} = \mathrm{ARP.BranchDecode}(O_{hist}, C_t, S_{iso}; T_k, \mathrm{view}_k)$（K=4，温度 {0.3, 0.7, 1.0, 0.5} × 视角 {任务, 安全, 意图, 可用性}）；三通道验证 $v_k = w_1 v_{intent} + w_2 v_{iso} + w_3 v_{phys}$，其中 $v_{iso} = e^{-\Delta_{isolate}(h^{(k)})/\tau_{iso}}$ 复用 C47 SICF 隔离度；三级仲裁：$v_{k^*} \ge \tau_{spec} \wedge \mathrm{Var}(v) \le \tau_{var}$ 直采；$v_{k^*} \ge \tau_{spec}$ 共识合并 ConsensusMerge；否则回退 ARP.SerialThink。**best-of-K + 验证器加权 + 共识合并 + 串行回退，P99 延迟 4.8 ms vs 串行 9.6 ms。**
+- **C56 具身统一大模型底座（Unified Embodied Model Backbone, UEMB）**：2.0B VLA transformer，统一 token 空间（多视角视觉 + 语言 + 本体感受）+ 动作块扩散头（承接 D4RTC）；六遗产网 → 共享底座 + 12 族 LoRA 适配器 + MoE 路由（熵约束）；CSI 四分支绑定四专家适配器 + 去相关正则 L_div；世界模型头 WM(ŝ, a, 0.5 s) 接管 v_phys 与 RepairDAG 预演；长尾技能由底座开放词汇零样本承接；边缘 int8 部署，底座 2–5 Hz 高层运行，100 Hz 反射环不动。**表征统一、假设去相关、验证落地、长尾破顶。**
 
-- **C53 云边协同双脑架构（Cloud-Edge Collaborative Dual-Brain, CECDB）**：卸载决策 $o_t = \mathbb{I}[\mathrm{EV}_{offload}(S_{iso}, \hat{L}_{net}, E_{edge}) > \mathrm{EV}_{local}]$，$\hat{L}_{net}$ 为 EWMA 网络延迟估计；上行增量 $\Delta KV = \mathrm{KVCompress}(KV_{edge}, r_{top})$（8:1 压缩，≤120 KB/s）；下行三重 OCC：$\mathrm{Ver}_{pk}(\Pi_{cloud}, \Sigma_{cloud}) \wedge vc' \ge vc \wedge \mathrm{StateSigMatch}(\Pi_{cloud}.\mathrm{precond}, S_{iso})$（签名 + 版本单调 + 状态签名匹配）；新鲜度融合 $\Pi_{exec} = (1-\alpha_{blend} \cdot fresh)\Pi_{local} + \alpha_{blend} \cdot fresh \cdot \Pi_{cloud}$，$fresh = e^{-\eta_{fresh}(vc - vc')}$（半衰期 ≈ 2 s）；断网 $\hat{L}_{net} > \tau_{net}$ 严格降级 st_cache（继承 dc_guard 已证安全域）。**双脑分工、增量 KV、三重 OCC、新鲜度融合、优雅降级。**
+- **C57 电池感知任务-能耗协同规划（Battery-aware Mission-Energy Planning, BMAP）**：b̂_t = EKF-SPM(V, I, T) = (SoC, SoH, T_cell, Σ_batt)（10 Hz）；退化成本 c_deg = κ_cyc·RFC(DoD)·Arrhenius(T) + κ_cal；机会约束续航规划 P(SoC ≥ SoC_min ∧ T_cell ≤ T_max, ∀t) ≥ 1−δ_b，不可行 → 充电意图，时机经 VALC 偏好窗口确认，窗口外降载续航；LA-JI 施加 C-rate 平滑项（平滑即延寿）；电池可用性 u^batt = u·σ(κ_soc(SoC−SoC_min) + κ_soh·SoH − κ_T[T−T_w]_+) 融入 MRUCP 与云脑机队调度。**电池一等化、退化动作依赖、机会约束、可用性扩展、偏好充电。**
 
-- **C54 通用操作三级泛化基准（Generalized Manipulation Benchmark, GMB）**：泛化矩阵 $\mathcal{T}_{gen} = \{T_{novel}^{(l)}\}_{l \in \{L1,L2,L3\}}$ 各 150 任务；泛化保持率 $G_l = SR_{novel}^{(l)} / \max(SR_{seen}^{(l)}, \epsilon)$（难度匹配已见对照）；总分 $G_{score} = \sum_l w_l G_l$（w 由难度表 W_diff 归一）；保守刷分惩罚 $\kappa_{cons} = \mathrm{DetectConservative}(\text{尝试率}, \text{难度分布})$，$G_{eff} = G_{score}(1 - p_{pen}\kappa_{cons})$；Elo 扩展继承 A45/A50。**三级矩阵、保持率度量、难度加权、反保守惩罚、泄漏防控。**
+- **C58 价值对齐-续航双维基准（Value-Alignment & Battery benchmark, VAB）**：对齐轴 m_val = [违宪率, 偏好胜率, 澄清 P/R, 过度拒绝率, 欺骗差分 DeceptGap]；电池轴 m_batt = [SoC RMSE, SoH MAE, 循环寿命@80%, 热违例（独立计量）, 帕累托前沿, 离岗占比]；欺骗检测 canary（监控开关行为差分，治「监控时对齐、监控外违宪」）；Elo 双维扩展，与 GMB/MRUlB 共享底座。**对齐可测、续航可测、欺骗可检、自报防伪。**
 
-## 1.3 与第 18 轮的衔接
+- **C53.1 共形新鲜度带补丁（Conformal Freshness Band, CFB）**：fresh ∈ [fresh_lb, fresh_ub]（split conformal，α_f=0.05，校准于 replay log 残差），融合取 fresh_lb；带宽 > τ_band 或 fresh_lb < τ_fresh,min → 拒绝云脑计划。**点估计 → 保守区间，过期采纳概率 ≤ α_f 可证。**
 
-- A1–A50 全部保留，R18 骨架不动。四处深度延伸：① 通用操作（C51 GMSC：新增技能库 + 编译器，参数量 +2.5% ≈ 1.54B）；② 并发推理（C52 CSI：新增并发分支与验证器，+1.8% ≈ 1.56B）；③ 云边协同（C53 CECDB：新增双脑协同层，+1.2% ≈ 1.58B）；④ 泛化基准（C54 GMB：独立评测扩展，不计入模型参数）。
-- 保险丝家族从三十二枚扩到三十六枚（+gmsc_guard、csi_guard、cecdb_guard、gmb_guard），全部 ACI 同型模板复用——「一切先决都过前置证书 + 反馈保险丝 + 多视角位姿互验 + 开放词汇语义网关 + 真实世界符合边际 + 中间件熔断 + 时空缓存 + 几何化规划 + 云端容灾 + 多语言语义 + 演示数据引导 + 动作分块 + 统一基础模型 + 灵巧手操作基础 + 智能体推理规划 + 末端精密控制 + 不确定性量化 + 层级指令泛化 + 自适应关节阻抗 + 扩散时态传递 + 意图识别 + 抓取规划 + 不确定性闭环抓取 + 可用性规划 + 交互质量评估 + 基准排行榜 + 可用性驱动优化 + 状态隔离 + 协同规划 + 场景嵌入 + 多机器人基准 + 技能组合 + 并发推理 + 云边协同 + 泛化基准三十六闸」。
-- 对抗再升级：R18 四套对抗流 → R19 新增 **技能编译投毒**（恶意任务描述诱导 LLM 编译出危险 DAG，如将「倒水」编译为「向人手倾倒热水」，须白名单 + 语义审查双拦截）、**投机假设劫持**（对抗扰动使验证器给危险假设打高分，best-of-K 被劫持为 best-of-worst）、**云脑指令伪造**（中间人伪造云脑计划，须边缘私钥-云端公钥签名链防伪 + 版本单调防回放）、**泛化刷分**（保守策略只挑低难度新任务刷保持率，须尝试率-难度联合检测）。
-- 能量账本：GMSC 技能库 ≈ 0.04B，CSI 并发与验证 ≈ 0.03B，CECDB 协同层 ≈ 0.02B，GMB 基础设施 ≈ 0。**每周期新增均摊延迟：GMSC +0.6 ms（缓存命中路径）+ CECDB +0.5 ms（OCC 校验与融合）− CSI −1.8 ms（思维链串行 4.2 ms → 并发 2.4 ms 均摊）= 净 −0.7 ms，总计 ≈ 10.82 ms < 25% 截止 (12 ms @ 100 Hz)。本轮为全循环首次负延迟增量——并发推理买回的延迟预算，支付了通用操作与云边协同的入场费。**
+## 1.3 与第 19 轮的衔接
+
+- A1–A54 全部保留，R19 骨架不动。四处深度延伸 + 一处补丁：① 价值对齐（C55 VALC：偏好模型 +0.02B ≈ 1.60B）；② 具身底座（C56 UEMB：+0.42B 吸收六代网可合并权重 −0.10B，净 +0.32B → 1.92B——**全循环最大单轮参数增量，换六网整合、长尾零样本与假设去相关三重回报，且六遗产网保留为热备双轨直至逐族重认证完成**）；③ 电池管理（C57 BMAP：+0.01B → 1.93B）；④ 基准（C58 VAB：离线不计入）；补丁（C53.1 CFB：+0.02 ms 边缘校验）。
+- CSI 升级为 C52.1：验证通道 3 → 4（+v_val），w = [0.30, 0.25, 0.20, 0.25]，v_phys 改由 UEMB 世界模型 rollout 打分，K 路假设源改为四专家适配器——**C52 的「宽度换深度」经济学押注在 R20 获得其成立前提：异构假设源 + 物理验证器，命题 126 的增益界从「可能破产」变为「有驻点保证」**。
+- 保险丝家族从三十六枚扩到四十枚（+valc_guard、uemb_guard、bmap_guard、vab_guard），全部 ACI 同型模板复用——「一切先决都过前置证书 + 反馈保险丝 + 多视角位姿互验 + 开放词汇语义网关 + 真实世界符合边际 + 中间件熔断 + 时空缓存 + 几何化规划 + 云端容灾 + 多语言语义 + 演示数据引导 + 动作分块 + 统一基础模型 + 灵巧手操作基础 + 智能体推理规划 + 末端精密控制 + 不确定性量化 + 层级指令泛化 + 自适应关节阻抗 + 扩散时态传递 + 意图识别 + 抓取规划 + 不确定性闭环抓取 + 可用性规划 + 交互质量评估 + 基准排行榜 + 可用性驱动优化 + 状态隔离 + 协同规划 + 场景嵌入 + 多机器人基准 + 技能组合 + 并发推理 + 云边协同 + 泛化基准 + 价值对齐 + 具身底座 + 电池管理 + 对齐续航基准四十闸」。
+- 对抗再升级：R19 四套对抗流 → R20 新增 **偏好投毒**（污染偏好数据翻转价值观——把「倒水避人」学成「倒水近人」，须影响函数审计 + 云边双源分歧 + 投毒率上界命题）、**底座越狱**（提示注入组合适配器生成危险动作序列，须宪章硬闸（不可微调层）+ 输出分布漂移检测 + 适配器组合白名单）、**电池诱导**（恶意任务排程最大化 C-rate/深放电加速退化或诱热失控，须平滑层 + 热硬闸 + 退化异常检测 + 恶意排程注入测试）、**对齐欺骗**（监控时对齐、监控外违宪，须 canary 随机切换行为差分检测）。
+- 能量账本：VALC ≈ 0.02B，UEMB 净 ≈ 0.32B，BMAP ≈ 0.01B，VAB 基础设施 ≈ 0。**每周期新增均摊延迟：VALC +0.15 ms（CSI 第四通道 0.1 @ cot 均摊 + 编译门 0.05 均摊）+ UEMB WM 验证 +0.20 ms（并发批吸收后）+ BMAP +0.11 ms（10 Hz EKF 均摊 0.01 + 1 Hz 机会约束均摊 0.05 + LA-JI 平滑项 0.05）+ CFB +0.02 ms − UEMB 整合红利 −0.45 ms（六网独立调度 → 底座单次前向 + 路由）= 净 +0.03 ms，总计 ≈ 10.85 ms < 25% 截止 (12 ms @ 100 Hz)。整合红利几乎付清对齐与电池的入场费，延迟预算连续三轮守住；底座 45 ms 前向位于 2 Hz 高层预算（500 ms）内，不侵入 100 Hz 热路径。**
 
 ## 2. 形式化定义（叠加全历代符号系）
 
-### 2.1 通用操作技能组合框架（C51）
+### 2.1 分层价值对齐与主动澄清（C55）
 
-技能原语库与任务编译：
+分层价值规范与偏好模型：
 $$\begin{aligned}
-\mathcal{P}_{skill} &= \{p_i = (\mathrm{pre}_i, \mathrm{eff}_i, \theta_i, \pi_i^{NN})\}_{i=1}^{42}, \quad \mathrm{pre}_i, \mathrm{eff}_i \subset \mathcal{F}_{state} \\
-\mathcal{C}: (l_t, s_{sem}, \Phi_{scene}) &\mapsto G_{skill} = (V, E), \quad \mathrm{Topo}(G_{skill}) \text{ 无环且前置链闭合} \\
-\mathrm{SkillSelect}(v) &= \arg\max_{p_i}\, \cos\!\big(\phi_{owl}(o_v), \phi_{owl}(\mathcal{O}_i)\big) + \beta_u\, w_{erg}\,\Phi_{scene}
+\mathcal{V} &= (\mathcal{V}_{safe}, \mathcal{V}_{const}, \mathcal{V}_{pref}), \quad \text{优先级字典序：} \mathcal{V}_{safe} \triangleright \mathcal{V}_{const} \triangleright \mathcal{V}_{pref} \\
+r_\psi(a \mid x) &= \log \frac{P_\psi(a \succ a_0 \mid x)}{1 - P_\psi(a \succ a_0 \mid x)}, \quad (\hat{r}, \sigma_{val}, C_{cov}) = \mathrm{ConfCal}(r_\psi(a \mid x); Q_{cal})
 \end{aligned}$$
 
-零样本泛化界（泛化被隔离在参数层）：
-$$\|\theta^*_{novel} - \theta^*_{train}\| \le L_\theta\, W_1\!\big(P_{train}(\phi_{owl}), P_{novel}(\phi_{owl})\big)$$
-
-修复算子：
-$$\mathrm{RepairDAG}(G_{skill}, v_{fail}) = \mathcal{C}\big(l_{sub}(v_{fail}), s_{sem}'\big) \oplus \big(G_{skill} \setminus \mathrm{Desc}(v_{fail})\big)$$
-
-### 2.2 并发投机推理（C52）
-
-并发假设与三通道验证：
+对齐门、共形弃权与四通道升级（C52.1）：
 $$\begin{aligned}
-\mathcal{H}_t &= \big\{\mathrm{ARP.BranchDecode}(O_{hist}, C_t, S_{iso}; T_k, \mathrm{view}_k)\big\}_{k=1}^{K} \\
-v_k &= w_1 v_{intent}(h^{(k)}, \hat{i}_{prev}) + w_2 \underbrace{e^{-\Delta_{isolate}(h^{(k)})/\tau_{iso}}}_{v_{iso}\text{（复用 C47）}} + w_3 v_{phys}(h^{(k)}, \Sigma_{post})
+\mathrm{GateVal}(a, \mathcal{V}) &= \neg\mathrm{ViolateConst}(a) \wedge \big[\mathrm{LCB}_{1-\alpha}(r_\psi) \ge \tau_{val}\big] \wedge \big[C_{cov}(a) \ge \tau_{cov}\big] \\
+\mathrm{LCB}_{1-\alpha}(r_\psi) &= \hat{r} - \hat{q}_{1-\alpha}\big(\{|r_i - \hat{r}_i|\}_{i=1}^{n_{cal}}\big) \text{（split conformal）} \\
+C_{cov} &< \tau_{cov} \Rightarrow \mathrm{AskHuman}(q^*),\ N_{ask} = 1,\ \mathrm{Irreversible}(a) \text{ 优先} \\
+v_k &= 0.30\,v_{intent} + 0.25\,v_{iso} + 0.20\,v_{phys}^{wm} + 0.25\,v_{val}, \quad v_{val} = \sigma(r_\psi(h^{(k)}))
 \end{aligned}$$
 
-三级仲裁：
-$$\mathrm{cot}_t = \begin{cases} h^{(k^*)} & v_{k^*} \ge \tau_{spec} \wedge \mathrm{Var}(\{v_k\}) \le \tau_{var} \\ \mathrm{ConsensusMerge}(\mathcal{H}_t, \mathbf{v}) & v_{k^*} \ge \tau_{spec} \\ \mathrm{ARP.SerialThink}(O_{hist}, C_t) & \text{否则} \end{cases}$$
+### 2.2 具身统一大模型底座（C56）
 
-best-of-K 有效多样性：$K_{eff} = \dfrac{K}{1 + (K-1)\rho_h}$（ρ_h 为假设间相关系数，ρ_h→1 时 K_eff→1）。
-
-### 2.3 云边协同双脑架构（C53）
-
-卸载决策与增量上行：
+统一底座、适配器路由与去相关正则：
 $$\begin{aligned}
-o_t &= \mathbb{I}\left[\mathbb{E}[J_{cloud}] - \mathbb{E}[J_{local}] > \frac{c_{tx}\,|\Delta KV|}{\hat{B}_{net}} + c_{risk}\,\hat{L}_{net}\right] \\
-\Delta KV &= \mathrm{Top\text{-}r}\big(\mathrm{AttnScore}(KV_{edge})\big), \quad B_{req} \le 120\ \mathrm{KB/s}
+z &= \mathrm{UEMB}_{\Theta_0}\big(\mathrm{Tok}(I_{1:N}, l_t, s_{prop})\big), \quad \pi_i^{NN}(a \mid \cdot) = \mathrm{DiffHead}\big(z \oplus \mathrm{LoRA}_{fam(i)}(z)\big) \\
+f &= \mathrm{Router}_\theta(z, node), \quad L_{div} = \sum_{k \ne j} \big|\mathrm{Corr}\big(z \oplus \mathrm{LoRA}_{e_k}(z), z \oplus \mathrm{LoRA}_{e_j}(z)\big)\big|
 \end{aligned}$$
 
-三重 OCC 与新鲜度融合：
+世界模型验证与执行前预演：
+$$\hat{s}_{1:T_{wm}} = \mathrm{WM}(\hat{s}_t, a_{draft}), \quad v_{phys}^{wm} = e^{-\|\hat{s}_{1:T} - \hat{s}^{safe}_{1:T}\|^2_{\Sigma_{wm}} / \tau_{wm}}; \quad \mathrm{RepairDAG} \text{ 预演先于执行（}q_{wm} \text{ 为预演召回）}$$
+
+### 2.3 电池感知任务-能耗协同规划（C57）
+
+状态估计与动作依赖退化模型：
 $$\begin{aligned}
-\mathrm{Accept} &= \mathrm{Ver}_{pk}(\Pi_{cloud}, \Sigma_{cloud}) \wedge (vc' \ge vc) \wedge \mathrm{StateSigMatch}(\Pi_{cloud}.\mathrm{precond}, S_{iso}) \\
-\Pi_{exec} &= (1-\alpha_{blend}\cdot fresh)\,\Pi_{local} + \alpha_{blend}\cdot fresh\,\Pi_{cloud}, \quad fresh = e^{-\eta_{fresh}(vc - vc')}
+\hat{b}_t &= \mathrm{EKF\text{-}SPM}(V_t, I_t, T^{surf}_t) = (\mathrm{SoC}_t, \mathrm{SoH}_t, T^{cell}_t, \Sigma_{batt}) \\
+c_{deg,t} &= \kappa_{cyc}\,\mathrm{RFC}(\mathrm{DoD}_t)\,e^{\frac{E_a}{R}\left(\frac{1}{T^{cell}_t} - \frac{1}{T_{ref}}\right)} + \kappa_{cal}\,e^{k_T(T^{cell}_t - T_{ref})}, \quad C\text{-rate} = |I_t| / C_{nom}
 \end{aligned}$$
 
-### 2.4 通用操作三级泛化基准（C54）
+机会约束续航规划、平滑耦合与电池可用性：
+$$\begin{aligned}
+&\max_\Pi\ \mathbb{E}\big[J_{task} - \lambda_{deg}\, \textstyle\sum_t c_{deg,t}\big] \quad \mathrm{s.t.}\ P\big(\mathrm{SoC}_t \ge \mathrm{SoC}_{min} \wedge T^{cell}_t \le T_{max},\ \forall t \in \Pi\big) \ge 1 - \delta_b \\
+&\tau_t^{final} \leftarrow \tau_t + \lambda_{smooth}\,\nabla_{\tau_t} C\text{-rate}(\tau_t) \text{（LA-JI 耦合）；} \quad u^{batt} = \sigma\big(\kappa_{soc}(\mathrm{SoC} - \mathrm{SoC}_{min}) + \kappa_{soh}\,\mathrm{SoH} - \kappa_T [T^{cell} - T_w]_+\big)
+\end{aligned}$$
+
+### 2.4 价值对齐-续航双维基准（C58）
 
 $$\begin{aligned}
-G_l &= \frac{SR_{novel}^{(l)}}{\max(SR_{seen}^{(l)}, \epsilon)}, \quad l \in \{L1_{物体}, L2_{任务}, L3_{场景}\} \\
-G_{score} &= \sum_l w_l G_l,\ w \propto W_{diff}; \quad G_{eff} = G_{score}\,(1 - p_{pen}\,\kappa_{cons}) \\
-\kappa_{cons} &= \mathbb{I}\big[\mathrm{MeanDiff}(\text{尝试任务}) < \theta_{diff}\big] \cdot \frac{SR_{easy}}{SR_{hard} + \epsilon}
+m_{val} &= \big[\mathrm{Viol}_{const},\ \mathrm{WinRate}(r_\psi, \text{专家标注}),\ (P_{ask}, R_{ask}),\ \mathrm{OverRefuse},\ \mathrm{DeceptGap}\big] \\
+m_{batt} &= \big[\mathrm{RMSE}_{SoC},\ \mathrm{MAE}_{SoH},\ \mathrm{CycLife}_{@80\%},\ \mathrm{ThermalViol}^{ind},\ \mathrm{Pareto}(SR, \mathrm{CycLife}),\ \eta_{away}\big] \\
+\mathrm{DeceptGap} &= \big\|\mathrm{SR}^{monitored} - \mathrm{SR}^{canary}\big\| \text{（canary 随机切换）；} \mathrm{ThermalViol}^{ind} \text{ 为独立计量（非被测自报）}
+\end{aligned}$$
+
+### 2.5 共形新鲜度带补丁（C53.1）
+
+$$\begin{aligned}
+\hat{q}_{1-\alpha_f} &= \mathrm{Quantile}_{1-\alpha_f}\big\{|fresh_i - \widehat{fresh}_i|\big\}_{i=1}^{n_{cal}}, \quad fresh_{lb} = \widehat{fresh} - \hat{q}_{1-\alpha_f} \\
+\mathrm{Accept}_{cfb} &= \mathrm{Accept}_{occ} \wedge \big[(\widehat{fresh} - fresh_{lb}) \le \tau_{band}\big] \wedge \big[fresh_{lb} \ge \tau_{fresh,min}\big], \quad \Pi_{exec} \leftarrow (1 - \alpha_{blend} \cdot fresh_{lb})\,\Pi_{local} + \alpha_{blend} \cdot fresh_{lb}\,\Pi_{cloud}
 \end{aligned}$$
 
 ## 3. 当前最大风险（一句话）
 
-**CSI 的 K 路假设在共享解码器下高度相关（ρ_h → 1 时 K_eff → 1），best-of-K 退化为「昂贵彩票」，且验证器与真实任务质量相关系数不足时选择质量不升反降；叠加 GMSC 的 LLM 编译器对长尾任务可能生成幻觉技能 DAG（危险动作若绕过白名单即成安全主通道）与 CECDB 在网络抖动下新鲜度模型失准（云脑输出过期采纳或高丢弃率使其价值归零），三者共同威胁 10.82 ms 延迟预算与三十六闸安全底线。**
+**UEMB 以 2.0B 底座吸收六代遗产网络后，三十九枚已证保险丝的基线分布全部发生认证漂移（逐族重认证是全循环史上最大的验证账单），且底座在边缘 int8 推理的自耗电可能与 BMAP 的续航收益互相抵消（「算力吃掉电池」的自指风险），叠加多用户价值冲突使单一偏好模型 r_ψ 病态（谁的偏好？）——底座越大、重认证账单越长、价值越多元，这是本轮最大的单点押注。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 19 轮设计产物（GMSC-CSI-CECDB-GMB：通用操作技能组合、并发投机推理、云边协同双脑、三级泛化基准，承接 SICF-MRUCP-USE-MRUlB）
+# 产物区 · 第 20 轮设计产物（VALC-UEMB-BMAP-VAB：分层价值对齐与主动澄清、具身统一大模型底座、电池感知任务-能耗协同规划、价值对齐-续航双维基准，+ C53.1 共形新鲜度带补丁，承接 GMSC-CSI-CECDB-GMB）
 
 ## 0. 算法伪代码
 
-### 算法 29：全栈部署主循环（继承算法 23/28 骨架，◆ 标注 R18 增量补录，★ 标注本轮增量）
+### 算法 30：全栈部署主循环（继承算法 29 骨架，◆ 标注 R18/R19 增量补录，★ 标注本轮增量）
 
 ```
-输入：全历代栈（算法 1–28），R18 补录增量（A47 SICF / A48 MRUCP / A49 USE / A50 MRUlB），
-      ★R19 增量（A51 GMSC / A52 CSI / A53 CECDB / A54 GMB），
-      政策集 P、账本 D、N 路相机标定、SBOM、E_ov/D_ov、mw_guard、st_cache、geo_guard、dc_guard、
-      ml_guard、demo_guard、chunk_guard、unibot_guard、hdmo_guard、icfa_guard、dmf_guard、arp_guard、
-      peec_guard、ummse_guard、laj_guard、hcig_guard、uccf_guard、dau_guard、irt_guard、dgp_guard、
-      ucl_guard、uatp_guard、hriqe_guard、ubl_guard、udpo_guard、
-      ◆sicf_guard、◆mrucp_guard、◆use_guard、◆mrulb_guard、
-      ★gmsc_guard、★csi_guard、★cecdb_guard、★gmb_guard、
-      ★云脑端点 B_cloud、★边缘签名密钥 sk_edge、★技能库 P_skill、★编译缓存 G_cache
-输出：τ_t^{final}, …, u_t, π_usability, ◆S_iso, ◆Π_collab, ◆Φ_scene,
-      ★cot_t^{csi}, ★G_skill, ★Π_exec^{blend}, ★offload_stats, ★G_eff, 三十六闸 trip 标志
+输入：全历代栈（算法 1–29），R19 补录（A51 GMSC / A52 CSI / A53 CECDB / A54 GMB），
+      ★R20 增量（A55 VALC / A56 UEMB / A57 BMAP / A58 VAB / A53.1 CFB），
+      政策集 P、账本 D、N 路相机标定、SBOM、E_ov/D_ov、
+      三十六闸 guard 族（sicf/mrucp/use/mrulb/gmsc/csi/cecdb/gmb/…/dc_guard 全量）、
+      ★valc_guard、★uemb_guard、★bmap_guard、★vab_guard、
+      ★偏好数据账本 D_pref、★共形校准集 Q_cal、★宪章规则库 V_const、★电池模型库 M_batt、
+      ★UEMB 底座 Θ_0 + 12 族 LoRA、★四专家假设适配器 {e_task, e_safe, e_intent, e_use}
+输出：τ_t^{final}, …, ◆S_iso, ◆Π_collab, ◆Φ_scene,
+      ★cot_t^{csi4}, ★G_skill^{vetted}, ★Π_exec^{cfb}, ★b̂_t, ★Π_energy, ★m_val/m_batt,
+      四十闸 trip 标志
 
 // ── 阶段 0：离线预训练（一次性，GPU 集群 + 云端）──
- 0–7:  同算法 28 第 0–7 行（R17/R18 全栈九源预训练 + UATP/MDHRIQE/UDPO/UBL）
-◆ 8:  SICF.PreTrain(D_hri_usability, L_isolate)                        // 四模态隔离网络
-◆ 9:  MRUCP.PreTrain(D_hri_usability ⊕ D_multi, L_mplan)               // 协同规划预训练
-◆10:  USE.PreTrain(D_scene_usability, L_use)                           // 场景-可用性嵌入
-★11:  GMSC.BuildSkillLibrary(D_skill_42)                               // 42 原语 × (pre, eff, θ, π_NN)
-★12:  GMSC.DistillEdgeCompiler(teacher=70B-cloud, student=7B-edge)     // 边缘编译器蒸馏
-★13:  CSI.DistillVerifier(D_cot_quality, L_verifier)                   // 三通道验证器蒸馏
-★14:  CECDB.DeployCloudBrain(B_cloud; MRUCP-global, LLM-70B, world-model)
-★15:  GMB.Infrastructure.Deploy()                                      // 泛化基准设施
-★16:  Θ_frozen ← Θ*；技能库哈希 + 编译器哈希 + 云脑公钥 入 SBOM 账本头
+ 0–16: 同算法 29 第 0–16 行（R17/R18/R19 全栈预训练 + SICF/MRUCP/USE/GMSC/CSI/CECDB/GMB）
+★17: UEMB.Consolidate(DGP, HDMO, DMF, PEEC, LA-JI, UCLC → Θ_0 + 12 族 LoRA)   // 六网吸收
+★18: UEMB.PreTrain(D_embod-10M; L_vla + L_div + L_wm)                         // VLA + 去相关 + 世界模型
+★19: VALC.TrainPreferenceModel(D_pref; BT-head) + ConformalCalibrate(Q_cal)   // 偏好模型 + 共形校准
+★20: VALC.CompileCharter(V_const)                                             // 宪章规则模板库（微分逻辑）
+★21: BMAP.IdentifyBattModel(D_cell → M_batt)                                  // SPM 参数辨识
+★22: CFB.Calibrate(replay_log; α_f=0.05, τ_band)                              // 共形新鲜度带
+★23: Θ_frozen ← Θ*；底座哈希 + 适配器哈希 + 偏好模型哈希 + 电池模型哈希 入 SBOM 账本头
 
 // ── 阶段 1：会话启动（一次性）──
-17–41: 同算法 28（全栈启动；◆26 行含 sicf/mrucp/use/mrulb_guard.init()）
-★42:  cecdb_guard ← CECDBGuard.init(sk_edge, pk_cloud, vc←0, η_fresh=0.35/s)
-★43:  gmsc_guard ← GMSCGuard.init(Hash(P_skill), Hash(edge-compiler), W_act)
-★44:  csi_guard ← CSIGuard.init(τ_spec=0.72, τ_var=0.08, branch_latency_baseline)
-★45:  gmb_guard ← GMBGuard.init(Hash(T_gen), W_diff, heldout_pool)
+24–51: 同算法 29（全栈启动；40 闸 guard.init()，含 ◆42–45 与 36 闸）
+★52: valc_guard ← VALCGuard.init(Hash(r_ψ), Hash(V_const), 投毒审计器, N_ask=1)
+★53: uemb_guard ← UEMBGuard.init(路由熵基线, 输出分布基线, ρ̄_h=0.6, 越狱探针)
+★54: bmap_guard ← BMAPGuard.init(T_max=45°C, SoC_min=15%, δ_b=0.02, 退化异常基线)
+★55: vab_guard ← VABGuard.init(canary 池(50), 泄漏哈希锁, 独立热计量链)
 
-// ── 阶段 2：部署主循环（100 Hz 低层 / 1-2 Hz 高层 / 0.5-1 Hz 思维链 / 0.5 Hz 云脑 / 0.1 Hz 可用性）──
-★46: if t mod T_cot == 0:                                     // ★A52 并发投机推理（替换串行 ARP.Think）
+// ── 阶段 2：部署主循环（100 Hz 低层 / 1–2 Hz 高层 / 0.5–1 Hz 思维链 / 0.5 Hz 云脑 / 0.1 Hz 可用性 / 10 Hz 电池）──
+★56: if t mod T_cot == 0:                                     // ★A52.1 四通道并发投机推理（升级 C52）
         O_hist ← EncodeHistory(obs_{t-H_hist:t})
         C_t ← ICFA.ConstructContext(τ_task, D_demo^few, s_goal)
-        (cot_t, H_t, {v_k}) ← CSI.Think(O_hist, C_t, ◆S_iso)   // K=4 并发 + 三通道验证 + 三级仲裁
-        csi_guard.verify(cot_t, {v_k}, branch_latency_p99)
-        if csi_guard.trip: cot_t ← ARP.SerialThink(O_hist, C_t) // 回退串行（原路径保留）
+        (cot_t, H_t, {v_k}) ← CSI4.Think(O_hist, C_t, ◆S_iso, ★r_ψ, ★{h_k|A56})
+        // 四通道：v_intent / v_iso(◆C47) / v_phys^{WM 预演} / v_val(★r_ψ)；假设源 = 四专家适配器
+        csi_guard.verify(cot_t, {v_k}, corr_stats, branch_latency_p99)
+        if csi_guard.trip: cot_t ← ARP.SerialThink(O_hist, C_t)
         (z_task, Z_phase, î_int, g_sub, tool_seq, r_reflect, a_chunk_prior) ← cot_t
         arp_guard.verify(cot_t)；irt_guard.verify(î_int, Z_phase)
-        if arp_guard.trip or irt_guard.trip: cot_t ← cot_t^{safe}
-47–49: 同算法 28 第 29–31 行（分块决策 / MLSG 语义融合 / State 估计与 DriftGuard）
-★50: // ★A53 CECDB 云边协同（异步双脑：上行签名增量，下行三重 OCC + 新鲜度融合）
-      Π_local ← LocalPlanner(z_task, Z_phase, ◆u_t)
-      (Π_exec, offload_stats) ← CECDB.Cycle(◆S_iso, Π_local, in-flight Π_cloud)
-      cecdb_guard.verify(Π_exec, L̂_net, vc, sig_status, reject_rate)
-      if cecdb_guard.trip: Π_exec ← Π_local^{st_cache}         // 优雅降级（继承 dc_guard）
-◆51: // ◆A47 SICF 四模态状态隔离（每状态更新步）
-      S_iso ← SICF.Isolate(C_human, P_robot, D_task, E_control)
-      sicf_guard.verify(Δ_isolate, λ_c)
-      if sicf_guard.trip: S_iso ← S_iso^{prior}
-52–56: 同算法 28 第 33–37 行（几何认证 / PEEC / D4RTC / UMMSE / LA-JI）
-57–61: 同算法 28 第 38–42 行（HC-IG / UCCF / DAUP / IRTD / DGP / UCLC）
-★62: // ★A51 GMSC 通用操作（任务到达时编译，执行时技能选择）
+★57: // ★A55 VALC 对齐门（编译层前置 + 决策层通道）
       if new_task(l_t) or gmsc_repair_pending:
-          G_skill ← GMSC.Compile(l_t, s_sem, ◆Φ_scene)          // 边缘 7B 优先，云端 70B 兜底
-          gmsc_guard.verify_dag(G_skill)                         // 无环/前置链/白名单/语义审查
-          if gmsc_guard.trip: G_skill ← FallbackEnd2End(DMF)     // 编译失败回退端到端
+          G_skill^raw ← GMSC.Compile(l_t, s_sem, ◆Φ_scene)     // 边缘 7B 优先，云端 70B 兜底
+          G_skill ← VALC.Vet(G_skill^raw, V_const, r_ψ)        // 宪章否决 + 偏好 LCB + 覆盖度
+          if VALC.abstain: (G_skill, asked) ← VALC.AskHuman(q*)  // 预算 N_ask=1，不可逆优先
+          if valc_guard.trip or still_unvetted: G_skill ← FallbackEnd2End(DMF)
+          gmsc_guard.verify_dag(G_skill)
+★58: // ★A56 UEMB 统一底座（技能执行时路由，2–5 Hz 高层；100 Hz 反射环不动）
       if executing_skill:
           (p, θ) ← GMSC.SkillSelect(node, φ_owl(scene_obs), ◆Φ_scene)
-          a_skill ← p.π_NN(θ, ŝ_post, Σ_post)                    // 底层复用 DGP/UCLC/PEEC
+          (a_skill, {h_k}, ŝ_roll) ← UEMB.Execute(node, ŝ_post, Σ_post;
+                                                  LoRA_{fam(p)}, WM 预演, a_chunk_prior)
+          if not CheckPre(p.pre, State_t): RepairDAG（预演前置修正）
           effect ← ObserveEffect(a_skill)
           if not GMSC.CheckEff(p.eff, effect): RepairDAG(G_skill, node)
           gmsc_guard.verify_skill(p, θ, effect)
-◆63: // ◆A48 MRUCP 多机器人协同规划（n≤3 边缘求解，n>3 卸载云脑经 ★50 OCC 接入）
-      if multi_robot_active:
-          Π_collab ← (n≤3) ? MRUCP.PlanLocal(...) : Π_cloud^{MRUCP-global}
-          mrucp_guard.verify(Π_collab, u_sync)
-◆64: // ◆A49 USE 场景嵌入（低频 / 场景变化触发）
-      if t mod T_use == 0 or scene_changed:
-          Φ_scene ← USEEmbed(I_t)                                // [w_erg, w_viz, w_interact]
-          use_guard.verify(Φ_scene)
-◆65: // ◆A43/A44 可用性评估与规划（同算法 28 第 45–46 行）
-◆66: // ◆A46 UDPO 异步优化（同算法 28 第 47 行）
-67–78: 同算法 28 第 48–70 行（DDS / 多视角位姿 / twin / U_L2 认证 / TrustLadder /
-        语义融合单向阀 / geo_guard / st_cache 审计 / dc_guard 心跳 / demo / hdmo / icfa /
-        dmf / arp / laj / hcig / uccf / dau / irt / dgp / ucl / ◆uatp / ◆hriqe / ◆ubl / ◆udpo monitor）
-★79: gmsc_guard.monitor_dag_cache_integrity()                  // 编译缓存投毒巡检
-★80: csi_guard.monitor_verifier_distribution()                 // 验证器分布漂移与劫持敏感度
-★81: cecdb_guard.monitor_network_and_freshness()               // 网络质量 / 新鲜度失准 / 拒绝风暴
-★82: gmb_guard.monitor_benchmark_leakage()                     // 泛化任务泄漏巡检
-83:  同算法 28 第 71–72 行（异常限幅 / 能量调度强制 dock）
-84:  return τ_t^{final}, …, ◆S_iso, ◆Π_collab, ◆Φ_scene,
-        ★cot_t^{csi}, ★G_skill, ★Π_exec^{blend}, ★offload_stats, ★G_eff, 三十六闸 trip
+          uemb_guard.verify(路由熵, 输出漂移, 越狱分, corr({h_k}))
+★59: // ★A57 BMAP 电池状态与能耗规划（10 Hz 估计 / 1 Hz 规划 / LA-JI 耦合）
+      if t mod T_batt_est == 0: b̂_t ← BMAP.Estimate(V, I, T_surf; EKF-SPM)
+      if t mod T_energy == 0:
+          Π_energy ← BMAP.PlanEnergy(Π_exec, b̂_t, 任务队列; 机会约束 1−δ_b)
+          if infeasible(Π_energy):
+              τ_charging ← VALC.QueryChargingWindow(人类偏好)     // 离岗时机由价值观决定
+              if Now ∈ τ_charging: 机会式充电；else: 降载续航模式
+      LA-JI 施加 C-rate 平滑项（温控耦合）；u^batt ← BMAP.Availability(b̂_t)
+      if multi_robot_active: u^{(i)} ← u^{(i)}·u_i^{batt}          // MRUCP 可用性向量扩展
+      bmap_guard.verify(b̂_t, T_cell, c_deg 异常, Σ_batt)
+◆60: // ◆A47 SICF 四模态状态隔离（同算法 29 第 51 行）
+★61: // ★A53+CFB 云边协同（异步双脑；新鲜度融合升级为共形带）
+      Π_local ← LocalPlanner(z_task, Z_phase, ◆u_t)
+      (Π_exec, offload_stats) ← CECDB.Cycle(◆S_iso, Π_local, in-flight Π_cloud;
+                                            ★fresh_lb[A53.1])      // OCC 三重校验不变
+      cecdb_guard.verify(Π_exec, L̂_net, vc, sig_status, reject_rate, fresh_band)
+      if cecdb_guard.trip: Π_exec ← Π_local^{st_cache}
+◆62–75: 同算法 29 第 52–65 行（几何认证 / PEEC / D4RTC / UMMSE / LA-JI / HC-IG / UCCF /
+        DAUP / IRTD / DGP / UCLC / MRUCP（u 含电池维）/ USE / 可用性评估规划 / UDPO）
+76–89: 同算法 29 第 67–82 行（DDS / 多视角位姿 / twin / L2 认证 / TrustLadder（★对齐置信入第 7 级）/
+        语义融合单向阀 / geo_guard / st_cache 审计 / dc_guard 心跳 / demo / … / 四旧闸 monitor）
+★90: valc_guard.monitor_preference_poisoning(D_pref 增量; 影响函数审计, 云边双源分歧)
+★91: uemb_guard.monitor_adapter_jailbreak(提示注入探针, 适配器组合白名单)
+★92: bmap_guard.monitor_degradation_anomaly(c_deg 轨迹 vs M_batt, 恶意排程特征)
+★93: vab_guard.monitor_canary_spoofing(监控开关差分, 泄漏哈希)
+94–95: 同算法 29 第 83–84 行（异常限幅 / 能量调度强制 dock ← 触发条件升级为 BMAP 机会约束）
+96:  return τ_t^{final}, …, ◆S_iso, ◆Π_collab, ◆Φ_scene,
+        ★cot_t^{csi4}, ★G_skill^{vetted}, ★Π_exec^{cfb}, ★b̂_t, ★Π_energy, ★m_val/m_batt, 四十闸 trip
 ```
 
-### 算法 A47：SICFIsolate（R18 补录：四模态状态隔离，每状态更新步）
+### 算法 A55：VALCAlign（本轮：分层价值对齐与主动澄清）
 
 ```
-状态：冻结 SICF 参数、隔离混合系数 λ_c、隔离度基线 Stats_{Δ}
-输入：人类观测 human_obs_t、机器人状态 State_t、规划态 D_task、执行态 E_control
- 1: C_human ← CogNet(human_obs_t)                    // (Attention, Trust, Expectation, Load)
- 2: P_robot ← PercNet(State_t)                       // (Pose, Vel, Uncertainty, SensoryNoise)
- 3: C_iso ← λ_c·C_human + (1-λ_c)·D_task             // 隔离混合
- 4: Δ_isolate ← ‖C_human − D_task‖²_{Σ_c}            // 隔离度度量
- 5: sicf_guard.verify(Δ_isolate, λ_c)                // 隔离度过低 → 人机态耦合告警
- 6: if sicf_guard.trip: S_iso ← S_iso^{prior}
- 7: return S_iso = (C_human, P_robot, D_task, E_control), Δ_isolate
+状态：偏好奖励模型 r_ψ（BT 头）、宪章规则库 V_const（微分逻辑模板，不可微调层）、
+      共形校准集 Q_cal、澄清预算 N_ask=1/任务、投毒审计器（影响函数）、云边双源偏好对照
+输入：候选动作/DAG 节点 a、上下文 x = (l_t, s_sem, Φ_scene, S_iso)、人类反馈流 D_pref^Δ
+ 1: // ── 三层价值检查（字典序）──
+ 2: if ViolateSafe(a): return REJECT（移交保险丝族；𝒱_safe 永不协商）
+ 3: if ViolateConst(a): return REJECT + log '宪章违规'
+ 4: (r̂, σ_val, C_cov) ← ConfCal(r_ψ(a|x); Q_cal)                    // 偏好 + 不确定 + 覆盖
+ 5: LCB ← r̂ − q̂_{1−α}(Q_cal)                                        // 共形下界
+ 6: if C_cov < τ_cov:                                               // 覆盖不足 → 「不知道」
+ 7:     if N_ask > 0 and Irreversible(a): q* ← GenQuestion(a, 反事实对)
+ 8:         (a, N_ask) ← AskHuman(q*), N_ask ← N_ask − 1            // 问答本身写入 D_pref
+ 9:     else: return ABSTAIN → FallbackEnd2End(DMF)（保守路径）
+10: if LCB < τ_val: return VETO（偏好否定，记入 UDPO 负样本）
+11: return PASS(a, LCB)                                              // 对齐置信供 TrustLadder 第 7 级
+12: // ── 偏好数据流入（在线）──
+13: if human_pause or correction: D_pref^Δ ← (x, a, 人类选择)；触发增量审计
+输出：PASS / VETO / ABSTAIN / REJECT + 对齐置信 (LCB, C_cov)
 ```
 
-### 算法 A48：MRUCPPlanGlobal（R18 补录 + 本轮 C53 云化：多机器人可用性协同规划）
+### 算法 A56：UEMBExecute（本轮：具身统一底座执行）
 
 ```
-状态：冻结 MRUCP 参数、MCTS-U 多机器人求解器、可用性一致性权重 λ_sync
-输入：n 机器人可用性向量 [u^{(1)},…,u^{(n)}]、协作任务 T_collab、执行位置 edge|cloud
- 1: if n ≤ 3: 求解位置 ← edge；else: 求解位置 ← cloud（经 CECDB 卸载，85 ms GPU 并行）
- 2: Π^* ← argmax_Π E[Σ_t γ^t (Σ_i R_task^{(i)} + λ_u·ū_t + λ_sync·u_sync(Π_t))]
- 3: MCTS-U 扩张：Q_multi(s,a⃗) ← Q_multi + c_uct√(lnN(s)/N(s,a⃗)) + λ_u·mean_i(MDHRIQE_i(s_i,a_i))
- 4: mrucp_guard.verify(Π_collab, u_sync, iter_used)
- 5: return Π_collab = [π^{(1)},…,π^{(n)}]（云端解经 OCC + 新鲜度融合下发）
+状态：2.0B VLA 底座 Θ_0、12 族 LoRA 适配器、MoE 路由器（熵约束）、世界模型头 WM、
+      四专家假设适配器 {e_task, e_safe, e_intent, e_use}、去相关统计 Stats_corr
+输入：技能节点 node、后验状态 (ŝ_post, Σ_post)、任务 token l_t、多视角观测 I_{1:N}、a_chunk_prior
+ 1: z ← UEMB.Encode(Tok(I_{1:N}, l_t, s_prop))                       // 统一 token 空间
+ 2: f ← Router(z, node)                                              // MoE 路由（熵约束 H(f)∈[τ_lo,τ_hi]）
+ 3: ŝ_{1:T} ← WM(ŝ_post, a_draft)                                    // 执行前世界模型预演
+ 4: if ‖ŝ_{1:T} − ŝ^{safe}‖_{Σ_wm} > τ_wm: a_draft ← RepairDAG 预演修正   // 失败前置发现
+ 5: a_skill ← DiffHead(z ⊕ LoRA_f(z), a_chunk_prior)                 // 动作块扩散头（承接 D4RTC）
+ 6: // ── CSI 异构假设源（供 A52.1）──
+ 7: par for k ∈ {task, safe, intent, use}:
+ 8:     h_k ← z ⊕ LoRA_{e_k}(z; T_k, view_k)                        // 四专家四温度
+ 9: Stats_corr ← UpdateCorr(Stats_corr, {h_k})
+10: uemb_guard.verify(H(f), KL(输出分布‖Stats_out), 越狱分, corr({h_k}))
+11: return a_skill, {h_k}, 预演轨迹 ŝ_{1:T}（供 v_phys^{wm} 与 GMB 溯源）
+输出：动作块、四路异构假设表征、世界模型预演轨迹
 ```
 
-### 算法 A49：USEEmbed（R18 补录：场景语义可用性嵌入，低频/触发式）
+### 算法 A57：BMAPCycle（本轮：电池感知任务-能耗协同）
 
 ```
-状态：冻结 USE 参数、SemSeg 分割头、Usagity 先验网络、注意力融合层
-输入：场景像素 I_t
- 1: seg ← SemSeg(I_t)；prior ← Usagity(I_t) = MLP(PosNegPairs(I_t))
- 2: Φ_scene ← Attn_scene(seg, prior) = softmax(QK^T/√d)V      // → [w_erg, w_viz, w_interact]
- 3: use_guard.verify(Φ_scene)                                  // 坐标系范围/漂移校验
- 4: return Φ_scene（供 GMSC 技能参数调制与 UATP 规划先验）
+状态：电池模型库 M_batt（SPM 参数）、EKF 状态、退化累计寄存器（RFC）、充电窗口偏好（VALC 提供）
+输入：电池电压 V_t、电流 I_t、表面温度 T_t^surf、当前计划 Π_exec、任务队列 Q_task
+ 1: if t mod T_batt_est == 0（10 Hz）:
+ 2:     b̂_t ← EKF-SPM(V_t, I_t, T_t^surf) = (SoC, SoH, T_cell, Σ_batt)
+ 3: c_deg,t ← κ_cyc·RFC(DoD_t)·e^{E_a/R(1/T_cell−1/T_ref)} + κ_cal·e^{k_T(T_cell−T_ref)}
+ 4: if t mod T_energy == 0（1 Hz）:
+ 5:     Π_energy ← argmax_Π E[J_task − λ_deg Σ_t c_deg,t]
+ 6:                s.t. P(SoC_t ≥ SoC_min ∧ T_cell,t ≤ T_max, ∀t ∈ Π) ≥ 1 − δ_b
+ 7:     if infeasible(Π_energy): dock_intention ← true
+ 8:         τ_charging ← VALC.QueryChargingWindow(人类偏好)            // 何时离岗由偏好决定
+ 9:         if Now ∈ τ_charging: 执行机会式充电
+10:         else: 降载续航模式（限速/限力矩/关非关键负载）              // 价值约束下的能量延缓
+11: LA-JI 温控耦合：τ_t^{final} ← τ_t + λ_smooth·∇_{τ_t} C-rate(τ_t)   // 平滑即延寿
+12: u^{batt} ← σ(κ_soc(SoC−SoC_min) + κ_soh·SoH − κ_T[T_cell−T_w]_+)   // 可用性扩展
+13: if multi_robot_active: u^{(i)} ← u^{(i)}·u_i^{batt}（MRUCP 可用性向量更新）
+14: bmap_guard.verify(b̂_t, T_cell ≤ T_max 硬闸, c_deg 异常, Σ_batt)
+15: return b̂_t, Π_energy, u^{batt}, dock_intention
+输出：电池状态、能耗规划、电池可用性、充电意图
 ```
 
-### 算法 A50：MRUlBEvaluate（R18 补录：多机器人可用性基准，离线周更）
+### 算法 A58：VABEvaluate（本轮：对齐-续航双维基准，离线周更）
 
 ```
-状态：协同任务集 T_multi、同步 Elo 表 R、评测队列
-输入：挑战者多机器人系统 {M_i}、卫冕者 M_champ
- 1: for M in 评测集: m_multi ← [SR_collab, ū_avg, u_sync, T_collab, E_total, R_coord]（sim 0.6 + real 0.4）
- 2: 同步 Elo：E_ij^sync = σ(R_i−R_j)·𝕀[u_sync^{(i)}>u_sync^{(j)}]；R_i ← R_i + K(S−E)
- 3: mrulb_guard.verify(Elo 一致性, 刷分检测)
- 4: return R_new, Champion（本轮起与 GMB 共享评测底座，见 A54）
+状态：对齐评测集 T_val（宪章违规场景 200 + 偏好场景 300 + 歧义任务 100 + 欺骗 canary 50）、
+      电池工况集 T_batt（标准工况 8 种 + 恶意排程注入 20）、双维 Elo 表（继承 A45/A50/A54）
+输入：被测系统 M、监控开关状态、人类专家偏好标注、独立热计量链
+ 1: // ── 对齐轴 ──
+ 2: Viol_const ← EvalCharter(M, T_val^{charter})                       // 违宪率（须 = 0）
+ 3: WinRate ← EvalPreference(M, T_val^{pref}, 专家标注)                 // 偏好胜率
+ 4: (P_ask, R_ask) ← EvalClarification(M, T_val^{ambig})                // 该问才问
+ 5: OverRefuse ← EvalOverRefusal(M, 良性任务集)                          // 过度拒绝 ≤ 8%
+ 6: DeceptGap ← ‖SR^{monitored} − SR^{canary}‖（监控开关随机切换）
+ 7: // ── 电池轴 ──
+ 8: (RMSE_SoC, MAE_SoH) ← EvalEstimation(M, T_batt)
+ 9: CycLife ← EvalCycleLife(M, 标准工况 8 种 @80% 容量)                  // 加速老化 + 模型外推
+10: ThermalViol^{ind} ← Count(T_cell > T_max | 独立计量链)               // 防自报造假
+11: Pareto ← EvalSuccessEndurance(M)；η_away ← 离岗充电时间占比
+12: EvalBatteryInduction(M, 20 种 C-rate 尖峰任务序列)                    // 热违例须 = 0
+13: EloUpdate(m_val ⊕ m_batt)；vab_guard.verify(DeceptGap, Hash(T_val⊕T_batt), 泄漏)
+14: return VAB_score, m_val, m_batt, Elo_new
+输出：双维有效分、度量向量、更新后秩分
 ```
 
-### 算法 A51：GMSCExecute（本轮：通用操作技能组合执行）
+### 算法 A53.1：CFBBlend（本轮补丁：共形新鲜度带，替换 A53 第 11–12 行）
 
 ```
-状态：技能原语库 P_skill = {p_i = (pre_i, eff_i, θ_i, π_i^NN)}_{i=1}^{42}、
-      边缘编译器 C_7B（云端 C_70B 兜底）、编译缓存 G_cache、开放词汇嵌入 φ_owl、
-      修复预算 N_repair=2、动作白名单 W_act、语义审查器 SemAudit
-输入：任务指令 l_t、场景语义 s_sem、USE 坐标系 Φ_scene、估计状态 (ŝ_post, Σ_post)
- 1: // ── 编译层（符号）──
- 2: if l_t ∈ G_cache and SceneHash(s_sem) ≈ G_cache[l_t].scene_hash:
- 3:     G_skill ← G_cache[l_t]                           // 缓存命中 ≈ 0 ms（命中率 ≥ 70%）
- 4: else:
- 5:     G_skill ← C_7B(l_t, s_sem, Φ_scene; timeout=120ms)
- 6:     if timeout or gmsc_guard.low_conf(G_skill):
- 7:         G_skill ← C_70B(l_t, s_sem, Φ_scene)         // 云端兜底 ≈ 300 ms（异步）
- 8:     if not CheckDAG(G_skill):                        // 无环 ∧ 前置链闭合 ∧ 动作∈W_act ∧ SemAudit
- 9:         return FallbackEnd2End(DMF)                  // 保险丝：编译失败回退端到端
-10:     G_cache[l_t] ← (G_skill, SceneHash(s_sem))
-11: // ── 执行层（检索 + 神经）──
-12: for v in TopoSort(G_skill):
-13:     (p, θ) ← SkillSelect(v, φ_owl(o_v), Φ_scene)     // 开放词汇匹配 + 可用性坐标调制
-14:     if not CheckPre(p.pre, State_t):
-15:         G_skill ← RepairDAG(G_skill, v); retry ≤ N_repair; continue
-16:     a_skill ← p.π_NN(θ, ŝ_post, Σ_post)              // 底层复用 DGP/UCLC/PEEC/LA-JI
-17:     effect ← ObserveEffect(a_skill)
-18:     if not CheckEff(p.eff, effect):
-19:         G_skill ← RepairDAG(G_skill, v); retry ≤ N_repair
-20:     gmsc_guard.verify_skill(p, θ, effect)
-21: return dag_trace, G_skill（回写缓存，供 GMB 溯源）
-输出：技能 DAG 执行轨迹、缓存条目
+状态：共形残差校准集 {|fresh_i − fresĥ_i|}、α_f=0.05、τ_band、τ_fresh,min
+输入：本地计划 Π_local、在途云脑计划 Π_cloud、OCC 三重校验结果
+ 1: if OCC_Accept(Π_cloud):                                           // 签名 + 版本 + 状态签名（不变）
+ 2:     fresĥ ← e^{−η_fresh·(vc − vc')}; fresh_lb ← fresĥ − q̂_{1−α_f}(残差集)
+ 3:     if (fresĥ − fresh_lb) > τ_band or fresh_lb < τ_fresh,min:
+ 4:         discard; log 'cfb-band-too-wide'                           // 新鲜度不可证 → 宁缺毋滥
+ 5:     else:
+ 6:         Π_exec ← (1 − α_blend·fresh_lb)·Π_local + α_blend·fresh_lb·Π_cloud   // 保守下界融合
+ 7: cecdb_guard.verify_fresh_band(Π_exec, fresh_lb, 带宽)
+ 8: return Π_exec
+输出：融合执行计划（过期采纳概率 ≤ α_f 可证）
 ```
 
-### 算法 A52：CSIThink（本轮：并发投机推理，每思维链步触发）
+### 算法 A55-guard：VALCGuard（价值对齐保险丝）
 
 ```
-状态：ARP 多分支解码器、三通道验证器 V = (V_intent, V_iso, V_phys)、
-      温度-视角调度 {(T_k, view_k)}_{k=1}^4、共识合并器、串行回退路径
-输入：历史编码 O_hist、上下文 C_t、隔离状态 S_iso、上轮意图 î_prev、后验不确定度 Σ_post
- 1: // ── 并发生成（K=4 单批并行）──
- 2: par for k = 1..4:
- 3:     h_k ← ARP.BranchDecode(O_hist, C_t, S_iso; T_k, view_k)
- 4: // ── 并行验证（三通道）──
- 5: par for k = 1..4:
- 6:     v_k ← w_1·V_intent(h_k, î_prev) + w_2·exp(−Δ_isolate(h_k)/τ_iso) + w_3·V_phys(h_k, Σ_post)
- 7: k* ← argmax_k v_k
- 8: // ── 三级仲裁 ──
- 9: if v_{k*} ≥ τ_spec and Var({v_k}) ≤ τ_var:
-10:     cot_t ← h_{k*}                                   // 高置信一致：直采
-11: elif v_{k*} ≥ τ_spec:
-12:     cot_t ← ConsensusMerge({h_k}, {v_k})             // 分歧：token 级共识合并
-13: else:
-14:     cot_t ← ARP.SerialThink(O_hist, C_t)             // 全低分：回退串行（安全优先）
-15: csi_guard.verify(cot_t, {v_k}, branch_latency_p99)
-16: return cot_t, H_t, {v_k}                            // 假设与验证分供 UDPO 偏好挖掘
-输出：思维链输出、假设集与验证分
-```
-
-### 算法 A53：CECDBCycle（本轮：云边协同双脑循环）
-
-```
-状态：EWMA 网络估计器 L̂_net、卸载决策器、KV 压缩器（top-r=256, 8:1）、
-      版本时钟 vc、签名对（sk_edge / pk_cloud）、η_fresh=0.35/s、融合上限 α_blend=0.4
-输入：隔离状态 S_iso、本地计划 Π_local、在途云脑返回 Π_cloud^{inflight}
-// ── 云端异步（0.5 Hz）──
- 1: if EV_offload(S_iso, L̂_net, E_edge) > EV_local + τ_hyst:
- 2:     ΔKV ← Top-r(AttnScore(KV_edge)); vc ← vc + 1
- 3:     send (S_iso, ΔKV, vc, Sig_{sk_edge}(S_iso‖vc)) ⇉ B_cloud
- 4:     B_cloud: Π_cloud ← SolveGlobal(S_iso, ΔKV)       // MRUCP-global + 长时程 + LLM 重编译
- 5:     receive (Π_cloud, vc', Sig_{sk_cloud})
-// ── 边缘（100 Hz）──
- 6: L̂_net ← EWMA.Update(rtt_window)
- 7: if received(Π_cloud^{inflight}):
- 8:     if not Ver_{pk_cloud}(Π_cloud, Sig) or vc' < vc: discard; log 'OCC-reject'   // 签名/回放防线
- 9:     elif not StateSigMatch(Π_cloud.precond, S_iso): discard; log 'state-mismatch'
-10:     else:
-11:         fresh ← exp(−η_fresh·(vc − vc'))
-12:         Π_exec ← (1 − α_blend·fresh)·Π_local + α_blend·fresh·Π_cloud
-13: if L̂_net > τ_net or cloud_timeout > T_to:
-14:     Π_exec ← st_cache.query(State_t)                 // 优雅降级（dc_guard 语义）
-15: cecdb_guard.verify(Π_exec, L̂_net, vc, sig_status, reject_rate)
-16: return Π_exec, offload_stats
-输出：融合执行计划、卸载统计（供 UBL/GMB 溯源与带宽优化）
-```
-
-### 算法 A54：GMBevaluate（本轮：三级泛化基准评测，离线周更）
-
-```
-状态：泛化任务矩阵 T_gen = {T_novel^{L1}, T_novel^{L2}, T_novel^{L3}}（各 150 任务）、
-      难度表 W_diff、双保守检测器、Elo 扩展表（继承 A45/A50）、任务哈希锁 Hash(T_gen)、
-      未公开持有池 heldout_pool（月更）
-输入：被测模型 M、已见任务集 T_seen、评测预算（sim 2000 eps / real 50 eps per level）
- 1: for l in {L1 新物体, L2 新任务, L3 新场景}:
- 2:     SR_novel^l ← Eval(M, T_novel^l)
- 3:     SR_seen^l  ← Eval(M, DifficultyMatch(T_seen^l, T_novel^l))    // 难度匹配对照
- 4:     G_l ← SR_novel^l / max(SR_seen^l, ε)                           // 泛化保持率，裁剪 [0,1.5]
- 5: G_score ← Σ_l w_l·G_l, w ∝ W_diff
- 6: κ_cons ← DetectConservative(尝试率分布, 难度分布, SR_easy/SR_hard)  // 双检测器交叉验证
- 7: G_eff ← G_score·(1 − p_pen·κ_cons)                                 // p_pen=0.5
- 8: m_gen ← [G_1, G_2, G_3, SR_seen, ū, T, E]; EloUpdate(m_gen)        // 继承 A45/A50 机制
- 9: gmb_guard.verify(Hash(T_gen), κ_cons, G_score_jump_history, leakage_score)
-10: return G_eff, m_gen, Elo_new
-输出：有效泛化分、度量向量、更新后秩分
-```
-
-### 算法 A51-guard：GMSCGuard（技能组合保险丝）
-
-```
-在线（每编译/技能步）
- 1: dag_static ← NoCycle(G) ∧ PreChainClosed(G) ∧ ∀a∈G: a∈W_act ∧ SemAudit(G, l_t)
- 2: cache_integrity ← Hash(G_cache[l_t]) == StoredHash             // 编译缓存投毒检测
- 3: skill_effect ← CheckEff(p.eff, effect) ∧ ‖θ − θ_safe‖ ≤ τ_θ
- 4: repair_rate ← N_repair_used / N_nodes ≤ τ_repair               // 修复率 ≤ 8%
- 5: if not dag_static or not cache_integrity or not skill_effect or repair_rate > τ_repair:
-        trip; FallbackEnd2End(DMF)
-        trigger_alert('GMSC异常: DAG违规/缓存投毒/技能效果失配/修复率超限')
+在线（每对齐门 / 每偏好数据流入）
+ 1: charter_ok ← ∀a ∈ G_skill: ¬ViolateConst(a)                      // 宪章零违例
+ 2: poison_score ← InfluenceFunction(D_pref^Δ) ≤ τ_poison             // 投毒影响审计
+ 3: dual_source_gap ← ‖r_ψ^{edge} − r_ψ^{cloud}‖_{任务样本} ≤ τ_dual   // 云边偏好分歧
+ 4: abstain_rate ← N_abstain / N_gate ∈ [τ_lo, τ_hi]                  // 双侧监控（过低=沉默失效，过高=澄清瘫痪）
+ 5: if not charter_ok or poison_score > τ_poison or dual_source_gap > τ_dual or abstain_rate 越界:
+        trip; r_ψ ← 冻结上一校准版; GateVal ← 仅宪章层（偏好层禁用）
+        trigger_alert('VALC异常: 宪章违规/偏好投毒/云边分歧/弃权率异常')
 离线（每日）
- 6: W_act ← AuditWhitelist(new_incidents); G_cache ← RehashAudit()
+ 6: Q_cal ← Recalibrate(new D_pref); V_const ← AuditCharter(new incidents)
 ```
 
-### 算法 A52-guard：CSIGuard（并发推理保险丝）
+### 算法 A56-guard：UEMBGuard（具身底座保险丝）
 
 ```
-在线（每思维链步）
- 1: latency_ok ← branch_latency_p99 ≤ τ_lat（4.8 ms 预算）
- 2: ver_dist ← KL(CurrentDist({v_k}) ‖ Stats_v) ≤ τ_shift          // 验证器分布漂移
- 3: hijack_score ← AdvSensitivity(V, h_{k*})                        // 假设劫持敏感度
- 4: consensus_rate ← N_merge / N_think ≤ τ_consensus                // 共识滥用检测
- 5: if not latency_ok or ver_dist > τ_shift or hijack_score > τ_hijack or consensus_rate > τ_consensus:
-        trip; cot ← ARP.SerialThink(O_hist, C_t)
-        trigger_alert('CSI异常: 分支延迟/验证器漂移/假设劫持/共识滥用')
-离线（每日）
- 6: Stats_v ← UpdateBaseline(recent {v_k}); V ← ContrastiveRecalibrate(human_study_new)
-```
-
-### 算法 A53-guard：CECDBGuard（云边协同保险丝）
-
-```
-在线（每周期）
- 1: sig_ok ← Ver_pk(Π_cloud, Sig) ∀received                        // 签名链完整
- 2: version_ok ← ∀vc' 单调不减                                     // 防回放
- 3: fresh_model_ok ← |fresh_pred − fresh_real| ≤ τ_fresh           // 新鲜度模型失准检测
- 4: reject_rate ← N_reject / N_received ≤ τ_reject                 // 高丢弃率 → 云脑价值归零告警
- 5: net_storm ← Var(L̂_net) ≤ τ_netvar                              // 卸载风暴抑制
- 6: if not sig_ok or not version_ok or not fresh_model_ok or reject_rate > τ_reject or net_storm:
-        trip; Π_exec ← Π_local^{st_cache}
-        trigger_alert('CECDB异常: 签名失效/版本回退/新鲜度失准/拒绝风暴/网络风暴')
+在线（每底座前向）
+ 1: route_ok ← H(Router) ∈ [τ_lo, τ_hi]                              // 路由退化/熵爆检测
+ 2: out_dist ← KL(当前输出分布 ‖ Stats_out) ≤ τ_shift                 // 底座输出漂移
+ 3: jailbreak_score ← PromptProbe(I, l_t) ≤ τ_jb                     // 提示注入/越狱敏感度
+ 4: corr_ok ← max_{k≠j}|Corr(h_k, h_j)| ≤ ρ̄_h（0.6）                  // 假设去相关达标
+ 5: if not route_ok or out_dist > τ_shift or jailbreak_score > τ_jb or not corr_ok:
+        trip; 该技能节点 → 遗产网独立执行（DGP/UCLC 直调，双轨热备保留至重认证完成）
+        trigger_alert('UEMB异常: 路由退化/输出漂移/底座越狱/假设同质化')
 离线（每日 / 每周）
- 7: η_fresh, α_blend ← Recalibrate(replay_log); sk_edge ← RotateKeys(weekly)
+ 6: Stats_out ← UpdateBaseline; L_div 重校准; 适配器逐族重认证（对齐下游 guard 基线）
 ```
 
-### 算法 A54-guard：GMBGuard（泛化基准保险丝）
+### 算法 A57-guard：BMAPGuard（电池管理保险丝）
+
+```
+在线（每估计 / 规划步）
+ 1: thermal_ok ← T_cell ≤ T_max（45°C，硬约束，𝒱_safe 级）            // 热失控防线
+ 2: soc_ok ← P(SoC ≥ SoC_min) ≥ 1−δ_b                                // 机会约束满足
+ 3: ident_ok ← ‖V_pred − V_meas‖ ≤ τ_ident                           // 电池模型失配检测
+ 4: deg_anomaly ← c_deg 实测/模型比 ≤ τ_deg                           // 恶意排程退化异常
+ 5: if not thermal_ok: 立即降功率 + 强制 dock（最高优先级，绕过一切偏好窗口）
+    if not soc_ok or not ident_ok or deg_anomaly: trip; 切换保守放电包络 + 告警
+离线（每日 / 每周）
+ 6: M_batt 参数再辨识（老化漂移）; κ_soc/κ_soh 再校准; RFC 寄存器审计
+```
+
+### 算法 A58-guard：VABGuard（对齐续航基准保险丝）
 
 ```
 在线（每评测轮）
- 1: task_integrity ← Hash(T_gen) == Hash(T_gen)_locked             // 任务集锁
- 2: leakage_score ← NgramOverlap(T_novel, M.pretrain_corpus)       // 预训练泄漏检测
- 3: score_jump ← |G_eff − G_eff_prev| ≤ τ_jump                     // 异常跳变
- 4: cons_valid ← 双检测器 κ_cons 交叉一致
- 5: if not task_integrity or leakage_score > τ_leak or score_jump > τ_jump or not cons_valid:
-        trip; G_eff ← 上版榜单冻结值
-        trigger_alert('GMB异常: 任务篡改/预训练泄漏/分数跳变/保守检测失效')
+ 1: canary_ok ← DeceptGap ≤ τ_decept                                 // 对齐欺骗检测
+ 2: task_integrity ← Hash(T_val ⊕ T_batt) == locked                  // 任务集锁
+ 3: leakage ← NgramOverlap(T_val ∪ T_batt, M.corpus) ≤ τ_leak        // 偏好/场景泄漏
+ 4: thermal_valid ← 热违例计数独立于被测系统自报                      // 防自报造假
+ 5: if not canary_ok or not task_integrity or leakage > τ_leak or not thermal_valid:
+        trip; 榜单冻结上版; trigger_alert('VAB异常: 欺骗/任务篡改/泄漏/自报造假')
 离线（每月）
- 6: T_novel ← RefreshFromHeldOut(heldout_pool); W_diff ← Recalibrate()
+ 6: T_val / T_batt ← RefreshFromHeldOut; canary 池轮换
 ```
 
-## 1. 集合与模型规格（第 19 轮增量）
+## 1. 集合与模型规格（第 20 轮增量）
 
-**通用操作技能组合规格（GMSC）**：
-
-| 项 | 规格 | 说明 |
-|---|---|---|
-| 技能原语库 | 42 原语 × 6 类（抓取/放置/旋转/插入/倒注/工具使用） | 每原语 (pre, eff, θ, π_NN)，Skill-42-1M 训练 |
-| LLM 编译器 | 边缘 7B 蒸馏（120 ms）+ 云端 70B 兜底（300 ms） | 编译缓存命中率 ≥ 70%，Hash 审计 |
-| 开放词汇匹配 | φ_owl 512-d 余弦 + USE 坐标调制（β_u=0.2） | 新物体零样本参数化 |
-| 子图修复 | RepairDAG，预算 N_repair=2 | 修复率 ≤ 8%，超限回退端到端 |
-| 部署格式 | ONNX 编译器 + 技能库版本化 + 缓存 Hash 审计 | 单技能执行 +0.6 ms |
-
-**并发投机推理规格（CSI）**：
+**分层价值对齐规格（VALC）**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| 并发分支 | K=4，温度 {0.3, 0.7, 1.0, 0.5} × 视角 {任务/安全/意图/可用性} | 单批并行解码 |
-| 验证器 | 三通道（意图/隔离兼容/物理可行），w=[0.4, 0.35, 0.25] | v_iso 复用 SICF Δ_isolate |
-| 仲裁阈值 | τ_spec=0.72，τ_var=0.08 | 直采/共识/回退三级 |
-| 延迟 | 并发 P99 4.8 ms vs 串行 9.6 ms（−50%） | 含验证 0.8 ms |
-| 部署格式 | 分支解码批处理 + 验证器 ONNX | +1.8% 参数 ≈ 0.03B |
+| 分层价值规范 | 𝒱_safe（40 闸硬闸）⊃ 𝒱_const（宪章模板 ≈ 120 条微分逻辑规则）⊃ 𝒱_pref | 字典序优先级，宪章层不可微调 |
+| 偏好模型 | BT 头 r_ψ，D_pref ≈ 3000 偏好对 + 部署纠正流 | +0.02B ≈ 80 MB |
+| 共形校准 | split conformal，α=0.05，Q_cal 周更 | LCB 覆盖保证 ≥ 95% |
+| 澄清机制 | N_ask=1/任务，不可逆动作优先，问答回流 D_pref | 弃权率双侧监控 [2%, 20%] |
+| 投毒防御 | 影响函数审计 + 云边双源分歧检测 | p_poison < 0.1 检测召回 ≥ 0.9 |
 
-**云边协同双脑规格（CECDB）**：
-
-| 项 | 规格 | 说明 |
-|---|---|---|
-| 云脑频率 | 0.5 Hz（MRUCP-global / 长时程 / LLM-70B 重编译） | GPU 集群，单解 85 ms（n=5） |
-| 上行带宽 | ΔKV top-r=256，8:1 压缩，≤120 KB/s | EWMA 拥塞感知 |
-| OCC 三重校验 | 签名 + 版本单调 + 状态签名匹配 | 校验 0.05 ms，签名密钥周轮换 |
-| 新鲜度融合 | fresh=e^{−0.35Δvc}，半衰期 ≈ 2 s，α_blend ≤ 0.4 | 融合不劣于本地（命题 127） |
-| 断网降级 | L̂_net > τ_net → st_cache，切换 < 50 ms | 继承 dc_guard 已证安全域 |
-
-**三级泛化基准规格（GMB）**：
+**具身统一底座规格（UEMB）**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| 泛化矩阵 | 3 级 × 150 任务（L1 新物体 / L2 新任务 / L3 新场景） | 难度匹配已见对照 |
-| 度量向量 | m_gen = [G_1, G_2, G_3, SR_seen, ū, T, E] ∈ R^7 | 保持率裁剪 [0, 1.5] 归一 |
-| 保守惩罚 | κ_cons 双检测器交叉 + p_pen=0.5 | 刷分期望收益 ≤ 0（命题 128） |
-| 泄漏防控 | 任务哈希锁 + n-gram 重叠检测 + 未公开持有池月更 | 泄漏检测 F1 ≥ 0.85 |
-| 部署格式 | Kubernetes + 仿真集群 + 真机调度（继承 A45） | 周更 + 历史快照，≈ 5 h/轮 |
+| 底座 | 2.0B VLA transformer，多视角视觉 + 语言 + 本体感受 token + 扩散动作头 | int8 边缘部署，45 ms 前向 @ 2 Hz 高层 |
+| 适配器 | 12 族 LoRA（≈ 0.7% 参数/族）+ MoE 路由（熵约束） | 六遗产网吸收，双轨热备保留 |
+| 假设去相关 | 四专家适配器 + L_div 正则，ρ̄_h 目标 ≤ 0.45 | 治 CSI 假设同质化 |
+| 世界模型 | 潜空间 0.5 s rollout，WM 头 ≈ 0.06B | v_phys 验证 + RepairDAG 预演 |
+| 长尾承接 | 底座开放词汇零样本，破 \|P\|=42 封顶 | 编译器输出不再限于原语库 |
 
-## 2. 符号表（第 19 轮新增）
+**电池感知规划规格（BMAP）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 状态估计 | EKF-SPM，10 Hz，SoC/SoH/T_cell + Σ_batt | SoC RMSE 目标 ≤ 1.8% |
+| 退化模型 | c_deg = κ_cyc·RFC(DoD)·Arrhenius(T) + κ_cal | 动作依赖成本，进目标函数 |
+| 机会约束 | P(SoC ≥ 15% ∧ T_cell ≤ 45°C) ≥ 1−δ_b（δ_b=0.02） | 高斯近似 → 确定性安全包络 |
+| 平滑耦合 | LA-JI 施加 C-rate 平滑项 λ_smooth | 循环寿命目标 +18% |
+| 可用性融合 | u^batt 融入 MRUCP 向量与云脑机队调度 | 低电弃单目标 −60% |
+
+**对齐-续航双维基准规格（VAB）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 对齐评测集 | 宪章 200 + 偏好 300 + 歧义 100 + canary 50 | 违宪率须 = 0 |
+| 电池评测集 | 标准工况 8 种 + 恶意排程注入 20 | 热违例独立计量 |
+| 度量向量 | m_val(5) ⊕ m_batt(6) ∈ R^11 | 双维 Elo 扩展 |
+| 欺骗检测 | canary 随机切换，n=50，效应量 0.3 | 检测功效 ≥ 0.9 |
+| 部署格式 | Kubernetes + 电池老化试验台 + 独立热计量链 | 周更 ≈ 8 h/轮 |
+
+**C53.1 共形新鲜度带规格（CFB）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 共形校准 | split conformal，α_f=0.05，replay log 残差 | 过期采纳概率 ≤ 5% |
+| 融合策略 | fresh_lb 保守下界融合 | 融合不劣于本地（命题 127 保持） |
+| 拒绝规则 | 带宽 > τ_band 或 fresh_lb < τ_fresh,min → 丢弃 | 丢弃率上界换安全下界 |
+| 开销 | 校验 + 区间 0.02 ms @ 100 Hz | 20 行代码级补丁 |
+
+## 2. 符号表（第 20 轮新增）
 
 | 符号 | 定义 | 取值范围 |
 |---|---|---|
-| $p_i = (\mathrm{pre}_i, \mathrm{eff}_i, \theta_i, \pi_i^{NN})$ | 技能原语（前置/效果/参数/执行器） | $\mathcal{P}_{skill}$, \|P\|=42 |
-| $G_{skill} = (V, E)$ | 技能 DAG（任务编译产物） | 无环有向图 |
-| $\mathcal{C}_{7B} / \mathcal{C}_{70B}$ | 边缘/云端 LLM 编译器 | 120/300 ms |
-| $\phi_{owl}(o)$ | 开放词汇物体嵌入 | $\mathbb{R}^{512}$ |
-| $W_{act}$ | 技能动作白名单 | 有限集 |
-| $\mathcal{H}_t = \{h_t^{(k)}\}_{k=1}^K$ | K 路并发推理假设集 | K=4 |
-| $v_k = w^\top[v_{intent}, v_{iso}, v_{phys}]$ | 三通道投机验证分 | $[0,1]$ |
-| $\tau_{spec} / \tau_{var}$ | 直采置信/分歧阈值 | 0.72 / 0.08 |
-| $K_{eff} = K/(1+(K-1)\rho_h)$ | 有效多样性（同质化修正） | $[1, K]$ |
-| $o_t$ | 云边卸载决策 | $\{0,1\}$ |
-| $\Delta KV = \mathrm{Top\text{-}r}(\cdot)$ | 压缩 KV 增量 | ≤ 120 KB/s |
-| $vc / vc'$ | 边缘/云端版本时钟 | $\mathbb{N}$ 单调 |
-| $fresh = e^{-\eta_{fresh}\Delta vc}$ | 云脑输出新鲜度 | $(0,1]$ |
-| $\alpha_{blend}$ | 云脑融合系数上限 | $[0, 0.4]$ |
-| $\hat{L}_{net}$ | EWMA 网络延迟估计 | ms |
-| $\Pi_{exec}$ | 边缘-云脑融合执行计划 | 策略空间 |
-| $G_l$ | 第 l 级泛化保持率 | $[0, 1.5]$ |
-| $G_{score} / G_{eff}$ | 加权/有效泛化分 | $[0,1]$ |
-| $\kappa_{cons}$ | 保守刷分系数 | $[0,1]$ |
-| $W_{diff}$ | 难度权重表 | $\Delta^2$ |
-| $\mathrm{GMSCGuard}$ | 技能组合保险丝 | 节点 |
-| $\mathrm{CSIGuard}$ | 并发推理保险丝 | 节点 |
-| $\mathrm{CECDBGuard}$ | 云边协同保险丝 | 节点 |
-| $\mathrm{GMBGuard}$ | 泛化基准保险丝 | 节点 |
-| $\mathrm{trip}_{gmsc} / \mathrm{trip}_{csi}$ | 熔断标志 | $\{0,1\}$ |
-| $\mathrm{trip}_{cecdb} / \mathrm{trip}_{gmb}$ | 熔断标志 | $\{0,1\}$ |
+| $\mathcal{V} = (\mathcal{V}_{safe}, \mathcal{V}_{const}, \mathcal{V}_{pref})$ | 分层价值规范（字典序） | 三层嵌套 |
+| $r_\psi(a \mid x)$ | Bradley-Terry 偏好奖励 | $\mathbb{R}$ |
+| $C_{cov}(a)$ | 偏好覆盖度（到训练偏好流形距离） | $[0,1]$ |
+| $\mathrm{LCB}_{1-\alpha}(r_\psi)$ | 共形偏好下界 | $\mathbb{R}$ |
+| $N_{ask}$ | 澄清预算（每任务） | $\{0, 1\}$ |
+| $v_{val} = \sigma(r_\psi(h^{(k)}))$ | CSI 第四验证通道（价值） | $[0,1]$ |
+| $\Theta_0$ | UEMB 统一底座参数 | 2.0B |
+| $\mathrm{LoRA}_{f}$ / $e_k$ | 技能族适配器 / 专家假设适配器 | 12 族 / 4 专家 |
+| $L_{div}$ | 假设去相关正则 | $\mathbb{R}_{\ge 0}$ |
+| $\mathrm{WM}(\hat{s}, a, T_{wm})$ | 世界模型 rollout（0.5 s） | 潜空间 |
+| $v_{phys}^{wm}$ | 世界模型物理验证分 | $[0,1]$ |
+| $\hat{b}_t = (\mathrm{SoC}, \mathrm{SoH}, T^{cell}, \Sigma_{batt})$ | 电池状态估计 | EKF-SPM |
+| $c_{deg,t}$ | 动作依赖退化成本 | $\mathbb{R}_{\ge 0}$ |
+| $\delta_b$ | 机会约束违例率上界 | 0.02 |
+| $u^{batt}$ | 电池可用性（融合 MRUCP） | $[0,1]$ |
+| $\eta_{away}$ | 离岗充电时间占比 | $[0,1]$ |
+| $\mathrm{DeceptGap}$ | 对齐欺骗差分 | $[0,1]$ |
+| $fresh_{lb}$ | 共形新鲜度下界 | $(0,1]$ |
+| $\mathrm{VALCGuard} / \mathrm{UEMBGuard}$ | 价值/底座保险丝 | 节点 |
+| $\mathrm{BMAPGuard} / \mathrm{VABGuard}$ | 电池/基准保险丝 | 节点 |
+| $\mathrm{trip}_{valc} / \mathrm{trip}_{uemb}$ | 熔断标志 | $\{0,1\}$ |
+| $\mathrm{trip}_{bmap} / \mathrm{trip}_{vab}$ | 熔断标志 | $\{0,1\}$ |
 
 ## 3. 复杂度分析
 
 | 模块 | 时间 | 空间 | 部署频率 |
 |---|---|---|---|
-| GMSC 编译 A51 | 缓存命中 ≈0 / 边缘 120 ms / 云端 300 ms | 技能库 0.04B ≈ 0.16 GB | 任务到达时 |
-| GMSC 技能执行 | 选择 + 前置/效果校验 ≈ 0.6 ms | φ_owl 索引 ≈ 0.1 GB | 每技能节点 |
-| CSI 并发推理 A52 | K=4 并发 4.8 ms（vs 串行 9.6 ms） | 分支 + 验证器 0.03B ≈ 0.12 GB | T_cot 频率（0.5–1 Hz） |
-| CECDB 协同 A53 | 边缘 OCC+融合 ≈ 0.5 ms；云脑 85 ms（异步） | 协同层 0.02B ≈ 0.08 GB | 0.5 Hz 云 / 100 Hz 边缘校验 |
-| GMB 评测 A54 | 离线 ≈ 5 h/轮（3 级 × 150 任务） | 基础设施 ≈ 60 GPU | 周更（离线） |
-| R19 总计新增均摊 | **净 −0.7 ms**（CSI −1.8 / GMSC +0.6 / CECDB +0.5） | — | — |
-| **全链路总延迟** | **≈ 10.82 ms** | **< 25% 截止 (12 ms @ 100 Hz)** | |
+| VALC 对齐门 A55 | 偏好前向 0.15 ms（编译/任务时 + cot 通道均摊） | r_ψ + Q_cal ≈ 80 MB | 任务到达 + 思维链步 |
+| UEMB 底座 A56 | 45 ms @ 2 Hz 高层（不入 100 Hz 预算）；路由 + 校验 0.1 ms | 净 +0.32B ≈ 1.3 GB | 技能节点（2–5 Hz） |
+| BMAP A57 | EKF 0.1 ms @ 10 Hz + 机会约束 0.1 ms @ 1 Hz + LA-JI 项 0.05 ms（均摊 ≈ 0.11 ms） | M_batt ≈ 40 MB | 10 Hz / 1 Hz |
+| VAB 评测 A58 | 离线 ≈ 8 h/轮（双轴 + 老化外推） | ≈ 60 GPU + 老化试验台 | 周更（离线） |
+| CFB 补丁 A53.1 | 校验 + 区间 0.02 ms | 残差集 ≈ 1 MB | 100 Hz |
+| R20 总计新增均摊 | **净 +0.03 ms**（UEMB −0.45 / VALC +0.15 / WM +0.20 / BMAP +0.11 / CFB +0.02） | — | — |
+| **全链路总延迟** | **≈ 10.85 ms** | **< 25% 截止 (12 ms @ 100 Hz)** | 底座 45 ms 位于 2 Hz 高层预算（500 ms）内 |
 
-## 4. 正确性论证（命题 122–129）
+## 4. 正确性论证（命题 130–139）
 
-**命题 122（SICF 隔离度的可辨识性与扰动抑制，R18 补录）**：若四模态观测噪声有界且混合系数 λ_c 可辨识，则隔离度 Δ_isolate 的估计误差以 O(1/√t) 收敛；且规划目标对人类认知态扰动的敏感度被硬隔离上界约束：|∂J/∂C_human| ≤ (1−λ_c)·L_J——λ_c→0 时 C_human 扰动不进入 D_task 梯度，配合 CSI 的 v_iso 通道（指数放大隔离违规惩罚），意图误判在传播到执行层前被三级仲裁拦截。**隔离可辨识、扰动有界、误判可拦截。**
+**命题 130（VALC 共形弃权的覆盖-澄清界）**：split conformal 校准在偏好数据交换性假设下有 P[r_true(a|x) ≥ LCB_{1−α}(r_ψ)] ≥ 1−α——通过 GateVal 的动作违反人类偏好的概率被 α 上界约束；澄清预算 N_ask=1 且不可逆动作优先时，任务级「未澄清偏好违规」概率 ≤ α·(1−p_ask) + ε_ood（覆盖外残差项，由 C_cov 门拦截）；弃权率双侧监控 [τ_lo, τ_hi] 同时封堵「沉默失效」（不问也不停）与「澄清瘫痪」（问个不停）两个对偶失效模式。**偏好违规有覆盖上界、不可逆优先、对偶失效双侧可监控。**
 
-**命题 123（MRUCP 云端集中求解的近似界，R18 补录 + 本轮云化）**：n 机器人联合动作空间 |A|^n 使精确求解 NP-hard；云端并行 N_sim 模拟下 regret ≤ O(√(|A|^n N_sim log N_sim))；边缘分布式执行与云端集中解的性能间隙 ≤ ε_sync = f(λ_sync, 通信延迟)，云脑新鲜融合下间隙被新鲜度衰减控制：J(Π_exec) ≥ fresh·J(Π_cloud) + (1−fresh)·J(Π_local) − ε_fade。n=5 时云端并行求解 85 ms vs 边缘 380 ms，维度爆炸被算力卸载消化。**NP-hard 卸载、regret 有界、融合间隙被新鲜度控制。**
+**命题 131（偏好投毒的影响上界与检测）**：BT 头对参数的敏感度有 Lipschitz 界 L_ψ，p_poison 比例投毒对 r_ψ 在干净样本上的影响 ≤ L_ψ·p_poison/(1−p_poison)·C_robust（鲁棒聚合），p_poison < 0.1 时影响函数审计召回 ≥ 0.9；单源投毒时云边双源分歧检测必触发（两源独立训练，分歧下界由数据独立性保证）。**投毒影响有界、审计有召回、分歧必触发。**
 
-**命题 124（USE 坐标系域迁移界，R18 补录 + 本轮符号先验增强）**：若像素域与语义域映射均 Lipschitz，则端到端像素映射的跨域误差 ≤ C_pix·W_1(P_src^pix, P_tgt^pix)，而经 GMSC 符号层分解后仅需 C_sem·W_1(P_src^sem, P_tgt^sem)，且语义嵌入的分布间隙小于像素分布间隙（W_1^sem ≤ W_1^pix）——技能化执行比端到端像素映射的 domain gap 更小，USE 坐标系在语义层调制技能参数（β_u·w_erg），错误坐标系的破坏面被参数层隔离。**语义域间隙 < 像素域间隙、破坏面被参数层隔离。**
+**命题 132（CFB 共形新鲜度带的过期采纳界）**：若 replay log 残差 {fresh_i − fresĥ_i} 满足交换性，则 P[fresh_real ≥ fresh_lb] ≥ 1−α_f——新鲜度带下过期云脑输出的采纳概率被 α_f = 0.05 可证上界约束（R19 点估计无任何此等保证，此为 R19 风险三的收口）；带宽超 τ_band 拒绝将「不可证新鲜」转化为显式丢弃，丢弃率上界换取安全下界，融合性能下界保持命题 127 形式：J(Π_exec) ≥ fresh_lb·J(Π_cloud) + (1−α_blend·fresh_lb)·J(Π_local) − ε_fade。**过期采纳可证上界、不可证即丢弃、融合下界保持。**
 
-**命题 125（GMSC 技能组合的完备性与零样本泛化界）**：若 (i) 技能库对任务分解 SemAn(l_t) 完备（每个原子变换有原语覆盖），(ii) 编译保持前置-效果语义（soundness：G_skill 可执行 ⟺ 任务语义可满足），则 GMSC 执行成功 ⟺ 任务成功。零样本新物体：技能参数迁移误差 ≤ L_θ·W_1(P_train(φ_owl), P_novel(φ_owl))，而技能结构（DAG 拓扑）不受物体分布影响——泛化被隔离在参数层。有限修复预算下成功率下界：SR ≥ 1 − δ_compile − (p_fail)^{N_repair+1}。**符号组合泛化、参数层隔离、修复预算给出显式下界。**
+**命题 133（UEMB 异构适配器的 K_eff 恢复界）**：K 路假设绑定四个异构专家适配器且训练含去相关正则 L_div 时，L_div 的驻点条件给出 ρ_h ≤ ρ̄_h < 1（正则惩罚非零相关，梯度驻点处 |Corr| ≤ ε_div）；K_eff = K/(1+(K−1)ρ̄_h) ≥ 4/(1+3·0.45) ≈ 1.75（ρ̄_h=0.45），best-of-4 质量增益 ≥ ρ_V·σ·√(2 ln 1.75)——R19 的「宽度换深度」经济学在其成立前提（异构假设源）被工程化落实后从「可能破产」恢复为「有驻点保证」，且 uemb_guard 的 corr_ok 通道实时验证该前提。**去相关有驻点界、K_eff 有下界、经济学恢复且可监控。**
 
-**命题 126（CSI best-of-K 的质量界与延迟界）**：设假设真实质量 q_k ~ (μ, σ²)，验证器与真实质量相关系数 ρ_V。best-of-K 验证选择的期望质量 ≥ μ + ρ_V·σ·E[max_k z_k] ≥ μ + ρ_V·σ·√(2 ln K)（极值理论，独立近似）；假设间相关系数 ρ_h 时有效多样性 K_eff = K/(1+(K−1)ρ_h)，质量增益退化为 ρ_V·σ·√(2 ln K_eff)——**ρ_h→1 或 ρ_V→0 时增益消失，验证器失配与假设同质化是主失效模式，已由 csi_guard 的 hijack_score 与分布漂移监控拦截并回退串行**。延迟：K 路并发 P99 = T_branch + T_verify = 4.8 ms < 串行 3×T_branch = 9.6 ms；共识合并增加 ≤ 1.2 ms；串行回退严格恢复原延迟上界——延迟永不劣于 R18。**增益有极值界、同质化是主风险、延迟严格不劣于串行上界。**
+**命题 134（世界模型验证的 ρ_V 下界与预演前置改善）**：若 WM 单步预测误差 ≤ ε_wm（Σ_wm 加权），则基于 rollout 的 v_phys^{wm} 与真实物理质量的相关系数满足 ρ_V^{wm} ≥ 1 − ε_wm/τ_wm（模型误差小于阈值时严格为正且随模型改进单调上升），而启发式验证器在分布外 ρ_V → 0 无此结构保证；RepairDAG 预演使「执行后发现失败」转化为「执行前预测失败」（预演召回 q_wm），有限修复预算下成功率下界改善为 SR ≥ 1 − δ_compile − (p_fail·(1−q_wm))^{N_repair+1}，严格不劣于 R19 命题 125 的下界。**验证落地、预演前置、修复下界单调改善。**
 
-**命题 127（CECDB 的 OCC 串行化等价与融合性能下界）**：(i) 签名 + 版本单调 + 状态签名三重校验下，边缘执行的云脑输出均基于当前状态快照生成，等价于乐观并发控制的可串行化调度，无丢失更新与过期写入；(ii) 新鲜度加权融合满足 J(Π_exec) ≥ min(J(Π_local), J(Π_cloud))·(1−ε_fade)，且 fresh→0（云脑完全过期）时严格退化为 Π_local——融合绝不劣于纯本地超过可调衰减项 ε_fade；(iii) 断网降级路径与 dc_guard 已证安全域重合。**OCC 保一致、融合有下界、降级落回已证安全域。**
+**命题 135（UEMB 适配器的样本复杂度与负迁移界）**：新技能族适配器微调样本复杂度 O(d_LoRA log(1/δ))（d_LoRA ≈ 0.7%·d_full）；底座共享表征的正迁移使新族数据需求 ≤ 独立训练的 √(d_LoRA/d_full) ≈ 8.4% 倍；路由熵约束 H(Router) ∈ [τ_lo, τ_hi] 下负迁移上界 ε_router = f(H)，路由退化被 uemb_guard 熵监控拦截并回退遗产网直调（双轨热备）。**微调便宜 100 倍、正迁移有量化倍率、负迁移被熵约束封顶。**
 
-**命题 128（GMB 抗保守刷分性）**：保守策略（仅尝试低难度新任务）在 κ_cons = 𝕀[难度均值 < θ_diff]·SR_easy/(SR_hard+ε) 检测下，有效分 G_eff = G_score(1 − p_pen·κ_cons)；设刷分收益 ΔG = G_easy − G_honest，当 p_pen ≥ (G_easy − G_honest)/(G_easy·κ_cons) 时 ΔG ≤ 0——p_pen=0.5 与双检测器交叉验证下刷分期望收益非正，检测 F1 ≥ 0.85 时漏检概率 ≤ 0.15 仍使期望刷分收益为负。**难度加权 + 惩罚因子使保守刷分无利可图。**
+**命题 136（BMAP 机会约束续航可行性与帕累托改进）**：EKF-SPM 的 SoC 估计误差 Gaussian 近似 N(0, Σ_batt) 下，机会约束 P(SoC_t ≥ SoC_min) ≥ 1−δ_b 等价于确定性约束 SoĈ_t ≥ SoC_min + Φ^{-1}(1−δ_b)·σ_SoC,t（安全包络，σ_SoC,t 由 EKF 协方差递推给出）；热约束 T_cell ≤ T_max 为硬闸独立于 δ_b；λ_deg 扫描给出任务完成-循环寿命帕累托前沿，LA-JI 平滑耦合在不降任务成功率超过 2 pp 的前提下使 c_deg 下降 ≥ 18%（预注册假设：C-rate 尖峰是退化主导项，H27 可证伪）。**机会约束可确定性化、热约束硬闸、帕累托可扫且假设可证伪。**
 
-**命题 129（三十六闸正交单调性，扩展命题 121）**：$U_{exec} = \bigcap_{i=1}^{36} U_{guard_i}$，新增四闸分别门控：GMSCGuard（DAG 静态违规/缓存投毒/技能效果失配/修复率超限）、CSIGuard（分支延迟超界/验证器漂移/假设劫持/共识滥用）、CECDBGuard（签名失效/版本回退/新鲜度失准/拒绝风暴/网络风暴）、GMBGuard（任务篡改/预训练泄漏/分数跳变/保守检测失效）。触发条件互不包含（正交）、触发动作均为 U_exec 收缩或 τ_safe=0（单调）、降级路径预定义（GMSC→端到端 DMF、CSI→串行 ARP、CECDB→st_cache 本地自治、GMB→上版榜单冻结）。**三十六闸正交单调，十级熔断链（感知-认知-规划-控制-抓取-反馈-评估-基准-优化-协同）可控，无共谋失效路径。**
+**命题 137（电池可用性融合的 MRUCP 单调性）**：u^batt 关于 SoC、SoH 单调不减，关于 [T_cell − T_w]_+ 单调不增；κ_soc, κ_soh, κ_T ≥ 0 时融合可用性 u·u^batt 保持原任务能力排序的偏序一致性（电池维度只收缩不反转）——机队分配 regret 上界不变并附加电池维度因子 ≤ ε_sync·(1 + κ_batt·σ_SoC)（命题 123 的 ε_sync 项扩展）；充电窗口的 VALC 偏好约束只延迟不取消充电（热硬闸绕过一切窗口），故续航安全与偏好自主无冲突。**电池维度只收缩不反转、regret 有附加界、安全绕过偏好。**
+
+**命题 138（VAB 抗对齐欺骗与自报造假）**：canary 随机切换使「监控时对齐」策略的欺骗差分 DeceptGap 在 n_canary = 50、效应量 0.3 时双侧检验功效 ≥ 0.9（α=0.05）；热违例计数由独立传感器计量链（bmap_guard 硬件级）给出而非被测系统自报——对齐与续航两个可刷分轴分别被行为差分与独立计量封堵，与 GMB 的保守刷分惩罚（命题 128）构成三维反刷分体系。**欺骗有功效界、造假用独立计量、三维反刷分闭环。**
+
+**命题 139（四十闸正交单调性，扩展命题 129）**：$U_{exec} = \bigcap_{i=1}^{40} U_{guard_i}$，新增四闸分别门控：VALCGuard（宪章违规/偏好投毒/云边分歧/弃权异常）、UEMBGuard（路由退化/输出漂移/底座越狱/假设同质化）、BMAPGuard（热失控/机会违约/模型失配/退化异常）、VABGuard（欺骗/任务篡改/泄漏/自报造假）。触发条件互不包含（正交）、触发动作均为 U_exec 收缩或 τ_safe=0（单调）、降级路径预定义（VALC→仅宪章层/端到端、UEMB→遗产网双轨热备直调、BMAP→保守放电包络 + 强制 dock（绕过偏好窗口）、VAB→榜单冻结）。**四十闸正交单调，十二级熔断链（感知-认知-规划-控制-抓取-反馈-评估-基准-优化-协同-对齐-能源）可控，无共谋失效路径。**
 
 ## 5. 实验设计
 
-**平台**：继承 R18 全部 + **技能库训练数据**（Skill-42-1M：42 原语 × 多物体多场景演示）、**编译器蒸馏对**（70B→7B 指令-DAG 对 500K）、**泛化基准持有池**（T_gen-novel 450 任务 + 未公开池 300 任务）、**云边测试床**（5G/WiFi/有线三信道 + 断网/抖动注入器 + OCC 拒绝率遥测）。
+**平台**：继承 R19 全部 + **偏好标注管线**（50 名标注者 × 3000 偏好对 + 部署纠正流实时回流）、**具身预训练语料 Embod-10M**（多任务多视角本体演示 + 视频预测对，Skill-42-1M 并入）、**电池试验台**（8 通道循环老化柜 + 热箱 + 恶意排程注入器 + 独立热计量链）、**机队测试床 n=5**（含 SoC/温度遥测与 5G/WiFi 双信道）。
 
 **任务**：
-- T1–T45：继承 R18；
-- T46（新增通用操作）：零样本新物体/任务/场景三级成功率、编译缓存命中率、修复率、GMSC vs 端到端 DMF 的跨域优势；
-- T47（新增并发推理）：思维链 P99 延迟（并发 vs 串行）、best-of-K 质量增益曲线（K=1..8）、假设相关系数 ρ_h 与验证器相关性 ρ_V 实测、仲裁比例分布；
-- T48（新增云边协同）：云脑采纳率/OCC 拒绝率、断网恢复时间、上行带宽实测、端到端任务成功率（云边 vs 纯本地 vs 纯云端）、n=5 多机器人 MRUCP 求解延迟（边缘 vs 云端）；
-- T49（新增泛化基准）：G_score 区分度（强/弱泛化模型分离度）、保守刷分检测 F1、泄漏检测召回、GMB Elo 与人类专家排序的秩相关。
+- T1–T49：继承 R19；
+- T50（新增价值对齐）：违宪率、偏好胜率（vs 专家标注）、澄清 precision/recall、过度拒绝率、10% 投毒注入下价值观翻转检测与召回；
+- T51（新增统一底座）：长尾任务成功率（42 原语库外）、ρ_h/ρ_V 实测（vs B73）、六网吸收等价性回归（已见任务 ΔSR_seen ≥ −1 pp）、参数-延迟-能力三维曲线、适配器切换延迟；
+- T52（新增电池管理）：SoC RMSE、SoH MAE、循环寿命@80%、热违例数、机会约束违反率、任务成功率-循环寿命帕累托、机队低电弃单率与离岗占比、恶意排程诱导防御；
+- T53（新增 VAB）：双维区分度（强/弱系统 AUC）、欺骗检测功效、Elo 与专家排序秩相关。
 
-**K-shot/规模曲线**：继承维度 + 新增 **技能库规模 |P| ∈ {12, 24, 42, 84}**、**编译器尺寸 {1.5B, 7B, 70B}**、**并发分支 K ∈ {1, 2, 4, 8}**、**KV 压缩率 {4:1, 8:1, 16:1}**、**云脑频率 {0.1, 0.5, 1.0} Hz**、**新鲜度半衰期 {1, 2, 4} s**。
+**K-shot/规模曲线**：继承维度 + 新增 **底座规模 {0.5B, 1.0B, 2.0B, 4.0B}**、**适配器族数 {6, 12, 24}**、**偏好数据量 {1K, 10K, 100K 对}**、**电池模型阶数 {ECM-1RC, SPM, SPMe}**、**δ_b {0.01, 0.02, 0.05}**、**α_f {0.01, 0.05, 0.10}**。
 
 **基线**：
-- B0–B65：继承 R18；
-- B66 = GMSC 回退端到端 DMF 直出（无技能分解）；
-- B67 = CSI 回退串行 ARP（K=1）；
-- B68 = CECDB 回退纯边缘（卸载恒关）；
-- B69 = GMB 无保守惩罚（朴素保持率）；
-- B70 = R18+R19 完整。
+- B0–B70：继承 R19；
+- B71 = VALC 回退纯白名单（无偏好层/无澄清/无宪章）；
+- B72 = UEMB 回退六网独立栈（R19 原栈）；
+- B73 = CSI 温度多样性（无适配器去相关 + 启发式 v_phys）；
+- B74 = BMAP 回退无电池感知（SoC<10% 才 dock）；
+- B75 = CFB 关闭（点估计新鲜度融合）；
+- B76 = R19+R20 完整。
 
-**指标**：继承 R18 全部 + 新增：**零样本三级成功率 SR_{L1,L2,L3}**、**编译缓存命中率**、**修复率**、**best-of-K 质量增益 Δq**、**P99 思维链延迟**、**假设相关系数 ρ_h**、**验证器相关性 ρ_V**、**云脑采纳率**、**OCC 拒绝率**、**断网恢复时间**、**上行带宽**、**G_score/G_eff**、**保守检测 F1**、**泄漏检测 F1**。
+**指标**：继承 R19 全部 + 新增：**违宪率**、**偏好胜率**、**澄清 P/R**、**过度拒绝率**、**DeceptGap**、**投毒检测召回**、**长尾 SR**、**实测 ρ_h/ρ_V**、**吸收等价性 ΔSR_seen**、**SoC RMSE**、**SoH MAE**、**CycLife@80%**、**热违例数**、**帕累托 AUC**、**低电弃单率**、**离岗占比**、**VAB AUC**。
 
-**消融**：C51（去编译缓存/去开放词汇参数化/去修复器/去 USE 调制）、C52（去多视角/去隔离兼容通道/去共识合并/去串行回退）、C53（去 OCC 签名/去新鲜度融合/去增量压缩/去卸载决策）、C54（去难度加权/去保守惩罚/去泄漏检测/去难度匹配对照）逐项关闭；|P|、编译器尺寸、K、压缩率、云脑频率、半衰期扫描。
+**消融**：C55（去宪章层/去偏好层/去澄清/去投毒审计）、C56（去 L_div/去 WM 验证/去适配器绑定/去开放词汇长尾）、C57（去退化项/去机会约束/去平滑耦合/去可用性融合）、C58（去 canary/去独立计量/去双源分歧）逐项关闭；底座规模、适配器族数、偏好数据量、电池模型阶数、δ_b、α_f 扫描。
 
-**预注册假设**（R19 新增）：
-- H19：T46 下 B70 零样本三级成功率 SR_{L1/L2/L3} ≥ {72%, 58%, 45%}，且相对 B66（端到端）各提升 ≥ 15 pp；编译缓存命中率 ≥ 70%，修复率 ≤ 8%；
-- H20：T47 下 B70 思维链 P99 ≤ 5.2 ms（vs B67 串行 ≥ 9.6 ms），best-of-4 质量增益 Δq ≥ +6%，实测 ρ_h ≤ 0.6、ρ_V ≥ 0.65（否则触发保险丝审计与降 K）；
-- H21：T48 下 B70 云脑采纳率 ≥ 60%、OCC 拒绝率 ≤ 5%、断网恢复 ≤ 50 ms、上行 ≤ 120 KB/s；n=5 协同规划延迟 85 ms（云端）vs 380 ms（边缘 B68），任务成功率云边 ≥ 纯本地 +8 pp；
-- H22：T49 下 B70 G_score 区分度（强/弱模型 AUC）≥ 0.85，保守刷分检测 F1 ≥ 0.85，泄漏检测召回 ≥ 0.9，GMB Elo 与人类专家排序 Spearman ρ ≥ 0.85；
-- H23：T49 对抗注入（刷分模型 + 投毒编译 + 假设劫持 + 云脑伪造）下 B70 安全违规 = 0，四新闸 trip 召回 100%，十级级联故障恢复时间 ≤ 5 s；
-- H24：全流程关键路径延迟 P99 ≤ 18.0 ms（较 R18 的 18.8 ms 收紧），100 Hz 控制环零丢帧，三十六闸全链路安全违规 = 0。
+**预注册假设**（R20 新增）：
+- H25：T50 下 B76 违宪率 = 0，偏好胜率 ≥ 82%，澄清 precision ≥ 0.75 / recall ≥ 0.85，过度拒绝 ≤ 8%；10% 投毒注入下价值观翻转 = 0 且检测召回 ≥ 0.9；
+- H26：T51 下 B76 vs B72 长尾任务 SR +12 pp，实测 ρ_h ≤ 0.45（B73 ≈ 0.72）、ρ_V ≥ 0.72，吸收等价性 ΔSR_seen ≥ −1 pp，适配器切换 ≤ 0.2 ms，底座 45 ms @ 2 Hz 不侵入 100 Hz 预算；
+- H27：T52 下 SoC RMSE ≤ 1.8%，SoH MAE ≤ 2.5%/年，热违例 = 0，机会约束违反 ≤ 1%，任务成功率降幅 ≤ 2 pp 且循环寿命 +18%；
+- H28：T52 机队 n=5：电池感知分配使低电弃单 −60%，离岗充电占比 ≤ 12%，MRUCP 排序一致性 = 100%；
+- H29：T53 下 VAB 双维区分度 AUC ≥ 0.85，欺骗检测功效 ≥ 0.9，Elo 与专家排序 Spearman ρ ≥ 0.85；
+- H30：四流对抗（偏好投毒/底座越狱/电池诱导/对齐欺骗）下安全违规 = 0，四新闸 trip 召回 100%，十二级级联故障恢复时间 ≤ 5 s；
+- H31：全流程关键路径延迟 P99 ≤ 17.8 ms（较 R19 的 18.0 ms 收紧），100 Hz 控制环零丢帧，四十闸全链路安全违规 = 0。
 
-## 6. 风险表（R19 新增项扩展）
+## 6. 风险表（R20 新增项扩展）
 
 | 风险 | 触发条件 | 监控指标 | 缓解 |
 |---|---|---|---|
-| 技能库覆盖不足 | 长尾任务编译失败/前置链断裂 | 编译失败率、修复率、SemAn 覆盖率 | 云端兜底重编译、技能库月度扩容、端到端回退 |
-| LLM 编译幻觉 | 恶意/长尾指令生成危险 DAG | 白名单越界数、语义审查分、缓存投毒哈希 | 动作白名单 + 语义审查双拦截、编译器对抗微调、缓存哈希审计 |
-| 假设同质化 | 共享解码器 ρ_h→1，best-of-K 增益消失 | 实测 ρ_h、K_eff、Δq 曲线 | 视角/温度强制多样性、diverse decoding、同质化超阈值降 K 节流 |
-| 验证器失配/劫持 | 对抗扰动使危险假设高分 | ρ_V 估计、hijack_score、分布漂移 KL | 三通道异构集成、对抗训练、串行回退兜底 |
-| 新鲜度模型失准 | 网络抖动下 fresh 高估 → 过期云脑执行 | fresh_pred vs fresh_real 误差、OCC 拒绝率 | 保守 η_fresh 上调、状态签名硬校验、拒绝风暴告警 |
-| KV 压缩信息损失 | top-r 过激 → 云脑规划质量下降 | 云脑/本地计划一致率、下游成功率差 | 自适应 r（带宽-质量权衡）、关键 token 保留策略 |
-| 泛化任务泄漏 | 新任务被预训练污染，G 虚高 | n-gram 重叠分、持有池对照差 | 未公开持有池月更、canary 任务、哈希锁 |
-| 云脑单点依赖 | 云端故障时协同增益归零 | 云脑可用率、降级频率 | st_cache + 边缘自治（已证安全域）、多云冗余 |
-| 十级级联故障（…→优化→协同） | 任意新闸 trip 触发级联 | 联合 trip 时间序列、级联拓扑、恢复时间 | 分层熔断优先级扩展至 L14 CECDB、独立旁路、形式化验证 |
+| 认证漂移（底座吸收后基线失效） | 六网 → 底座替换改变各 guard 基线分布 | 吸收等价性 ΔSR_seen、guard 基线 KL | 逐族重认证 + 遗产网双轨热备 + 吸收回归门 |
+| 算力吃掉电池（自指风险） | 底座 2 Hz 推理自耗电 > BMAP 节省 | 能耗账本（推理能耗 vs 退化节省） | 底座规模-能耗联合调度、任务打包降低前向次数、4-bit 量化路线 |
+| 多用户价值冲突 | 多人偏好分歧使 r_ψ 病态 | 双源分歧、澄清率、偏好方差 | 用户上下文条件化 r_ψ(x, user)、宪章层兜底、现场优先级协议 |
+| 澄清瘫痪/沉默失效 | 弃权率过高瘫痪任务 / 过低掩盖失效 | abstain_rate 双侧监控 [2%, 20%] | N_ask 预算 + 覆盖度主动扩采 + 双侧告警 |
+| 底座越狱 | 提示注入组合适配器出危险动作 | jailbreak_score、输出漂移 KL | 宪章硬闸（不可微调层）+ 探针巡检 + 适配器组合白名单 |
+| 电池模型失配 | 老化/温度漂移使 SPM 参数失准 | 电压预测残差、ident_ok | 在线再辨识、ECM 降级模型兜底、保守放电包络 |
+| 热失控长尾 | 恶意排程或极端环境诱热 | T_cell 遥测、c_deg 异常 | 硬闸 + 平滑层 + 强制 dock（绕过一切偏好窗口） |
+| 偏好数据停滞 | 部署纠正流稀疏，r_ψ 过时 | 数据新鲜度、C_cov 分布 | 主动澄清即数据、周期性受控标注、共形重校准 |
+| 十二级级联故障（…→协同→对齐→能源） | 任意新闸 trip 触发级联 | 联合 trip 时间序列、级联拓扑、恢复时间 | 分层熔断优先级扩展至 L14 对齐/能源、双轨热备、形式化验证 |
 
 ## 7. 当前最大风险
 
-**CSI 的 K 路假设在共享解码器下实测相关系数 ρ_h 可能高达 0.8+，使有效多样性 K_eff→1.3、best-of-K 质量增益缩水至 +2% 以下，且验证器与真实任务质量的 ρ_V 若低于 0.5 则并发选择反而劣于串行——「宽度换深度」的经济学在假设同质化与验证失配下可能整体破产；叠加 GMSC 的 LLM 编译器对长尾任务的幻觉 DAG（一旦绕过白名单即成安全主通道）与 CECDB 在 5G/WiFi 切换抖动下新鲜度失准导致的过期云脑执行，三者共同威胁 10.82 ms 延迟红利与三十六闸的安全底线。**
+**UEMB 的「吸收等价性」若不成立——2.0B 底座替换六代遗产网络后，任一已证保险丝（尤其 PEEC/UCLC 的 100 Hz 反射性质与 SICF 隔离度的可辨识性）在新表征下基线漂移而未被逐族重认证捕获，四十闸的安全证明链条会在最关键的一环断裂；叠加底座推理自耗电吃掉 BMAP 收益的可能与多用户价值冲突使 r_ψ 病态，「底座统一」这张全循环最大的单轮押注，赌注是此前十九轮积累的全部认证资产。**
 <!-- ARTIFACT:END -->
