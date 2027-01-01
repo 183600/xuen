@@ -2,434 +2,362 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 19 轮（灵感词：碰撞检测 / 在线学习 / 多模态大模型）
+# 灵感循环 · UniBot 世界挑战赛 · 第 20 轮（灵感词：技术路线图 / 低延迟推理 / 模型预测控制）
 
-> 检索日期：2027-01-01。本轮承接第 18 轮 C47–C50（状态隔离 / 多机器人协作 / 场景理解），先做一次**清单修剪**（本轮灵感词的三个组件恰好构成「执行前物理前瞻 → 执行后语义反思 → 跨回合参数进化」的完整时间闭环，补上历代栈 C1–C50「只有当下、没有过去与未来」的盲区），再落地四个新创新点 C51–C54。
+> 检索日期：2027-01-01。本轮承接第 19 轮 C51–C54（CCWM/OSE/MCR/FRE）。三个灵感词恰构成「战略—资源—决策」三层收敛：技术路线图对 C1–C54 做全线审计与修剪，低延迟推理把官方 §6「延迟被记录并可能展示」升级为第一性约束，模型预测控制给「块内 T_a 步开环」以生成式解法。本轮落地 C55–C57，并完成清单史上最大一次路线收敛。
 
 ## 0. 一句话判断
 
-**本轮先核实赛事再修剪清单：官网确认 32 任务 / 3.2 万演示 / 169 小时 / 步骤分满分 100，但排行榜仍显示「即将发布」（unibot.unitree.com/leaderboard.html，2027-01-01 检索），故「榜首成功率 <30%」暂无法从公开渠道核实，头部方案分析降级为「接口约束 + 数据集构成 + 官方开源生态」三重证据推断；修剪结论：C48/C50 多机器人协同与单机单端口赛制直接冲突（官方规范强制端口间状态隔离），移入赛后冰柜；C49 场景理解被多模态大模型反思器自然吸收；C47 状态隔离被官方接口规范印证并收缩为接口工程组件。三个灵感词各递来一道闸：碰撞检测说「块内开环的物理后果必须先知」；在线学习说「70% 失败回合不能白付学费」；多模态大模型说「语义层失败必须由语义层裁判」。**
+赛事侧：官网确认 32 任务 / 3.2 万演示 / 169 小时 / 步骤分满分 100 与七步参赛流程，但 leaderboard 与 runs 页双双「Coming Soon」——「榜首成功率 <30%」连续无法公开核实，头部分析继续以「接口约束 + 数据集构成 + 官方开源生态」三重证据推断。本轮核心判断：**接口层存在三个历代栈 C1–C54 从未利用的事实——① 动作目录含 `action.pivot`[7] 下身自由度（joint/ee 共享 key，历代决策变量从未包含它）；② `action_chunk_size` T_a≥1 选手自定（重规划频率 = 1/T_a，是重规划增益与块间空泡的唯一旋钮）；③ 观测按声明键集与分辨率传输且无图像压缩（每步带宽是延迟最大单项：原生 4 路约 3.7 MB/步 vs 最小声明约 0.51 MB/步）——恰好被 MPC 与低延迟推理两个灵感词命中；技术路线图灵感词则要求把 54 个点收敛为 L0/L1/L2 三层，用部署真实感置换纸面复杂度。**
 
 ## 1.1 赛事信息核实（全部注明来源与检索日期 2027-01-01）
 
-1. **任务集与规模**：官网挑战赛页（https://unibot.unitree.com/challenges.html）确认 **32 项真实桌面任务**（抓取/放置/双手协调）、**32000 条演示、169 小时数据**、每任务「得分点（满分 100）」步骤分制。HuggingFace 集合页（https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset，更新 2026-09-11）列出全部 32 个数据集，均为 `G1_Dex1_*` 前缀、每任务约 0.97k–1.53k episodes：HangCup、ArrangePlates、ArrangeTestTubes、ZipUp、ColorArrangement、Unlock、DisconnectEthernet、ConveyorSorting、FruitCollection、FoldTowel、OrganizeBookshelf、FruitSorting、SpellRobot、OrganizePencilCase、OrganizeStationery、StackBowls、StoreCups、OrganizeTools、PackDoll、PackBag、PackPhone、StoreEarphones、StorePaddle、PaperCupStacking、PickOutBatteries、ToolboxStorage、PlugCharger、SyringeWaterTransfer、PlugInEthernet、PlacePhotoFrame、RemovePinnedNote、PourOutMedicine。**构成洞察：约六成任务为插拔/收纳/整理/叠放类接触丰富任务（PlugCharger、PlugInEthernet、StoreXxx、OrganizeXxx、PackXxx、StackBowls），另有倾倒（PourOutMedicine）、注射器吸水（SyringeWaterTransfer）、挂杯（HangCup）等流体/易碎场景——碰撞与接触管理是任务集的「分母级」瓶颈，本轮灵感词「碰撞检测」正中要害。**
-2. **接口规范**（https://github.com/unitreerobotics/unibot_submission README §1–§6 + example/example_policy.py，检索 2027-01-01）：提交物为单个策略类，暴露 `metadata` / `get_action(obs)` / `reset()` 三成员；`control_space` 为 `joint` 或 `ee`（互斥）；观测含 4 路 480×640 RGB 相机（双高位 + 双腕部）、双臂 7-DoF 关节、双 ee 位姿 6D（xyz+rpy，gripper base 系）、双 gripper 开度、lower_body 15 维、`observation.language`（**回合内不变的常量字符串**——语义规划每回合只需做一次，可缓存）；`obs_delta_indices` 支持非连续时序堆叠（如 [-10,-5,-2,0]，**免费提供历史帧**）；`image_resize` 可降至 240×320 / 128×128；`action_chunk_size`（示例 T_a=8，**块内开环执行直到下次调用**）；token 在握手与每步双重校验。
-3. **部署与可信度**：N 台机器人对应 8765..8765+N-1 连续端口，允许「每端口独立进程」或「共享后端」，但规范原文要求 **「each port's reset and history state must be kept mutually isolated and never shared」——第 18 轮 C47「状态隔离」直觉被官方接口规范逐字印证**；§6 明确每步响应延迟及其波动、返回动作的统计规律会被记录并可能随成绩展示——**延迟稳定性本身是评分相关项**。
-4. **官方开源生态**：unitreerobotics 在 HF 上同时开源 UnifoLM-VLA-0（VLA 基座）、UnifoLM-WMA-0（世界模型）、`unitree_sim_isaaclab_usds`（IsaacLab 仿真数据，2026-12-03 更新）及 G1_Dex1_*_Sim 系列仿真数据（https://huggingface.co/api/datasets?author=unitreerobotics，检索 2027-01-01）——**官方自己给出了「VLA + 世界模型 + 仿真数据」的参考拼图，本轮 C51 直接取用**。
-5. **待核实项（诚实声明）**：排行榜页显示「即将发布」，**「榜首成功率不足 30%」暂无法公开核实**，记为待榜单公布后复核；比赛规则文档（飞书：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh 中文 / .../ZNHIdaGx0oPOlBxNVxkcswqqnnh 英文）需登录，本轮未能抓取，**「评测期间 / 两次测试预约之间能否更新模型」待规则核实——C52 因此设计为规则鲁棒双模式（见 1.4）**。
+1. **任务与流程**：官网 challenges.html（https://unibot.unitree.com/challenges.html）复核确认 32 任务 / 32000 episodes / 169 小时 / 每任务得分点满分 100；参赛七步：邮件注册 → 登录 → 「提交模型」登记 → 「提交测试」预约时段 → 按示例仓库把模型部署为 observation→action API → 预约时段平台自动连入真机测试 → 成功率与步骤分自动计算并实时上榜。
+2. **榜单与运行记录**：leaderboard.html 与 runs.html 均显示「即将发布 / Coming Soon」（2027-01-01 检索）——**「榜首成功率不足 30%」连续第 20 轮无法公开核实**；榜单公布前所有目标以内部基线 B75 表述（沿用 R19 风险表处置）。
+3. **接口规范三个新细节**（github.com/unitreerobotics/unibot_submission README 全文复核）：
+   - **a. pivot 自由度**：动作目录含 `action.pivot`[7]（下身/pivot 目标），是 joint/ee 两模式共享 key；观测侧对应 lower_body[15]。桌面任务中身体位姿决定臂展工作空间（OrganizeBookshelf、StoreCups、HangCup 等大范围任务），但历代 C1–C54 决策变量全部是双臂+gripper——**pivot 是「被遗忘的自由度」，本轮纳入 WMPC 优化变量与接触风险场**。
+   - **b. T_a 旋钮**：`action_chunk_size` ≥1 由选手在 metadata 自定；chunk「index 0 先执行，依次执行完才再次调用 get_action」→ 块内开环，重规划频率 = 1/T_a；T_a 是「重规划增益 vs 块间空泡」的唯一旋钮（能否逐 episode 重协商未明说，保守按握手固定；部署前用 example_env 本地实测 evaluator 节拍后再定值）。
+   - **c. 观测带宽公式**：obs_delta_indices 的 key 决定传输子集、image_resize 在 evaluator 端 resize 后发送；参考实现依赖仅 numpy/msgpack/websockets/Pillow（无图像压缩）→ 每步传输字节数 ≈ Σ(声明键 H×W×3×堆叠帧数) + 状态向量。原生 4 路 480×640 RGB ≈ 3.7 MB/步；最小声明（2 高位 240×320 + 1 腕 128×128 + 状态）≈ 0.51 MB/步——**观测声明不是优化项而是可行性项**（百兆级链路下全声明单步传输可达百毫秒量级）。
+4. **HF 生态**：UniBot-V1 集合 32 数据集复核确认（2026-10-14 更新）；HF API（author=unitreerobotics，前 100 数据集）发现 **unitree_sim_isaaclab_usds 仿真仓库 + 仅 3 个 G1_Dex1_*_Sim 数据集（PickPlaceCylinder / PickPlaceRedBlock / StackRygBlock）——官方仿真覆盖只有 3/32 任务**，CCWM/WMPC 的仿真标签必须任务级外推（迁移 gap，wmpc_guard 监控 rollout-现实差距）；另确认官方更大训练家族：UnifoLM-WLA-1.0、UnifoLM_G1_Table-top_Manipulation、UnifoLM_G1_Dex1_DiverseManip、WBT 全身任务家族（Brainco/Inspire 双夹爪版）——**官方生态本身就是一张路线图（VLA-0 基座 → WMA-0 世界模型 → 表 top/DiverseManip/WBT 数据家族），C55 路线审计直接贴此拼图定位**。
+5. **待核实项（诚实声明）**：飞书规则文档仍登录墙（HTTP 200 但返回登录 SPA，curl 实测）→「评测期间 / 两次测试预约之间能否更新模型」未核实，C52 双模式保留；N 台机器人数量、每步控制周期、T_a 重协商合法性均未公布。
 
-## 1.2 清单修剪（本轮迭代优先「深化 + 修剪」）
+## 1.2 清单修剪（路线图审计：C1–C54 → 三层主线）
 
 | 计划项 | 处置 | 理由 |
 |---|---|---|
-| C48 MRUCP / C50 MRUB（多机器人协同） | **移入赛后冰柜**（保留设计文档，不进部署栈，不计延迟、不计保险丝） | 官方规范强制端口间状态隔离且禁止跨端口共享 episode 状态，本届为单机单端口评测，多机协同零赛分收益 |
-| C49 USE 场景语义嵌入 | **并入 C53**（MLLM 反思器天然是开放词汇场景理解器，独立 1.5B 网络冗余） | 避免重复建设，参数与延迟双省 |
-| C47 SICF 四模态状态隔离 | **收缩为接口工程组件 IE-SI**（episode 级 reset 状态 / 端口级进程隔离 / 推理级缓存隔离三段式，不再是 1.45B 网络） | 官方接口规范的硬性要求，工程组件即可满足；「人机心智解耦」的学术部分退场 |
-| R18 计划的 4 枚保险丝（sicf/mrucp/use/mrulb_guard） | **回收**（从未落地，不占名额） | 保险丝家族回到 R17 已部署的 28 枚，本轮净增 3 枚 → 31 枚 |
+| C51 CCWM（候选否决式） | **升级并入 C57**：判别式否决 → 生成式 CEM 优化，CCWM 保留为代价模型与残差确认器 | MPC 给出同位更强解法；否决式最多保守，生成式在信任域内主动避碰且可探索 |
+| C54 FRE 固定点 | **升级 FRE-M**（argmax 固定点 → MPC 求解器）；闭环逻辑与 guard 拓扑不变 | ρ_c 项由「打分惩罚」变为「约束代价」，语义升级、组件全复用 |
+| R13–R17 学术支线（UATP/MDHRIQE/UDPO/DAUP/UCLC/HC-IG 等） | **降为 L2 后台插件**（0.1 Hz 或离线，移出 get_action 关键路径） | 路线图审计：对平均成功率+步骤分的赛分杠杆小，却占 ≈1.5 ms 关键路径——预算让给 C56/C57 |
+| C52 OSE / C53 MCR / C47 IE-SI | **保留**（L1 主线） | 时间闭环三件套（R19）；MCR 归因供 OSE 配比，IE-SI 是规范硬要求 |
+| C48/C50 多机器人协同 | 维持赛后冰柜 | 单机单端口赛制冲突（R19 已定） |
+| 保险丝 31 枚 | **31 → 33**：cwm_guard 扩展更名 wmpc_guard（+CEM 收敛性 / pivot 参与度 / rollout-现实差距监控），新增 lbi_guard、rtr_guard | 更名不增减，净增 2 枚 |
 
-## 1.3 直觉与动机：三灵感词 = 过去/现在/未来的时间闭环
+## 1.3 直觉与动机：三灵感词 = 战略-资源-决策三层
 
-历代栈 C1–C50 全部聚焦「当下这一步怎么决策」，存在三个时间盲区，恰好被本轮三个灵感词逐一击穿：
+1. **技术路线图（战略层）**：C1–C54 累计 54 个点、纸面有效栈 ≈1.5B + 外挂冻结 7B，但「部署真实感」在透支——多数支线从未联调却均摊延迟预算。路线审计三动作：① 全线分 **L0 接口工程**（规范要求，零赛分风险）/ **L1 主线决策栈**（VLA + WMPC + OSE + MCR + FRE-M + LBI）/ **L2 学术支线**（后台或离线）；② **官方件全用**：基座 UnifoLM-VLA-0、世界模型 UnifoLM-WMA-0（CCWM 初始化权重）、IsaacLab 仿真、Table-top/DiverseManip 数据——自研只补官方缺（接口级缺陷：块内开环、无接触感知、无在线进化）；③ 对冲设计规则鲁棒化：榜单未公布、双模型对冲有「非单模型」疑虑 → **改为同一权重的早退深度路由**（浅头 = 快路线、全模型 = 强路线，字面上仍是单模型单权重，对规则最鲁棒）。
+2. **低延迟推理（资源层）**：§6 明确每步响应延迟及波动、返回动作统计规律会被记录并可能随成绩展示；更硬的动机——**get_action 的网络往返发生在 chunk 之间，每次调用的延迟直接变成机器人「停顿」**：对 PourOutMedicine（倾倒）、SyringeWaterTransfer（注射）等连续接触任务，块间停顿 = 失稳/洒漏 → 延迟不只吃可信度分，还通过执行连续性直接吃成功率。四件套：观测最小声明（带宽 ↓7×）→ **投机 chunk 预取 + 轻量校准**（执行第 k chunk 期间用世界模型预测第 k+1 块观测并预生成骨架，调用到达后仅做残差校准；预测误差大则弃预取走全推理——与投机采样同构的接受/回退权衡）→ 动态早退（easy 步浅层头）→ 全链 TensorRT/INT8/CUDA Graph + 延迟分级响应塔（L0 预取校准 / L1 早退全模型 / L2 裁剪全量 / 超时安全 chunk）。
+3. **模型预测控制（决策层）**：块内 T_a 步开环不可回收是 C51 的原始动机，但否决式有三个天花板：候选集只有 VLA 采样（探索受限）、只否决不优化（保守偏置吃步骤分）、执行历史未回灌（滚动缺位）。MPC 给出生成式解法：**VLA 分布作先验（保泛化）、CCWM 作代价（保安全）、CEM 滚动优化整段动作序列（含 pivot 7 维）**；执行中力矩残差确认实际接触，块间滚动吸收新观测。且 T_a 的最优值由延迟能力决定——**预取把块间空泡压到 ≈0 后，T_a 可从 8 降到 4、MPC 滚动频率翻倍：C56 是 C57 的使能器**，两词在「延迟-重规划」权衡上合流。
 
-1. **未来盲区（块内开环）**：接口以 chunk 交付动作（示例 T_a=8），块内 8 步开环执行不可回收。32 任务中六成为接触丰富任务，一次碰桌/碰干扰物/碰倒已放置物即不可逆丢分。而 VLA 是黑箱，不知道「这个 chunk 会撞哪里、撞了会怎样」。直觉：**碰撞检测不做成事后保险丝，而做成执行前的「物理前瞻」——轻量接触场世界模型对候选 chunk 预测碰撞点、接触力与后果（碰倒/滑落/脱位），执行前否决或修复；执行后用 G1 关节力矩残差确认实际接触，形成「预测-否决-确认-重规划」闭环（C51）。**
-2. **过去盲区（学费白付）**：榜单头部成功率不足三成（待核实）意味着每个评测日 70% 的回合都是反面教材，但静态模型每天提交的都是同一个自己。评测流程是「选手部署服务→平台预约连入」，选手完全控制服务进程与日志。直觉：**在线学习不违反「评测中冻结」的保守假设也能做——推理期免梯度的经验记忆检索（kNN 对 chunk 重打分）+ 感知域测试时自适应；两次测试预约之间再做 KL 锚定 LoRA（成败对 DPO）。把评测日程本身变成数据引擎（C52）。**
-3. **语义盲区（黑箱失败无人归因）**：未见物品/背景/人为干扰三类泛化轴的失败多发生在语义层（没认出、没理解、没发现），端到端 VLA 无法自诊。`observation.language` 回合内恒定 → 语义推理每回合一次即可；接口免费给历史帧 → 干扰物运动趋势可感知。直觉：**外挂一个冻结的 7B 级多模态大模型作异步反思器：chunk 前语义验证、人为干扰检测、episode 末失败归因——它同时是 C52 的标注器和 C51 的仲裁者（C53），三者首尾相接成「前瞻-反思-进化」闭环（C54）。**
+## 1.4 三项核心创新点（C55–C57，叠加保留项）
 
-## 1.4 四项核心创新点（C51–C54，叠加 C1–C47 保留项）
+- **C55 RTR 路线收敛与早退深度路由（Roadmap-Targeted Routing）**：单权重双深度——共享 VLA 骨干 + 蒸馏浅层早退头；`observation.language` 回合内恒定 → 任务簇解析每回合一次（零关键路径开销），路由到（推理深度, 分辨率, T_opt）配置三元组；任务簇由 32 任务按接触丰富度/工作空间范围/双手协调度预聚类，再按 OSE 记忆命中率与 MCR 验证分在线微调。**动机**：榜单未公布下的对冲需求 + L2 让出的算力需要分配器；**差异**：历代 guard 是「安全收缩」，RTR 是「算力路由」；**可行性**：早退头为标准件（early-exit/CALM 同型），路由表查表 <0.1 ms；**资源**：零额外数据（分簇即建表）、早退头蒸馏 8×A100；**步骤**：任务簇聚类 → 早退头蒸馏 → 路由表 → 每 A/B；**风险**：未见任务误路由（rtr_guard：语言嵌入 OOD 检测，超界默认全深度）。
+- **C56 LBI 延迟预算推理（Latency-Budgeted Inference）**：四件套 + 投机 chunk 预取（详见 1.3.2）。**动机**：§6 延迟可信度 + 块间停顿吃连续接触成功率 + 观测带宽是可行性项；**差异**：R19 恒定延迟令牌桶只「稳」不「出」，LBI 把生成移出关键路径；**可行性**：投机采样同构、校准头 <0.2B；**资源**：预取用执行期空闲 GPU、无需新数据；**步骤**：链路带宽实测 → 最小声明定稿 → 预取 A/B → 早退接入 → TensorRT/INT8 全链；**风险**：预测误差大时接受率崩（分级响应塔兜底，P99 仍 ≤12 ms 内部预算）。
+- **C57 WMPC 世界模型预测控制（吸收 C51 + pivot 自由度）**：决策变量 x = [双臂 14（joint 模式）+ 双 gripper 2 + pivot 7] = 23 维/步 × T_a；代价 J = λ_VLA·(−log π(a|s)) + λ_c·ρ_c（接触场峰值）+ λ_p·平滑项 + λ_g·(1−v_sem)（MCR 语义验证入项）；CEM pop=16、迭代 2 次、**分层 chunk 修正 T_opt=4**（前 4 步优化、后 T_a−4 步沿用 VLA 原始动作，rollout 减半）；信任域 ‖a−a_VLA‖ ≤ Δ_trust 保泛化下界；力矩残差确认实际碰撞 → 下一块保守回退。**动机**：块内开环 + 六成任务接触丰富 + pivot 被遗忘；**差异**：C51 判别式否决 → 生成式优化 + 滚动回灌；**可行性**：CCWM INT8 batch rollout（16 候选×4 步 ≈2.4 ms）；**资源**：复用 C51 训练管线 + 3 个官方仿真数据集任务级外推；**步骤**：标签外推 → CEM 集成 → T_opt 扫描 → pivot 消融（大工作空间任务子集）→ 榜单；**风险**：rollout-现实差使「自信地错」（信任域 + 残差确认 + 否决式回退三层兜底）。
 
-- **C51 碰撞接触前瞻世界模型（Contact-aware Collision World Model, CCWM）**：输入短历史帧观测 + 候选 chunk，输出每步每臂碰撞风险场 ρ_c、接触力分布、后果三分类（碰倒/滑落/脱位）。三层用法：①执行前 cost-sensitive 否决/修复；②力矩残差在线确认（r_τ = ‖τ_meas − τ_pred‖）；③为 C52 生成反事实负样本。数据：官方 IsaacLab 仿真数据穷举扰动 chunk 造标签 + 真实数据力矩残差观测器自动标注（零人工）。**动机：块内开环不可回收；差异：geo_guard 纯几何干涉检查 → 学习型接触场 + 后果预测 + 执行后验证；可行性：官方仿真数据现成，1 亿参数级 INT8 <1.2 ms；资源：8×A100 训练、仿真集群；步骤：标签流水线→训练→chunk 过滤 A/B→榜单；风险：sim2real 接触域差、误否决吃步骤分（用代价敏感阈值 τ* 控制）。**
-- **C52 在线自进化（Online Self-Evolution, OSE）**：三组件。a) 端口内经验记忆库 M_i（键=观测嵌入，值=chunk+结局），推理期 kNN 检索对 chunk 重打分（免梯度，reset 边界内，满足状态隔离规范）；b) 感知域 TTA（归一化统计 + 有界熵最小化，专攻背景/光照泛化轴）；c) 测试间 KL 锚定 LoRA（C53 归因标签定向配比数据）。**动机：失败回合学费不能白付；差异：UDPO 离线 RLHF → 赛事日程感知的在线进化；可行性：FAISS 检索 <0.4 ms、LoRA 标准流程；资源：回合日志、测试间隙训练窗口；步骤：记忆库→检索 A/B→TTA→测试间 LoRA；风险：规则可能禁热更新（ose_guard 内置 rules_mode 双模式开关：保守模式=仅记忆检索；测试间模式=LoRA，每次预约前部署新版本）、记忆自毒化（质量过滤 + KL 锚）。**
-- **C53 多模态大模型反思-重规划器（MLLM Critic-Reflector, MCR）**：冻结 7B 级 VLM 以 0.5–1 Hz 异步运行（不阻塞 get_action 关键路径，直接呼应官方 §6 延迟稳定性评估）。三职责：①chunk 前语义验证（预测下一状态 vs 子目标一致性打分 v，低分交 C51 仲裁）；②人为干扰检测（「工作区是否有人手闯入」与 IRTD 融合）；③episode 末失败归因五分类 {slip, collision, miss, place, interference} 供 C52 配比。**动机：语义层失败需语义层裁判；差异：ARP 策略内 CoT → 外挂显式图像级验证器，吸收 C49 USE；可行性：Qwen2.5-VL 级开源模型 + 选手侧 GPU（平台连入选手服务，算力自持）；资源：单卡 24G 推理；步骤：验证 prompt 工程→与 IRTD 融合→归因标注器→异步服务化；风险：幻觉（mlc_guard 强制与几何/接触证据交叉一致否则弃权）、延迟（异步 + 语言指令缓存）。**
-- **C54 前瞻-反思-进化闭环（Foresight–Reflect–Evolve Loop, FRE）**：C51（前瞻：会撞吗）→ 执行 → C53（反思：为何败/子目标达成吗）→ C52（进化：写进记忆与权重）→ 回到 C51。形式化为三阶段固定点循环，cwm_guard / ose_guard / mlc_guard 各守一段，31 闸正交单调。
+## 1.5 与 R17–R19 的衔接与账本
 
-## 1.5 与第 17/18 轮的衔接与账本
+- 主线 L1 = VLA（UnifoLM-VLA-0 微调 1.5B）+ CCWM/WMPC（0.1B INT8）+ OSE 检索头（0.02B）+ LBI 校准头（0.02B）+ MCR（外挂冻结 7B 不计）≈ **1.64B 有效栈**；L2 支线参数保留但移出关键路径。
+- 保险丝：**33 枚**（R19 末 31 枚；cwm_guard 更名扩展为 wmpc_guard 不增减，新增 lbi_guard、rtr_guard）。
+- 延迟账本（口径升级：P99 ≤ 12 ms、CV ≤ 10%、块间空泡 ≤ 2 ms 三指标，原「均值 <12 ms」作废）：R19 收尾 ≈10.8 ms 均摊；R20：+WMPC CEM 2.4 ms（替换原 CCWM 打分 1.2 ms，净 +1.2）；观测最小声明（传输 3.7→0.51 MB/步，关键路径 −3 ms 级，以本地链路实测锚定）；动态早退（easy 步占比 ~60% × 省 4 ms → 均摊 −2.4）；L2 移出（−1.5）；预取命中时 hard 步关键路径 ≈ 传输 4 + 校准 1 ≈ 5 ms。**合计：easy 步 ≈5 ms / hard 步（分级塔 L1/L2）≈ 10–12 ms / 预取命中块间空泡 ≈0（未命中 ≤2 ms）**。
+- SBOM 增量：路由表哈希、校准头哈希、CEM 超参版本入账本头。
 
-- A1–A46 全部保留，R17 骨架不动；C48/C50 冻结、C49 并入 C53、C47 收缩为 IE-SI。参数量净变化：CCWM +0.1B、OSE 检索头 +0.02B、MCR 外挂冻结不计入、USE 计划项回收 −1.5B（从未落地）→ 有效栈 ≈ 1.5B。
-- 保险丝：28 枚已部署 + cwm_guard、ose_guard、mlc_guard = **31 枚**（R18 计划 4 枚回收）。
-- 能量账本：CCWM ≈ +1.2 ms、OSE 检索 ≈ +0.4 ms、MCR 异步均摊 ≈ +0.3 ms（关键路径外，走旁路）；修剪收益：geo_guard 与 CCWM 合并 −0.3 ms、演示缓存去重 −0.2 ms。**总计 ≈ 9.42 + 1.9 − 0.5 ≈ 10.8 ms < 12 ms（100 Hz 的 25% 截止）**；接口工程新增恒定延迟服务（固定速率令牌桶 + chunk 预取 + 观测最小声明），直接服务官方 §6 延迟稳定性评估。
+## 2. 形式化定义（新增，承接全历代符号系）
 
-## 2. 形式化定义（叠加全历代符号系）
+### 2.1 观测带宽与延迟预算（C56）
 
-### 2.1 碰撞接触前瞻世界模型（C51）
+$$B_{obs}(t) = \sum_{k \in \mathcal{K}} H_k W_k \cdot 3 \cdot |\delta_k| + B_{state},\quad d_{net} = B_{obs}/\mathrm{BW} + d_{proto}$$
 
-接触场与风险预测：
+分级响应塔（anytime 推理）：
+$$d_{path}(s) = \begin{cases} d_{net} + d_{calib} \approx 5\,\mathrm{ms} & \text{L0: 预取命中} \\ d_{net} + d_{exit\text{-}head} \approx 10\,\mathrm{ms} & \text{L1: 早退} \\ d_{net} + d_{full}^{trimmed} \le 12\,\mathrm{ms} & \text{L2: 裁剪全量} \\ \text{安全 chunk 重放} & \text{超时} \end{cases}$$
+
+预取接受判据：$\|\hat{s}_{k+1} - s_{k+1}\|_\phi \le \epsilon_{acc} \Rightarrow$ 接受预取（校准后），否则弃用走 L1/L2。
+
+### 2.2 T_a 最优选择（C56×C57 联合，命题 127）
+
+$$L(T_a) = \lambda_c (T_a - 1)\sigma_{ol}^2 + \frac{d_{void}}{T_a}\quad\Rightarrow\quad T_a^* = \sqrt{d_{void}/(\lambda_c \sigma_{ol}^2)}$$
+
+预取使 $d_{void} \to 0$，故 $T_a^*$ 下降 → 滚动频率上升；T_a 固定于 metadata 握手（保守假设），部署前按实测节拍定值。
+
+### 2.3 早退深度路由（C55）
+
+$$\ell^*(g) = \arg\min_{\ell \in \{exit, full\}} \left[ d_\ell + \mu \cdot \mathbb{E}[\mathrm{loss}_{\ell}(g)] \right],\quad g = \mathrm{Cluster}(\mathrm{Emb}(\mathrm{language}))$$
+
+OOD 门控：$\min_{c \in \mathcal{C}} \|\mathrm{Emb}(\mathrm{language}) - \mu_c\| > \tau_{ood} \Rightarrow \ell = full$（未见任务强制全深度）。
+
+### 2.4 WMPC（C57）
+
 $$\begin{aligned}
-(\Phi_c, F_c, y_c) &= \mathrm{CWM}_\theta(s_{t-3:t},\, a_{t:t+K}) \\
-\rho_c &= \max_{x \in \mathcal{W}\setminus \mathcal{W}_{goal}} \Phi_c(x)
+a^*_{t:t+T_a} &= \arg\min_{a} \sum_{i=0}^{T_{opt}-1} \left[ \lambda_{VLA}(-\log \pi_\theta(a_{t+i}|s_{t+i})) + \lambda_c \rho_c^{(i)}(a) + \lambda_g(1 - v_{sem}) \right] + \lambda_p \|\Delta^2 a\|^2 \\
+\text{s.t.}\quad &\|a_{t+i} - a^{VLA}_{t+i}\| \le \Delta_{trust},\quad \rho_c^{(i)} \le \bar{\rho}\ \text{(硬约束项，软惩罚实现)}
 \end{aligned}$$
 
-代价敏感否决（Neyman–Pearson 式 Bayes 风险最小阈值）：
-$$\mathbb{E}[\mathrm{loss}(a_{chunk})] = c_{col}\, P(\mathrm{damage} \mid \rho_c) + c_{hes}\, P(\text{误否决})，\quad \tau^* = \frac{c_{hes}}{c_{col}\, \bar{p}}$$
+CEM 更新：$a \sim \mathcal{N}(\mu_{VLA}, \Sigma_{VLA} + \Sigma_{expl})$ → 精英截断 → 分布更新，2 次迭代。执行后残差确认：$r_\tau > \tau_r \wedge \neg\mathrm{Expected}(\rho_c) \Rightarrow$ 下一块信任域收缩 + 保守回退。
 
-力矩残差确认与重规划：
-$$r_\tau(t) = \|\tau_{meas}(t) - \tau_{pred}(t)\|_2,\qquad r_\tau > \tau_r \Rightarrow \text{碰撞确认} \Rightarrow \text{局部重规划}$$
+### 2.5 三十三闸更新（命题 131）
 
-训练损失：
-$$\mathcal{L}_{cwm} = \mathrm{BCE}(\Phi_c, \Phi^*) + \lambda_1 \mathrm{Huber}(F_c, F^*) + \lambda_2 \mathrm{CE}(y_c, y^*) + \lambda_3 \|\nabla_t \Phi_c\|^2$$
-
-### 2.2 在线自进化（C52）
-
-端口内记忆检索与 chunk 重打分（免梯度）：
-$$\begin{aligned}
-\mathcal{M}_i &= \{(k_j, v_j, y_j)\}_{j=1}^{N_i}, \quad s_{mem}(a) = \frac{1}{k}\sum_{j \in \mathrm{kNN}(\phi(s_t), \mathcal{M}_i)} y_j \cdot \cos(\phi(s_t,a), k_j) \\
-a^* &= \arg\max_a \left[ \log \pi_{VLA}(a \mid s_t) + \beta\, s_{mem}(a) \right]
-\end{aligned}$$
-
-感知域 TTA（有界）：
-$$\theta_{tta} \leftarrow \theta_{tta} - \eta \nabla H(p_{cwm})，\quad \text{s.t.} \|\theta_{tta} - \theta_0\|_2 \le \epsilon_{tta}$$
-
-测试间 KL 锚定 LoRA：
-$$\mathcal{L}_{ose} = \mathcal{L}_{BC}(\text{成功回合}) + \lambda_{dpo}\, \mathcal{L}_{DPO}(\text{成功} \succ \text{失败}) + \lambda_{kl}\, \mathrm{KL}(\pi_\theta \| \pi_{frozen})$$
-
-### 2.3 多模态大模型反思器（C53）
-
-语义验证与干扰检测：
-$$\begin{aligned}
-v &= \mathrm{MCR}(I_t,\, \hat{I}_{t+K},\, g_{sub}) \in [0,1]，\quad v < \tau_v \Rightarrow \text{交 C51 仲裁} \\
-\hat{i}_{final} &= \mathrm{fuse}(\hat{i}_{int}^{IRTD},\, h_{int}^{MCR})，\quad h_{int} = \mathrm{MCR}(I_{t-3:t},\, \text{prompt}_{int})
-\end{aligned}$$
-
-失败归因（episode 末，reset() 边界内）：
-$$y_{fail} \in \mathcal{Y} = \{slip,\ collision,\ miss,\ place,\ interference\}$$
-
-### 2.4 前瞻-反思-进化闭环（C54）
-
-chunk 选择固定点：
-$$c^* = \arg\max_{c}\left[ \log \pi_{VLA}(c \mid s_t) + \beta\, s_{mem}(c) + \lambda_v\, v(c) - \lambda_c\, \rho_c(c) \right]$$
-
-三段式状态隔离（IE-SI，C47 收缩版，对应官方规范）：
-$$\mathrm{IE\text{-}SI} = \underbrace{\text{episode 级：reset() 清空 } \mathcal{M}_i^{ep}}_{\text{接口要求}} \oplus \underbrace{\text{端口级：进程/权重只读共享}}_{\text{接口要求}} \oplus \underbrace{\text{推理级：KV/缓存键含 port\_id}}_{\text{工程要求}}$$
+$U_{exec} = \bigcap_{i=1}^{33} U_{guard_i}$；新增 wmpc_guard（CEM 收敛/信任域违反率/rollout-现实差距/pivot 参与度）、lbi_guard（预取接受率 ∈ [30%, 90%]/分级塔触发分布/延迟 P99 与 CV）、rtr_guard（OOD 率/路由-性能相关性/早退误差漂移）。降级路径：wmpc→否决式回退、lbi→跳过预取走 L1、rtr→强制全深度；均单调收缩。
 
 ## 3. 当前最大风险（一句话）
 
-**CCWM 在 sim2real 接触域差下可能产生系统性误否决（每误否决一次吃一步骤分，τ* 若按仿真标定会过保守，导致头部任务步骤分反而下降）；OSE 记忆检索在「未见物品」轴上检索到的近邻可能全是否定样本形成自证循环（越检索越不敢抓），且规则文档未能核实，测试间 LoRA 的合法性存在被判定违规的尾部风险；MCR 7B 级 VLM 的幻觉若与接触证据同向错误（都把布料误判为刚体），三重验证将共谋失效——mlc_guard 的交叉一致性检验必须假设「MLLM 与几何证据相关失效」而非独立失效。**
+**WMPC 的 rollout-现实差距是本轮「阿喀琉斯之踵」：官方仿真仅覆盖 3/32 任务，标签须任务级外推，而生成式优化与判别式否决不同——否决式错了只是保守，生成式错了会「自信地撞」；信任域 Δ_trust 定小了退化回 VLA 原始动作（白花 2.4 ms），定大了碰撞风险回潮，且 Δ_trust 无真值可标定（只能用力矩残差事件率在线闭环）——第一优先实验不是 CEM 精度，而是「信任域宽度-碰撞事件率」标定曲线的收敛速度。**
 
 ## 4. 本轮最值得押注（一句话）
 
-**C51 碰撞接触前瞻世界模型——它同时踩中「六成任务为接触丰富型」的数据证据、官方「VLA+世界模型+仿真数据」的生态背书、以及块内开环这一接口级结构性缺陷，是三个灵感词中唯一「证据最硬、且失败模式可被力矩残差客观标注」的赌注。**
+**C56 延迟预算推理（含投机 chunk 预取）——它是三个灵感词中唯一「证据最硬（§6 延迟被记录 + 观测带宽是可行性项 + 块间停顿直接吃连续接触任务成功率）、零赛分风险（最坏退化为现栈）、且是 C57 MPC 与 T_a 降频的使能器」的赌注：先把它做实，路线图与 MPC 的收益才有落点。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 19 轮设计产物（CCWM-OSE-MCR-FRE：碰撞接触前瞻世界模型、在线自进化、多模态大模型反思器、前瞻-反思-进化闭环，承接 UATP-MDHRIQE-UBL-UDPO）
+# 产物区 · 第 20 轮设计产物（RTR-LBI-WMPC：早退深度路由、延迟预算推理、世界模型预测控制，承接 CCWM-OSE-MCR-FRE）
 
-> 赛事信息核实（检索日期 2027-01-01）：unibot.unitree.com（32 任务/3.2 万演示/169 小时/步骤分满分 100，榜单「即将发布」）；github.com/unitreerobotics/unibot_submission（接口 §1–§6）；huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset（32 数据集全集）。规则文档（飞书）未能抓取，C52 按规则鲁棒双模式设计。
+> 赛事信息核实（检索日期 2027-01-01）：unibot.unitree.com/challenges.html（32 任务/3.2 万演示/169 小时/步骤分满分 100/七步流程）；leaderboard.html 与 runs.html 均「Coming Soon」；github.com/unitreerobotics/unibot_submission README 全文（新发现：`action.pivot`[7] 共享 key、T_a≥1 选手自定、观测按声明传输无压缩）；HF API（author=unitreerobotics：unitree_sim_isaaclab_usds + 仅 3 个 *_Sim 数据集，仿真覆盖 3/32；UnifoLM-WLA-1.0/Table-top/DiverseManip/WBT 家族）。规则文档（飞书）仍登录墙，C52 双模式保留。
 
 ## 0. 算法伪代码
 
-### 算法 24：DMF-ARP-PEEC-UATP-MDHRIQE-UBL-UDPO-CCWM-OSE-MCR-FRE 部署主循环（继承算法 23 骨架，★ 标注 R19 增量）
+### 算法 25：DMF-ARP-PEEC-UATP-UBL-UDPO-CCWM-OSE-MCR-FRE-RTR-LBI-WMPC 部署主循环（继承算法 24 骨架，★ 标注 R20 增量）
 
 ```
-输入：全历代栈（算法 1–23），CCWM 增量（A51），OSE 增量（A52），MCR 增量（A53），FRE 调度（A54），
-      政策集 P、账本 D、N 路相机标定、SBOM、E_ov/D_ov、mw_guard、st_cache、geo_guard（并入 CCWM）、dc_guard、
-      ml_guard、demo_guard、chunk_guard、unibot_guard、hdmo_guard、icfa_guard、dmf_guard、arp_guard、peec_guard、
-      ummse_guard、laj_guard、hcig_guard、uccf_guard、dau_guard、irt_guard、dgp_guard、ucl_guard、
-      uatp_guard、hriqe_guard、ubl_guard、udpo_guard、
-      ★cwm_guard、★ose_guard、★mlc_guard、★M_i（端口内记忆库）、★MCR 服务（异步 7B VLM）、★rules_mode
-输出：τ_t^{final}, …, ★c*（重打分后 chunk）、★v_sem、★h_int、★y_fail、★cwm_trip、★ose_trip、★mlc_trip
+输入：全历代栈（算法 1–24），L1 主线（VLA 微调 + WMPC + OSE + MCR + FRE-M + LBI），
+      L2 后台插件（UATP/MDHRIQE/UDPO/DAUP/UCLC/HC-IG，0.1 Hz 或离线），
+      33 闸保险丝（…、wmpc_guard←cwm_guard 扩展、ose_guard、mlc_guard、★lbi_guard、★rtr_guard），
+      ★路由表 RouteTable（32 任务簇 → (深度, 分辨率, T_opt)）、★校准头 CalibNet（0.02B）、
+      ★预取缓冲 PrefetchBuf、★分级响应塔（L0 预取/L1 早退/L2 裁剪全量/超时安全 chunk）
+输出：τ_t^{final}, …, ★a*_{t:t+T_a}（WMPC 优化 chunk）、★ℓ_route、★hit_prefetch、★d_path、全部 trip 信号
 
-// ── 阶段 0：离线预训练（一次性，GPU 集群）──
- 0: D_mix ← HDMO.OptimizeMixture({D_sim, D_real, D_demo, D_web, D_human,
-                                  D_dexsim, D_dexreal, D_dexhuman,
-                                  D_hri_usability, D_hri_rlhf,
-                                  ★D_cwm_sim})                    // ★官方 IsaacLab 仿真数据 + 扰动 chunk 穷举
- 1: Θ* ← UniBotDMF.Pretrain(D_mix, L_arp + L_prim + L_tactile + L_align^data
-                            + L_intent + L_grasp + L_uq + L_diffuse)
- 2: Θ_frozen ← Θ*；导出 ONNX/TensorRT + CoT + QP + 扩散 + 意图 + 抓取 + 规划
- 3: UATP.PreTrain(D_hri_usability, L_uplan)；MDHRIQE.PreTrain(·)；UDPO.PreTrain(·)   // R17
- 4: UBL.Infrastructure.Deploy()                                        // R17
- 5: ★CCWM.PreTrain(D_cwm_sim, L_cwm)；INT8 量化导出                    // ★A51 接触场世界模型
- 6: ★MCR.Deploy(model=VLM-7B-frozen, freq=0.5–1 Hz, bypass=true)      // ★A53 异步反思服务（关键路径外）
- 7: ★OSE.Init(M_i^read=∅, rules_mode='conservative')                  // ★A52 记忆库初始化（保守模式）
+// ── 阶段 0：离线预训练与编译（一次性，GPU 集群）──
+ 0: D_mix ← HDMO.OptimizeMixture({官方 32 真实数据集, D_sim(3 任务外推), D_tabletop, D_diversemanip, …})
+ 1: Θ* ← UniBotDMF.Pretrain(D_mix, 全历代损失)                // UnifoLM-VLA-0 初始化
+ 2: Θ_frozen ← Θ*
+ 3: CCWM.PreTrain(D_sim_外推 + 真实残差自动标注, L_cwm)        // WMA-0 初始化（官方件全用）
+ 4: ★CalibNet.Distill(Θ_frozen → 浅层早退头 exit_head)         // ★A55 早退头蒸馏
+ 5: ★RouteTable.Build(32 任务按(接触丰富度, 工作空间, 双手度)聚类)  // ★A55 路由表
+ 6: ★全链编译：VLA/CCWM/CalibNet → TensorRT INT8 + CUDA Graph  // ★A56
+ 7: OSE.Init(M_i, rules_mode)；MCR.Deploy(7B frozen, 旁路)     // R19
+ 8: ★T_a 定值：example_env 本地实测链路带宽 BW 与 evaluator 节拍 →
+    T_a = clip(round(T_a^*), 4, 8) 写入 metadata（握手前一次性定死）  // ★命题 127
 
-// ── 阶段 1：会话启动（一次性）──
- 1–25: 同算法 23 第 1–25 行（全栈启动）
-26: cwm_guard ← CWMGuard.init(Θ_frozen)；ose_guard ← OSEGuard.init(rules_mode)；
-    mlc_guard ← MLCGuard.init(VLM_hash)                                // ★三枚新保险丝
-27: SBOM_0 ← Hash(含 cwm_guard 接触头哈希、ose_guard 记忆库哈希、
-    mlc_guard VLM 哈希 + prompt 版本哈希) 入账本头                     // ★增量
-★27b: IE-SI 三段隔离自检：每端口独立 M_i / reset() 边界 / KV 缓存键含 port_id   // ★C47 收缩版，对应官方规范
+// ── 阶段 1：会话启动 ──
+ 1–27: 同算法 24（全栈启动 + IE-SI 三段隔离自检 + SBOM 头）
+28: ★SBOM 头追加：RouteTable 哈希 + CalibNet 哈希 + CEM 超参版本
+    lbi_guard.init(BW 实测值, 分级塔阈值)；rtr_guard.init(簇中心, τ_ood)；
+    wmpc_guard.init(信任域 Δ_trust 初值, 残差标定 τ_r)
 
-// ── 阶段 2：部署主循环（100 Hz 低层 / 1-2 Hz 高层 / 0.5-1 Hz 思维链 / 0.1 Hz 可用性评估 / ★0.5-1 Hz MCR 旁路）──
-★28a: if t mod T_cot == 0: 同算法 23 ★28（ARP 思维链 + IRTD 意图）
-★28b: if t mod T_mcr == 0:                                            // ★A53 MCR 旁路（异步，不阻塞）
-        fut ← MCR.AsyncVerify(I_{t-3:t}, Ī_{t+K}, g_sub, prompt_int)   // 语义验证 + 干扰检测
-        // 语言指令每回合缓存：observation.language 回合内恒定 → 语义解析 LRU 命中率 ≥ 99%
-★28c: if t mod T_chunk == 0:                                          // ★A54 FRE 固定点选 chunk
-        O_hist ← EncodeHistory(obs_{t-H_hist:t})
-        x_t ← DMF.Tokenize([v_t, l_t, p_t, g_t, a_hist, t_t, C_t, cot_t])
-        C_cand ← DMF.ProposeChunks(x_t, n_cand=3)                     // ★候选 chunk 集合
-        for c in C_cand:                                              // ★A51 物理前瞻
-            (Φ_c, F_c, y_c) ← CCWM.Predict(s_{t-3:t}, c)              // 接触场/力/后果
-            ρ_c ← max_{x∉W_goal} Φ_c(x)；cwm_guard.verify(Φ_c, F_c, y_c)
-        for c in C_cand:                                              // ★A52 免梯度记忆重打分
-            s_mem(c) ← OSE.Retrieve(φ(s_t, c), M_i, k=8)
-        v_sem ← Poll(fut, timeout=1/chunk_period)                     // ★A53 语义验证分（未就绪则弃权）
-        mlc_guard.crosscheck(v_sem, ρ_c, F_c)                         // ★与接触证据交叉一致，否则弃权
-        c* ← argmax_c [log π_VLA(c|s_t) + β·s_mem(c) + λ_v·v_sem(c) − λ_c·ρ_c(c)]   // ★FRE 固定点
-        if ρ_{c*} > τ*: c* ← CCWM.Repair(c*) or C_cand[argmin ρ]      // ★否决→修复→次优替换
-        chunk_guard.verify(c*)；ose_guard.verify(s_mem 分布)          // ★A52 防自证循环
-★29–34: 同算法 23 ★29–34（DDS 指令 / MLSG / 几何认证 / 云容灾）
-★35: τ_t ← PEEC.ControlStep(·)；peec_guard.verify(τ_t, E_tank, c)     // R16
-★36–44: 同算法 23 ★36–44（D4RTC / UMMSE / LA-JI / HC-IG / UCCF / DAUP / IRTD / DGP / UCLC）
-★45: if t mod T_uplan == 0: UATP 可用性规划（R17，î_int 换为 î_final）  // ★î_final 融合 MCR 干扰检测
-★46: if t mod T_hriqe == 0: MDHRIQE 五维评估（R17）
-★45b: // ★A51 力矩残差确认（100 Hz，与 PEEC 同频）
-      r_τ ← ‖τ_meas(t) − τ_pred(t)‖_2
-      if r_τ > τ_r and not CCWM.Expected(ρ_c, t):
-          触发局部重规划 + cwm_guard.confirm_collision(t)             // ★预测外碰撞 → 立即回收
-★47: if t mod T_udpo == 0 and training_mode: UDPO.UpdatePolicy(·)      // R17
-★48a: if episode_end:                                                 // ★A53 失败归因 + A52 记忆写入
-        y_fail ← MCR.Attribute(episode_buffer, τ_hist, ρ_hist)         // {slip,collision,miss,place,interference}
-        OSE.Write(M_i, k=φ(s_t), v=c*, y=outcome)；ose_guard.verify_entry(质量过滤)
-        trajectory_buffer.append(CollectMetrics(·))；ubl_guard.verify_submission_ready(·)   // R17
-★48b: if between_tests and rules_mode=='inter_test':                  // ★A52 测试间模式（待规则核实合法性）
-        Δθ ← OSE.LoRAUpdate(log_buffer, L_ose, λ_kl)；ose_guard.verify_Δθ(KL 界)
-        if ose_guard.trip: OSE.RollbackToFrozen()                     // ★回滚锚定
-★49–54: 同算法 23 ★49–54（多视角位姿融合 / sim2real 衰减 / 证书交集 / TrustLadder / MLSG / geo+cache+raft）
-★55: demo_guard.monitor_distribution_shift()；hdmo_guard.monitor_mixture_drift()
-★56–70: 同算法 23 ★56–70（各代 guard 在线监控，geo_guard 监控项并入 cwm_guard）
-★71a: cwm_guard.monitor_veto_calibration()                            // ★误否决率标定（每 episode）
-★71b: ose_guard.monitor_memory_health()                               // ★记忆质量/KL 界/遗忘度量
-★71c: mlc_guard.monitor_vlm_consistency()                             // ★弃权率/交叉一致率/幻觉检测
-72: if 异常: 探试动作限 L0∩L1∩U_pose∩U_L2^conf∩U_L2^geo 最大边际子集
-73: (s*, k_eff, info/J) ← π_sched^E(·)；if T_go·ē_worst > E_t − E_rsv: 强制 dock
-74: return τ_t^{final}, …, ★c*, ★v_sem, ★h_int, ★y_fail,
-       ★cwm_trip, ★ose_trip, ★mlc_trip
+// ── 阶段 2：部署主循环（执行第 k chunk 期间并行做 ★28a 预取）──
+★28a: [预取流水线，与执行并发]                                  // ★A56 核心
+        ŝ_{k+1} ← CCWM.Rollout(s_t, chunk_k)                    // 预测下一块首观测
+        chunk_{k+1}^{draft} ← VLA.Sample(ŝ_{k+1}; exit_head)     // 轻量预生成（浅头即可）
+★28b: if get_action(obs_{k+1}) 到达:                            // ★A56 分级响应塔
+        if ‖φ(ŝ_{k+1}) − φ(obs_{k+1})‖ ≤ ε_acc:                 // L0 预取命中
+            a* ← CalibNet(chunk_{k+1}^{draft}, obs_{k+1}; 残差校准)   // ≈1 ms
+            hit_prefetch ← True；d_path ≈ d_net + d_calib ≈ 5 ms
+        else:                                                   // 弃预取
+            g ← Cluster(Emb(obs.language))                      // ★A55 回合级路由（缓存）
+            if rtr_guard.isOOD(g): ℓ ← full else ℓ ← RouteTable[g]
+            if ℓ == exit: a* ← VLA.Forward(obs, exit_head)      // L1 早退 ≈10 ms
+            else:                                               // L2 裁剪全量 + WMPC
+                C_cand ← VLA.ProposeChunks(obs; exit 头快速预筛)
+                a* ← WMPC.Optimize(obs, C_cand, T_opt=4)        // ★A57 CEM 2 迭代 ≈2.4 ms
+            d_path ≤ 12 ms（超时 → 安全 chunk 重放，lbi_guard 记录）
+★28c: wmpc_guard.verify(a*, Δ_trust, ρ_c ≤ ρ̄)；chunk_guard.verify(a*)；ose_guard.verify(s_mem)
+★29–44: 同算法 24（DDS/MLSG/几何认证/PEEC 100 Hz/D4RTC/UMMSE/LA-JI/HC-IG/UCCF/DAUP/IRTD/DGP/UCLC，
+        其中 L2 支线均移至旁路 0.1 Hz）
+★45b: 力矩残差确认（100 Hz）：r_τ ← ‖τ_meas − τ_pred‖；
+      if r_τ > τ_r ∧ ¬Expected(ρ_c): wmpc_guard.confirm_collision(t)；
+      ★Δ_trust ← 标定更新（信任域-事件率闭环，见命题 130）
+★46–48: 同算法 24（UATP/MDHRIQE/UDPO 降频后台；episode 末 MCR 归因 + OSE 写入）
+★48c: if episode_end:
+        lbi_guard.audit(接受率, 分级塔触发分布, 延迟 P50/P99/CV, 块间空泡)
+        rtr_guard.audit(路由-成功率相关性, OOD 率, 早退误差漂移)
+        wmpc_guard.audit(CEM 收敛率, pivot 参与度, rollout-现实差距)
+★49–73: 同算法 24（多视角融合/sim2real 衰减/证书交集/TrustLadder/恒定延迟令牌桶/
+        全 guard 监控/异常探试/E 能量调度）
+74: return τ_t^{final}, …, ★a*, ★ℓ_route, ★hit_prefetch, ★d_path, ★trip_{wmpc,lbi,rtr,ose,mlc}
 ```
 
-### 算法 A51：CCWM.Foresight（碰撞接触前瞻，每 chunk 决策步 + 100 Hz 残差确认）
+### 算法 A55：RTR.Route（早退深度路由，每回合一次 + 每 chunk 门控）
 
 ```
-状态：冻结 CCWM 参数 θ_cwm（0.1B，INT8）、代价系数 (c_col, c_hes)、目标区掩码 W_goal、τ_r
-输入：短历史观测 s_{t-3:t}（含官方免费时序堆叠帧）、候选 chunk C_cand = {a_{t:t+K}^{(i)}}
- 1: for c in C_cand:
-  2:   (Φ_c, F_c, y_c) ← CCWM_θcwm(s_{t-3:t}, c)        // 逐点接触概率/接触力/后果三分类
-  3:   ρ_c ← max_{x ∈ W \ W_goal} Φ_c(x)                 // 非目标区峰值风险
-  4:   if ρ_c > τ*:                                      // τ* = c_hes/(c_col·p̄)（命题 122）
-  5:       c_repaired ← CCWM.Repair(c, ∇_a Φ_c)          // 沿风险场负梯度修复
-  6:       if ρ(c_repaired) > τ*: c ← C_cand[argmin ρ]   // 修复失败 → 次优替换
-  7: return c*, {(Φ_c, F_c, y_c)}                        // 供 FRE 固定点与 MCR 交叉验证
-// 100 Hz 执行后确认（与 PEEC 同频）：
- 8: r_τ ← ‖τ_meas − τ_pred‖_2
- 9: if r_τ > τ_r and not Expected(ρ_c, t): trigger_replan(); cwm_guard.confirm_collision(t)
-输出：重打分/修复后 chunk、接触场、力、后果、残差确认事件
+状态：RouteTable（簇 → (ℓ, 分辨率, T_opt)）、簇中心 {μ_c}、τ_ood、exit_head（蒸馏自 Θ_frozen）
+输入：obs.language（回合内恒定）、OSE 记忆命中率 mem_hit(g)、MCR 验证分 v̄(g)
+ 1: 回合首步：e ← Emb(language)；g ← argmin_c ‖e − μ_c‖
+ 2: if min_c ‖e − μ_c‖ > τ_ood: ℓ ← full（OOD 强制全深度）；rtr_guard.incOOD()
+ 3: else: ℓ ← RouteTable[g].ℓ
+ 4:    在线微调（每 episode 末，免梯度）：if mem_hit(g) > 0.8 and v̄(g) > 0.9:
+ 5:        RouteTable[g].ℓ ← exit（简单簇升快路线）；elif v̄(g) < 0.5: ℓ ← full
+ 6: 每 chunk 决策步：按 ℓ 执行 L1 早退或 L2 全量；早退头输出与全模型差 >
+    δ_exit 时（后台抽检）rtr_guard 记漂移 → 该簇临时升 full
+输出：ℓ_route、路由表更新事件、漂移告警
 ```
 
-### 算法 A52：OSE.SelfEvolve（在线自进化，推理期免梯度 + 测试间 LoRA）
+### 算法 A56：LBI.AnytimeStep（延迟预算推理，每 chunk 调用）
 
 ```
-状态：端口内记忆库 M_i（≤50k 条，FAISS）、TTA 参数 θ_tta、LoRA 适配器、rules_mode ∈ {conservative, inter_test}
-输入：观测嵌入 φ(s_t)、候选 chunk 打分、episode 日志 log_buffer
-// 推理期（每 chunk 决策步，免梯度，reset 边界内，满足端口状态隔离）：
- 1: N_knn ← FAISS.Search(M_i, φ(s_t), k=8)
- 2: s_mem(c) ← (1/k) Σ_j y_j · cos(φ(s_t,c), k_j)        // 结局加权相似度
- 3: ose_guard.verify_entry: if 检索近邻否定率 > 0.9 → 标记 self-doubt loop，β 衰减   // 防自证循环
-// 感知域 TTA（每 episode 内有界小步）：
- 4: θ_tta ← θ_tta − η∇H(p_cwm)；if ‖θ_tta − θ_0‖ > ε_tta: 投影回球域       // 有界熵最小化
-// 测试间模式（仅在两次测试预约之间，合法性待规则核实）：
- 5: if rules_mode == 'inter_test':
- 6:   D_pair ← MCR.AttributionPairs(log_buffer)          // 失败归因定向配比（成功≻失败）
- 7:   L_ose ← L_BC(成功) + λ_dpo·L_DPO(D_pair) + λ_kl·KL(π_θ‖π_frozen)
- 8:   Δθ ← LoRAStep(L_ose)；ose_guard.verify_Δθ(KL ≤ δ, 遗忘度量 ≤ τ_forget)
- 9:   if trip: RollbackToFrozen()
-输出：s_mem 打分、更新后 θ_tta/LoRA、回滚标志
+状态：PrefetchBuf、BW 实测值、分级塔阈值、延迟统计（P50/P99/CV）
+输入：obs_{k+1}（evaluator 到达）、预取 chunk_{k+1}^{draft}、ŝ_{k+1}
+ 1: if PrefetchBuf.ready and ‖φ(ŝ) − φ(obs)‖_φ ≤ ε_acc:            // L0 预取命中
+ 2:     a* ← CalibNet(draft, obs)                                   // 轻量校准 ≈1 ms
+ 3:     lbi_guard.check(校准残差 ≤ δ_cal)；hit++；d_path ← d_net + d_calib
+ 4: else:                                                            // 弃预取
+ 5:     ℓ ← RTR.Route(obs)                                          // A55
+ 6:     if ℓ == exit: a* ← VLA.Forward(obs, exit_head)              // L1
+ 7:     else: a* ← WMPC.Optimize(obs, T_opt=4)                      // L2（A57）
+ 8:     if 计时器 > d_budget(=12 ms)·0.9: a* ← LastSafeChunk.Replay()  // 超时回退
+ 9: 异步启动下一轮预取（A56.28a）；lbi_guard.audit(接受率 ∈ [30%,90%], P99, CV)
+输出：a*、命中标志、路径延迟；不变式：任何路径 d_path ≤ 12 ms 或回退安全 chunk
 ```
 
-### 算法 A53：MCR.Reflect（多模态大模型反思器，0.5–1 Hz 异步旁路）
+### 算法 A57：WMPC.Optimize（世界模型预测控制，L2 路径内调用）
 
 ```
-状态：冻结 7B VLM、验证/干扰/归因三组 prompt（版本化入 SBOM）、LRU 指令缓存
-输入：I_{t-3:t}（4 路相机历史帧）、Ī_{t+K}（预测下一状态）、g_sub、episode_buffer（末次）
- 1: // ① chunk 前语义验证（异步 Future，超时弃权）
- 2: v ← VLM(I_t, Ī_{t+K}, g_sub; prompt_verify) ∈ [0,1]
- 3: mlc_guard.crosscheck(v, ρ_c, F_c)：若 v 与接触证据矛盾 → v ← abstain（弃权，λ_v 项置 0）
- 4: // ② 人为干扰检测（与 IRTD 融合）
- 5: h_int ← VLM(I_{t-3:t}; prompt_int)                    // 「工作区是否有人手/新物体闯入 + 运动趋势」
- 6: î_final ← fuse(î_int^IRTD, h_int)                    // 融合权重由 UMMSE 不确定性调制
- 7: // ③ episode 末失败归因（reset() 边界内，供 C52 配比）
- 8: if episode_end:
- 9:   y_fail ← VLM(episode_buffer, τ_hist, ρ_hist; prompt_attr) ∈ {slip,collision,miss,place,interference}
-10: mlc_guard.monitor_vlm_consistency(弃权率, 交叉一致率)  // 幻觉 → 降频 → 冻结 → 切换先验
-输出：v_sem、h_int、î_final、y_fail
+状态：CCWM θ_cwm（INT8 0.1B）、信任域 Δ_trust、代价权重 (λ_VLA, λ_c, λ_g, λ_p)、ρ̄
+输入：obs 历史 s_{t-3:t}（obs_delta_indices 免费堆叠）、VLA 采样 μ_VLA/Σ_VLA、v_sem（MCR，弃权时置 1）
+ 1: 候选初始化：a^(j) ~ N(μ_VLA, Σ_VLA + Σ_expl)，j=1..16        // VLA 先验保泛化
+ 2: for iter in 1..2:                                            // CEM 2 迭代
+ 3:     for j: (Φ^{(j)}, F^{(j)}, y^{(j)}) ← CCWM.BatchRollout(s, a^(j)[0:T_opt], batch=16)
+ 4:     ρ_c^{(j)} ← max_{i<T_opt, x∉W_goal} Φ^{(j,i)}(x)
+ 5:     J^{(j)} ← Σ_i [λ_VLA(−log π(a_i^{(j)}|s_i)) + λ_c ρ_c^{(j)} + λ_g(1−v_sem)]
+ 6:          + λ_p‖Δ²a^{(j)}‖²  + 软惩罚 max(0, ρ_c^{(j)}−ρ̄)·M + max(0, ‖a^{(j)}−a_VLA‖−Δ_trust)·M
+ 7:     精英截断 Elite={J 最小 4 条}；μ ← mean(Elite), Σ ← cov(Elite)+Σ_min
+ 8: a* ← mean(Elite)；后 T_a−T_opt 步 ← a_VLA（分层 chunk 修正）
+ 9: wmpc_guard.verify(Δ_trust 违反率, ρ_c, CEM 收敛 ‖μ_new−μ_old‖)
+10: 执行期 100 Hz：r_τ 确认（A51.8-9 继承）；事件率超阈 → Δ_trust ← 0.8·Δ_trust
+输出：a*_{t:t+T_a}（含 pivot 7 维优化）、接触场/力/后果、信任域更新
 ```
 
-### 算法 A54：FRE.FixedPoint（前瞻-反思-进化闭环调度）
+### 算法 A55/A56/A57-guard（三枚现役新闸，ACI 同型模板复用）
 
 ```
-输入：π_VLA、s_mem、v_sem、ρ_c
- 1: c* ← argmax_c [log π_VLA(c|s_t) + β·s_mem(c) + λ_v·v_sem(c) − λ_c·ρ_c(c)]
- 2: 执行 c* → 力矩残差确认（A51.8-9）→ 失败归因（A53.9）→ 记忆/LoRA 写入（A52）
- 3: 三 guard（cwm/ose/mlc）任一 trip → 对应降级路径：cwm→回退 geo 纯几何检查；
-    ose→β=0 冻结记忆；mlc→v_sem 置先验值。降级均单调收缩 U_exec。
-输出：FRE 闭环选中的 chunk 及全链路审计信号
+wmpc_guard（在线，←cwm_guard 扩展更名）：CEM 收敛率（未收敛比例 ≤20%）、信任域违反率、
+  rollout-现实差距（ρ_c 预测 vs 力矩残差确认事件的一致率 ≥0.6）、pivot 参与度
+  （‖a_pivot‖ 分布漂移——下身是否被无谓驱动）、碰撞事件率-信任域联合标定。
+lbi_guard（在线）：预取接受率 ∈ [30%, 90%]（过低=世界模型预测差，过高=校准形同虚设）、
+  分级塔触发分布（L0 ≥60%、超时回退 ≤1%）、延迟 P99 ≤ 预算、CV ≤10%、块间空泡 ≤2 ms。
+rtr_guard（在线）：OOD 率（未见指令占比，异常升高 → 路由表回退全默认）、路由-成功率
+  相关性（exit 路线簇成功率不得低于 full 基线 −2 pp）、早退误差漂移（抽检 exit vs full
+  输出差）。
+离线（每日）：wmpc_guard 重标定 Δ_trust；lbi_guard 重标定 ε_acc 与分级阈值；rtr_guard 重聚类。
 ```
 
-### 算法 A51-guard / A52-guard / A53-guard（三枚新保险丝，ACI 同型模板复用）
+## 1. 集合与模型规格（第 20 轮增量）
 
-```
-CWMGuard（在线）：误否决率标定（每 episode：被否决但执行后成功的反事实比例 ≤ 3%）、
-  力矩残差-预测外碰撞一致性、INT8 量化误差漂移（KL(Φ_int8 ‖ Φ_fp) ≤ τ_q）、
-  否决-步骤分联合损失监控（若周均步骤分下降 > 2% → τ* 自动上调）。
-OSEGuard（在线）：检索自证循环检测（近邻否定率 > 0.9 → β 衰减）、记忆条目质量过滤
-  （来源置信度、结局标签可信度）、TTA 参数漂移界 ‖θ_tta − θ_0‖ ≤ ε_tta、
-  LoRA KL 界与遗忘度量、rules_mode 合规检查（conservative 模式下禁一切梯度更新）。
-MLCGuard（在线）：弃权率 ∈ [10%, 60%]（全弃权=失效，零弃权=过度自信）、交叉一致率
-  （v_sem 与 ρ_c 符号一致比例 ≥ 0.6）、prompt 版本哈希入账本、VLM 推理延迟方差
-  （旁路不得反压主循环，队列深度 > 2 → 丢帧弃权）。
-离线（每日/每周）：CWMGuard 更新 τ* 标定；OSEGuard 审计记忆库分布；MLCGuard 重校准 prompt。
-```
-
-## 1. 集合与模型规格（第 19 轮增量）
-
-**碰撞接触前瞻世界模型规格（CCWM）**：
+**路线收敛规格（RTR）**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| 输入 | 历史帧 3×{2 高位 240×320 + 1 腕部 128×128} + 候选 chunk（T_a=8） | obs_delta_indices 免费时序堆叠 [-3,-2,0] |
-| 骨干 | 点云编码（256 采样点）+ 3 层 point transformer | 参数量 0.1B，INT8 |
-| 输出 | 每步每臂接触场 Φ_c(x)、接触力 F_c、后果三分类 y_c | {碰倒, 滑落, 脱位} |
-| 否决阈值 | τ* = c_hes/(c_col·p̄)，在线标定 | 命题 122 |
-| 残差确认 | r_τ > τ_r（τ_r ≈ 3σ(正常跟踪误差)） | 100 Hz，与 PEEC 同频 |
-| 训练数据 | 官方 unitree_sim_isaaclab_usds + G1_Dex1_*_Sim 扰动 chunk 穷举 + 真实力矩残差自动标注 | 零人工标注 |
-| 部署格式 | TensorRT INT8 | 单次前瞻 ≈ 1.2 ms @ A100 |
+| 任务簇 | 32 任务 → 6–8 簇（按接触丰富度/工作空间/双手度） | language 嵌入 k-means，人工复核边界 |
+| 双深度 | 共享骨干 + exit_head（蒸馏，浅 2 层） | 单权重单模型，规则最鲁棒 |
+| 路由三元组 | (ℓ, image_resize, T_opt) 每簇一组 | 查表 <0.1 ms，回合级缓存 |
+| OOD 门控 | 语言嵌入最小簇距离 > τ_ood → full | 未见任务零风险 |
 
-**在线自进化规格（OSE）**：
+**延迟预算推理规格（LBI）**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| 记忆库 | 每端口独立 M_i ≤ 50k 条，FAISS IVF | 检索 <0.4 ms；键 φ(s_t)∈R^256 |
-| 重打分 | β ∈ [0, 0.5]，自证循环时 β 衰减 ×0.8/次 | 免梯度，reset 边界内 |
-| TTA | 归一化统计 + 熵最小化，‖θ_tta−θ_0‖ ≤ ε_tta | 仅感知编码器 |
-| 测试间 LoRA | rank=16，λ_kl=0.05，KL ≤ δ=0.03 | rules_mode='inter_test'，合法性待规则核实 |
-| 合规开关 | ose_guard.rules_mode：conservative（默认）/ inter_test | 保守模式零梯度更新 |
+| 观测声明 | 2 高位 240×320 + 1 腕 128×128 + 状态最小集 | 3.7→0.51 MB/步（↓7×），部署前 BW 实测校验 |
+| 预取 | CCWM rollout 预测 ŝ + exit 头 draft | 执行期空闲 GPU，零关键路径 |
+| 校准头 | CalibNet 0.02B，输入 (draft, obs) 输出残差修正 | ≈1 ms；ε_acc 接受判据 |
+| 分级塔 | L0 ≈5 ms / L1 ≈10 ms / L2 ≤12 ms / 超时安全重放 | P99 ≤12 ms、CV ≤10%、空泡 ≤2 ms |
+| 编译 | 全链 TensorRT INT8 + CUDA Graph | 帧级抖动消除 |
 
-**多模态大模型反思器规格（MCR）**：
-
-| 项 | 规格 | 说明 |
-|---|---|---|
-| 模型 | 冻结 7B 级 VLM（Qwen2.5-VL 级开源权重） | 选手侧单卡 24G，不计入主栈参数 |
-| 频率 | 0.5–1 Hz 异步旁路，Future 超时弃权 | 不阻塞 get_action 关键路径 |
-| 语言缓存 | observation.language 回合内恒定 → LRU | 语义解析命中率 ≥ 99% |
-| 三职责 | 验证 v / 干扰 h_int / 归因 y_fail | prompt 版本化入 SBOM |
-| 部署格式 | 独立推理服务 + 队列深度 ≤ 2 | 队列溢出丢帧弃权 |
-
-**FRE 接口工程规格（含 C47 收缩版 IE-SI）**：
+**世界模型预测控制规格（WMPC）**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| chunk 策略 | T_a=8–16；块内置信度低时以「最后安全动作重复」填充至固定形状 | 形状必须恒定（接口要求），截断不减步数 |
-| 观测声明 | obs_delta_indices 最小化 + image_resize 240×320 / 128×128 | 带宽↓ → 每步延迟稳（官方 §6 可信度评估） |
-| 恒定延迟服务 | 固定速率令牌桶 + chunk 预取 + msgpack 批序列化 | 延迟方差进入 SBOM 审计 |
-| N 端口部署 | Approach 1：每端口独立进程 + 独立 M_i；模型权重 mmap 只读共享 | 满足官方「状态隔离，永不共享」原文 |
-| 三段隔离 | episode reset / 端口进程 / KV 缓存键含 port_id | C47 收缩版 |
+| 决策变量 | 双臂 14 + 双 gripper 2 + **pivot 7** = 23 维/步 × T_a | pivot 首次入决策（被遗忘的自由度） |
+| 求解器 | CEM pop=16、迭代 2、精英 4 | ≈2.4 ms（INT8 batch rollout） |
+| 分层修正 | T_opt=4 步优化，后 T_a−4 步沿用 VLA | rollout 减半 |
+| 信任域 | ‖a−a_VLA‖ ≤ Δ_trust（事件率在线标定） | 泛化下界 + 保守回退 |
+| 训练数据 | 3 个官方仿真数据集任务级外推 + 真实残差自动标注 | 覆盖 3/32 → 全任务的 gap 由 wmpc_guard 监控 |
 
-## 2. 符号表（第 19 轮新增）
+**接口工程规格更新（IE 扩展）**：T_a 定值流程（example_env 实测 → 命题 127 闭式 → clip[4,8] → metadata 定死）；恒定延迟令牌桶 + chunk 预取 + msgpack 批序列化继承 R19；每端口独立进程 + 独立 M_i（官方状态隔离原文）继承。
+
+## 2. 符号表（第 20 轮新增）
 
 | 符号 | 定义 | 取值范围 |
 |---|---|---|
-| $\Phi_c(x)$ | 候选 chunk 的接触风险场 | $[0,1]$ |
-| $\rho_c$ | 非目标区峰值碰撞风险 | $[0,1]$ |
-| $y_c$ | 接触后果三分类 | {碰倒, 滑落, 脱位} |
-| $r_\tau = \|\tau_{meas} - \tau_{pred}\|_2$ | 力矩残差 | $\mathbb{R}_{\ge 0}$ |
-| $\tau^* = c_{hes}/(c_{col}\bar{p})$ | 代价敏感否决阈值 | $[0,1]$ |
-| $\mathcal{M}_i$ | 端口 i 内经验记忆库 | $\{(k,v,y)\}$，$\le 50$k |
-| $s_{mem}(c)$ | 检索重打分 | $[-1,1]$ |
-| $\beta$ | 记忆打分权重（自证循环时衰减） | $[0, 0.5]$ |
-| $\theta_{tta}$ | TTA 参数（球域约束） | $\|\cdot - \theta_0\| \le \epsilon_{tta}$ |
-| $\lambda_{kl}$ | LoRA KL 锚定权重 | 0.05 |
-| $v = \mathrm{MCR}(I_t, \hat{I}_{t+K}, g_{sub})$ | 语义验证分 | $[0,1] \cup \{abstain\}$ |
-| $h_{int}$ | MCR 干扰检测输出 | $[0,1]$ |
-| $y_{fail}$ | 失败归因五分类 | $\mathcal{Y}$ |
-| $c^*$ | FRE 固定点选中 chunk | $\mathcal{A}^K$ |
-| $\mathrm{rules\_mode}$ | OSE 合规模式 | {conservative, inter_test} |
-| $\mathrm{trip}_{cwm}, \mathrm{trip}_{ose}, \mathrm{trip}_{mlc}$ | 三枚新保险丝熔断 | {0,1} |
+| $B_{obs}$ | 每步观测传输字节数 | ≈0.51 MB（最小声明） |
+| $d_{path}$ | 分级塔实际路径延迟 | ≤12 ms |
+| $\epsilon_{acc}$ | 预取接受判据阈值（嵌入空间） | 在线标定 |
+| $\ell \in \{exit, full\}$ | 路由深度 | — |
+| $g$ | 任务簇 id | 6–8 簇 |
+| $\tau_{ood}$ | 语言嵌入 OOD 门限 | 在线标定 |
+| $T_{opt}$ | WMPC 优化步数（分层修正） | 4 |
+| $\Delta_{trust}$ | 信任域半径（事件率标定） | 在线收缩 |
+| $\mu_{VLA}, \Sigma_{VLA}$ | VLA 采样先验分布 | CEM 初始化 |
+| $a^*_{t:t+T_a}$ | WMPC 优化 chunk（含 pivot） | $\mathcal{A}^{T_a}$，23 维/步 |
+| $\mathrm{hit}$ | 预取接受率 | [30%, 90%] |
+| $d_{void}$ | 块间空泡 | ≤2 ms |
+| $\mathrm{trip}_{wmpc}, \mathrm{trip}_{lbi}, \mathrm{trip}_{rtr}$ | 新闸熔断 | {0,1} |
 
-## 3. 复杂度分析（修剪后账本）
+## 3. 复杂度分析（延迟预算表，口径 P99/CV/空泡三指标）
 
-| 模块 | 时间 | 空间 | 部署频率 |
-|---|---|---|---|
-| CCWM 前瞻 A51 | ≈ 1.2 ms（INT8，256 点） | 0.1B ≈ 0.1 GB（INT8） | 每 chunk 决策步 × n_cand=3 |
-| 力矩残差确认 A51 | ≈ 0.02 ms | — | 100 Hz |
-| OSE 检索 A52 | ≈ 0.4 ms（FAISS，k=8） | 50k × 256d ≈ 50 MB/端口 | 每 chunk 决策步 |
-| MCR 反思 A53 | 旁路，关键路径 0；均摊 ≈ 0.3 ms | 冻结 7B ≈ 16 GB（独立卡） | 0.5–1 Hz 异步 |
-| FRE 调度 A54 | ≈ 0.05 ms | — | 每 chunk 决策步 |
-| R19 新增均摊 | ≈ +1.9 ms | — | — |
-| R19 修剪收益 | ≈ −0.5 ms（geo_guard 并入 CCWM −0.3、演示缓存去重 −0.2） | — | — |
-| **全链路总延迟** | **≈ 10.8 ms < 12 ms（100 Hz 的 25% 截止）** | 主栈 ≈ 1.5B + 外挂 7B 冻结 | 恒定延迟服务保障方差 |
+| 模块 | 关键路径延迟 | 说明 |
+|---|---|---|
+| 观测传输 d_net | ≈4 ms（0.51 MB @ 实测 BW，部署前校验） | 最小声明，最大单项 |
+| L0 预取校准 | +1 ms → **路径 ≈5 ms** | 预取生成在执行期空闲 GPU |
+| L1 早退 | +6 ms → 路径 ≈10 ms | easy 步 |
+| L2 全量+WMPC | +7 ms（VLA 裁剪 4.6 + CEM 2.4）→ 路径 ≤12 ms | hard 步，T_opt=4 |
+| 力矩残差确认 | ≈0.02 ms @100 Hz | 继承 A51 |
+| OSE 检索 / MCR 旁路 | 0.4 ms / 关键路径外 0.3 ms 均摊 | 继承 R19 |
+| L2 学术支线 | 移出关键路径（后台 0.1 Hz） | 释放 ≈1.5 ms |
+| **块间空泡 d_void** | **预取命中 ≈0；未命中 ≤2 ms** | T_a^* = √(d_void/(λ_c σ_ol²)) |
+| **主栈参数** | ≈1.64B（VLA 1.5 + CCWM 0.1 + Calib/检索头 0.04）+ 外挂冻结 7B | L2 支线参数保留不占路径 |
 
-## 4. 正确性论证（命题 121–126）
+## 4. 正确性论证（命题 127–131）
 
-**命题 122（代价敏感否决的 Bayes 最优性）**：设单次碰撞损失 $c_{col}$、单次误否决（含步骤分惩罚）损失 $c_{hes}$，预测器给出校准概率 $P(\mathrm{damage} \mid \rho_c) = \bar{p} \cdot \rho_c$。期望损失 $L(\tau) = c_{col} \bar{p} \int_\tau^1 \rho f(\rho) d\rho + c_{hes} \int_0^\tau f(\rho) d\rho$ 对 $\tau$ 求导置零得 $\tau^* = c_{hes}/(c_{col} \bar{p})$，且 $L(\tau^*) \le L(\tau)\ \forall \tau$。校准误差 $\epsilon_{cal}$ 下次优性 $\le c_{col} \epsilon_{cal}$。**阈值闭式最优、校准误差次优性有界、在线标定闭环。**
+**命题 127（T_a 的最优闭式）**：设接触事件到达率 λ_c、块内开环漂移方差 σ_ol²、块间空泡 d_void，单块期望损失 L(T_a) = λ_c(T_a−1)σ_ol² + d_void/T_a。dL/dT_a = λ_c σ_ol² − d_void/T_a² = 0 ⟹ **T_a^* = √(d_void/(λ_c σ_ol²))**；L 凸，闭式最优。预取使 d_void→0 ⟹ T_a^* 随之下降 ⟹ 重规划频率上升——**低延迟推理是 MPC 滚动频率的使能器，两灵感词在此合流**。校准误差 ε 下次优性 ≤ 2√(d_void λ_c)·ε。
 
-**命题 123（检索增强动作的改进界）**：设记忆库中存在近邻成功上下文 $k^+$ 与当前状态满足 $\|\phi(s_t) - k^+\| \le r$，策略在嵌入空间的 Lipschitz 常数为 $L_\phi$，则重打分后期望价值改进满足 $\mathbb{E}[Q(s_t, a^*)] - \mathbb{E}[Q(s_t, a_{VLA})] \ge \beta \Delta y_{k^+} - \beta L_\phi r - \lambda_{kl} \mathrm{KL}$ 权衡项；当 $r \to 0$ 且 $\Delta y_{k^+} > 0$ 时改进严格为正。**近邻质量换改进幅度、Lipschitz 给出误差传播、自证循环由否定率监控截断。**
+**命题 128（预取-校准的接受界）**：设校准算子满足压缩性 ‖calib(â) − a†‖ ≤ κ‖ŝ − s‖（κ<1，a† 为真值最优），预测误差 ‖ŝ−s‖ ≤ ε_m 以概率 1−δ，则预取路径性能损失 ≤ κε_m，且关键路径延迟 = d_net + d_calib ≪ d_full。接受判据 ε_acc 下拒绝率 = P(‖ŝ−s‖ > ε_acc)，回退路径保底 L1/L2 ⟹ **总体性能 ≥ min(L1, L2) 基线 − κε_m，延迟均值严格下降**（anytime 单调性）。
 
-**命题 124（KL 锚定 LoRA 的单调改进界）**：沿用 PPO-KL 框架（命题 120 同型），测试间更新满足 $\mathbb{E}[\mathrm{KL}(\pi_{new} \| \pi_{frozen})] \le \delta$ 时，$J(\pi_{new}) \ge J(\pi_{frozen}) - \frac{2\gamma\epsilon}{(1-\gamma)^2}\sqrt{2\delta}$；又失败归因 $y_{fail}$ 若与真实失败原因一致率 $\ge p_{attr}$，则 DPO 项的偏好方向正确概率 $\ge p_{attr}$，成功配对下期望改进方向为正。**KL 界防灾难遗忘、归因准确率决定改进方向、回滚机制提供下界保护。**
+**命题 129（早退路由的风险界）**：门控 g(s) 错误率 ≤ η、早退头与全模型输出差 ≤ ε_exit（以概率 1−δ），则早退策略期望损失 ≤ η·ε_exit + 基线，延迟节省 = (1−E[g])·Δd。OOD 门控（命题 2.3）保证未见簇强制 full ⟹ **损失界只在分布内生效，分布外零损失**；rtr_guard 的「路由-成功率相关性 ≥ −2 pp」约束给出经验下界。
 
-**命题 125（MLLM 弃权级联的精度下界）**：设 MLLM 验证准确率 $p > 0.5$，与接触证据一致率 $\gamma$，不一致时弃权。则弃权后参与仲裁的验证假阳性率 $\le \frac{(1-p)(1-\gamma)}{p + (1-p)\gamma} \le 1 - p$，即弃权机制单调不增假阳性率；当 MLLM 与几何证据相关失效（共同把布料判为刚体）时，上界失效——故 mlc_guard 额外监控「同类误判聚类」，检测到相关失效簇即整簇降权。**弃权单调降低假阳性、相关失效须按簇监控而非假设独立。**
+**命题 130（WMPC 信任域的改进界）**：TD-MPC 式论证：模型误差 ε_m 下，滚动时域 T_opt 的值损失 ≤ 2T_opt·ε_m·γ^{T_opt} 修正项；信任域 ‖a−a_VLA‖ ≤ Δ_trust 使一阶改进条件在 VLA 局部最优域内成立：J(a*) ≤ J(a_VLA) − c‖∇J(a_VLA)‖Δ_trust + λ·ε_m·T_opt（c>0）。**VLA 先验给下界、模型误差给上界、事件率标定闭环收敛 Δ_trust**——若标定收敛失败，wmpc_guard 触发否决式回退，性能退化为 C51 等价（下界不倒退）。
 
-**命题 126（三十一闸正交单调性，更新）**：$U_{exec} = \bigcap_{i=1}^{31} U_{guard_i}$。R19 增量：CWMGuard 门控（误否决标定/残差一致性/量化漂移/步骤分联合损失）、OSEGuard 门控（自证循环/记忆质量/TTA 漂移界/KL 界/合规模式）、MLCGuard 门控（弃权率窗口/交叉一致率/队列深度/相关失效簇）；R18 计划 4 枚回收。各闸触发条件互不包含、触发动作均为 $U_{exec}$ 收缩或回滚（单调）、降级路径预定义（cwm→纯几何、ose→β=0、mlc→先验 v）。**三十一闸正交单调，降级路径完备，无共谋失效单点。**
+**命题 131（三十三闸正交单调性，更新）**：U_exec = ∩_{i=1}^{33} U_{guard_i}。R20：wmpc_guard（CEM 收敛/信任域/rollout-现实差/pivot）、lbi_guard（接受率窗口/塔分布/P99-CV-空泡）、rtr_guard（OOD/相关性/漂移）；降级路径 wmpc→否决式、lbi→跳预取、rtr→全深度，均单调收缩 U_exec。**三十三闸正交单调，降级路径完备；WMPC 失效退化为 C51、LBI 失效退化为现栈、路由失效退化为全深度——三层均有「不倒退」下界。**
 
 ## 5. 实验设计
 
-**平台**：继承 R17 全部 + 官方 IsaacLab 仿真数据管线（unitree_sim_isaaclab_usds）、每端口独立评测容器（N=3 起步，8765–8767）、MCR 独立推理卡、步骤分模拟器（按官网「得分点满分 100」规则复刻）。
+**平台**：继承 R19 全部 + 本地链路带宽标定台（BW 实测 → d_net 闭式）、example_env 复刻 evaluator 节拍测块间空泡、分级塔计时器、CEM batch rollout 基准（INT8 16×4）。
 
 **任务**：
-- T1–T45：继承 R16/R17；
-- T46（新增碰撞前瞻）：CCWM 否决精确率/召回率、误否决率、碰撞致败回合占比、力矩残差确认延迟、sim2real 校准差；
-- T47（新增在线自进化）：记忆命中率与增益、kNN 重打分 A/B、TTA 对背景/光照轴提升、测试间 LoRA 提升曲线、遗忘度量；
-- T48（新增 MLLM 反思）：v_sem 与人工标注相关性、干扰检测 P/R（人为干扰轴）、归因五分类准确率、弃权率窗口合规性；
-- T49（新增 FRE 闭环 + 接口工程）：总 SR 与步骤分联合提升、每步延迟 P50/P99 与方差（官方 §6 可信度指标）、N 端口并发一致性。
+- T1–T49 继承；
+- T50（WMPC）：CEM vs C51 否决式 A/B、信任域-碰撞事件率标定曲线、T_opt ∈ {2,4,6} 扫描、pivot 消融（OrganizeBookshelf/StoreCups/HangCup 大工作空间子集 vs 其余）、rollout-现实差距（ρ_c vs 残差确认一致率）；
+- T51（LBI）：观测声明矩阵 {原生, 240×320+128, 最小集} × {全键, 最小键}、预取接受率-校准残差曲线、分级塔触发分布、延迟 P50/P99/CV 与块间空泡（§6 复刻指标）、TensorRT INT8 前后精度 KL 审计；
+- T52（RTR）：6–8 簇路由 vs 全 full 基线、OOD 门控召回（未见指令注入）、早退-全模型输出差漂移、exit 簇成功率不低于 full −2 pp 验证。
 
-**K-shot/规模曲线**：继承维度 + 新增 **CCWM 训练扰动密度 {1e3, 1e4, 1e5} chunk/任务**、**记忆库规模 {1k, 5k, 50k}**、**β ∈ {0.1, 0.2, 0.3, 0.5}**、**MCR 频率 {0.5, 1, 2} Hz**、**T_a ∈ {8, 12, 16}**、**LoRA 偏好对 {1k, 5k, 20k}**。
+**规模曲线**：CEM pop ∈ {8,16,32}、迭代 ∈ {1,2,3}、Δ_trust ∈ {0.05,0.1,0.2,0.4}、ε_acc 分位 {50,75,90}、T_a ∈ {4,6,8}、簇数 {4,6,8,12}。
 
-**基线**：
-- B0–B65：继承 R17；
-- B66 = 关闭 CCWM（回退纯几何 geo 检查）；
-- B67 = 关闭 OSE（静态冻结模型）；
-- B68 = 关闭 MCR（v_sem 置常数）；
-- B69 = B65 + 仅 CCWM；
-- B70 = R19 完整（B65 + CCWM + OSE + MCR + FRE）。
+**基线**：B0–B70 继承；B71 = B70 + 仅 LBI；B72 = B70 + LBI + WMPC；B73 = B70 + LBI + RTR；**B75 = R20 完整（B70 + RTR + LBI + WMPC + FRE-M）**。
 
-**指标**：继承全部 + 新增：**否决 P/R 与误否决率 (%)**、**碰撞致败占比 (pp)**、**记忆增益 (ΔSR@kNN)**、**TTA 域增益**、**归因准确率 (5 类 macro-F1)**、**干扰轴 SR (pp)**、**延迟 P99 与方差 (ms)**、**步骤分损失 ≤ 2% 约束达成**。
+**指标**：继承全部 + 新增：**块间空泡 (ms)、延迟 P99 与 CV (%)、预取接受率 (%)、信任域-事件率标定收敛轮数、WMPC 碰撞致败占比再降 (pp)、exit 路线簇成功率差 (pp)、pivot 参与任务子集 SR 增益 (pp)**。
 
-**消融**：C51（去否决/去修复/去残差确认/去后果预测）、C52（去记忆/去 TTA/去 LoRA/去自证循环防护）、C53（去验证/去干扰/去归因/去弃权机制）、C54（去固定点联合项，逐项贪心）逐项关闭；τ*、β、ε_tta、MCR 频率、T_a 扫描。
+**消融**：C55（去路由/去 OOD 门/去在线微调）、C56（去预取/去校准/去早退/去最小声明）、C57（去 CEM 用否决式/去信任域/去 pivot/去分层修正）、FRE-M（argmax 退回固定点）逐项关闭。
 
-**预注册假设（R19 新增）**：
-- H19：T46 下 B70 否决精确率 ≥ 85%、误否决率 ≤ 3%、碰撞致败回合占比相对 B66 下降 ≥ 40%；
-- H20：T47 下 B70 记忆增益 ΔSR ≥ +2 pp（保守模式）、测试间 LoRA 累计提升 ≥ +4 pp（inter_test 模式，若规则允许）、遗忘度量 ≤ 0.05；
-- H21：T48 下 B70 干扰轴 SR ≥ B67 + 8 pp、归因 macro-F1 ≥ 0.75、弃权率 ∈ [10%, 60%]；
-- H22：T49 下 B70 总 SR 相对 B65 提升 ≥ +5 pp、步骤分损失 ≤ 2%、每步延迟 P99 ≤ 12 ms 且方差 CV ≤ 10%、三十一闸并发触发下安全违规 = 0。
+**预注册假设（R20 新增）**：
+- H23：T51 下 B75 块间空泡中位 ≤1 ms、P99 ≤12 ms、CV ≤10%；预取接受率 ∈ [30%, 90%] 且 L0 路径占比 ≥60%；
+- H24：T50 下 B72 相对 B71 碰撞致败占比再降 ≥25%，信任域标定 ≤10 个 episode 收敛；pivot 消融在大工作空间子集 SR 增益 ≥ +3 pp；
+- H25：T52 下 B73 exit 簇成功率差 ≥ −2 pp 且这些簇延迟均摊降 ≥30%；
+- H26：T49 继承口径下 B75 总 SR 相对 B70 提升 ≥ +4 pp，且步骤分损失 ≤2%（命题 129 风险界内）。
 
-## 6. 风险表（R19 新增项）
+## 6. 风险表（R20 新增项）
 
 | 风险 | 触发条件 | 监控指标 | 缓解 |
 |---|---|---|---|
-| CCWM sim2real 接触域差 | 仿真标定 τ* 在真机过保守/过激进 | 误否决率、残差-真值一致性、量化漂移 KL | 每 episode 在线标定 τ*、力矩残差自动标注补充真机域、INT8 前后 KL 审计 |
-| 误否决吃步骤分 | 高碰撞风险但实际安全的关键操作被拦 | 周均步骤分、否决-成功反事实率 | 步骤分联合损失监控 → τ* 自动上调（命题 122 次优性界内） |
-| 记忆自证循环 | 未见物品检索近邻全为否定样本 → 越检索越不敢抓 | 近邻否定率、β 衰减轨迹、新物品首次尝试率 | 否定率 > 0.9 → β 衰减 ×0.8、探索配额（每 episode 强制 ≥ 1 次零记忆先验尝试） |
-| 测试间更新违规风险 | 规则文档未核实，inter_test 模式可能被判定违规 | rules_mode 合规检查、规则文档人工复核记录 | 默认 conservative（零梯度）；每轮预约前人工核对飞书规则最新版；ose_guard 硬编码合规开关 |
-| MLLM 相关性幻觉 | MLLM 与几何证据同向错误（布料判刚体） | 交叉一致率、同类误判聚类、弃权率窗口 | 弃权机制（命题 125）、相关失效按簇降权、prompt 版本化回滚 |
-| MCR 反压主循环 | VLM 推理抖动拖慢 get_action | 队列深度、Future 超时率、每步延迟 P99 | 旁路 + 队列深度 ≤ 2 丢帧弃权 + 恒定延迟令牌桶 |
-| 端口隔离破坏 | 共享后端下跨端口状态泄漏（违反官方规范原文） | IE-SI 自检日志、跨端口缓存键审计、reset 覆盖率 | 每端口独立 M_i + KV 键含 port_id + reset() 全量清空断言 |
-| 榜单基线未知 | 榜单「即将发布」，<30% 说法无法核实，目标设定可能失准 | 官网榜单页轮询、Runs 页运行记录 | 目标全部以「相对内部基线 B65/B67」表述；榜单公布后 48h 内重标定 H19–H22 数值 |
+| WMPC「自信地错」 | 仿真标签外推差 → rollout 系统性偏乐观 | rollout-现实一致率、碰撞事件率、信任域违反率 | 信任域事件率闭环 + 否决式回退（命题 130 下界）+ T_opt=4 短时域 |
+| 信任域标定不收敛 | 事件稀疏（好成绩时）→ 样本不足 | 标定收敛轮数、事件数 | 标准仿真任务注入回收事件；收敛失败 → Δ_trust 冻结保守值 |
+| 预取接受率崩 | 干扰物/未见物品使 ŝ 失真 | 接受率、校准残差、IRTD 干扰信号 | 干扰检测联动弃预取；分级塔 L1/L2 兜底 P99 |
+| 观测带宽误估 | 实际链路 <100 Mbps → d_net 超预算 | BW 实测 vs 预设、d_net 分布 | 部署前标定台强制实测；再降分辨率至 128×128（高位）/裁腕部一路 |
+| T_a 重协商不可用 | metadata 握手定死 → 自适应 T_a 失效 | 规则复核记录 | 保守固定 T_a + 块内安全填充（R19 设计继承）；命题 127 用于握手前定值 |
+| 早退误路由 | 未见任务嵌入落在已知簇附近 | OOD 率、路由-成功率相关性 | τ_ood 门控强制 full；在线微调只升快路线须双证据（mem_hit ∧ v̄） |
+| CEM 与 OSE/MCR 项冲突 | v_sem 弃权值/记忆分波动使 J 抖动 | J 方差、chunk 切换频率 | 弃权置中性值；J 项权重在线退火；chunk 切换滞回 |
+| 榜单基线未知（持续） | 榜单仍 Coming Soon | 官网轮询 | 目标锚定内部 B75；公布后 48h 重标定 H23–H26 |
 
 ## 7. 当前最大风险
 
-**CCWM 的误否决-步骤分权衡是本方案的「阿喀琉斯之踵」：六成任务为接触丰富型，否决阈值 τ* 每保守一分就损失一分步骤分，而 sim2real 接触域差使仿真标定系统性偏保守；若在线标定闭环（每 episode 反事实回放）收敛慢于评测节奏，FRE 固定点将退化为「永远选最安全 chunk」的怯懦策略——因此第一优先实验不是提升碰撞检测精度，而是误否决率 ≤ 3% 的标定收敛速度。**
+**WMPC 的信任域-事件率标定是「鸡生蛋」问题：碰撞事件稀疏时（恰恰是策略表现好的时候）标定样本不足，Δ_trust 只能在安全与退化之间徘徊；若标定不收敛，CEM 的 2.4 ms 纯属浪费，方案应整体退回否决式 C51——因此 T50 的第一优先不是「WMPC 赢多少」，而是「标定曲线能否在 ≤10 个 episode 内收敛」，这一条决定 C57 是升级还是负资产。**
 
 ---
 
-## 附：创新点清单（第 19 轮迭代版：深化 + 修剪）
+## 附：创新点清单（第 20 轮迭代版：深化 + 修剪）
 
 | 编号 | 名称 | 动机 | 与现有方案差异 | 可行性 | 所需资源 | 落地步骤 | 风险 | 状态 |
 |---|---|---|---|---|---|---|---|---|
-| C51 | CCWM 碰撞接触前瞻世界模型 | 块内开环 8 步不可回收，六成任务接触丰富 | geo_guard 事后几何 → 学习型前瞻+后果预测+残差确认闭环 | 高（官方仿真数据现成） | 8×A100 训练、仿真集群、1.2 ms 推理 | 标签流水线→训练→否决 A/B→榜单 | sim2real 域差、误否决吃步骤分 | **本轮落地（算法 A51）** |
-| C52 | OSE 在线自进化 | 失败回合学费不能白付 | UDPO 离线 RLHF → 记忆检索+TTA+测试间 LoRA 三层 | 高（FAISS/LoRA 标准件） | 回合日志、测试间隙训练窗口 | 记忆库→检索 A/B→TTA→LoRA | 规则合法性未核实、记忆自毒化 | **本轮落地（算法 A52，双模式）** |
-| C53 | MCR 多模态大模型反思器 | 语义层失败需语义层裁判 | ARP 策略内 CoT → 外挂冻结 VLM 显式验证/干扰/归因 | 高（开源 7B VLM） | 选手侧单卡 24G | prompt 工程→IRTD 融合→归因→异步服务化 | 相关性幻觉、反压主循环 | **本轮落地（算法 A53）** |
-| C54 | FRE 前瞻-反思-进化闭环 | 三灵感词首尾相接成时间闭环 | 单点 guard → 三器固定点联合调度 | 中（联合项调参敏感） | 复用 C51–C53 | 固定点联合项→消融→联调 | 联合权重互锁退化 | **本轮落地（算法 A54）** |
-| C47 | SICF 状态隔离 | 官方规范强制端口隔离 | 四模态大网络 → 三段工程隔离 IE-SI | 高 | 复用 | reset/端口/缓存三段自检 | — | **收缩落地（并入接口工程）** |
-| C49 | USE 场景语义嵌入 | 未见场景需语义先验 | — | — | — | — | — | **并入 C53** |
-| C48/C50 | 多机器人协同/基准 | — | 与单机单端口赛制冲突 | — | — | — | — | **赛后冰柜（冻结）** |
-| C43–C46 | UATP/MDHRIQE/UBL/UDPO | R17 主线 | — | — | — | — | — | 保留（A43–A46） |
-| C1–C42 | 历代栈 | — | — | — | — | — | — | 保留（A1–A42） |
+| C55 | RTR 路线收敛与早退深度路由 | 榜单未公布需对冲；L2 让出的算力需分配器 | 双模型对冲 → 单权重早退深度路由（规则最鲁棒） | 高（early-exit 标准件） | 零额外数据，蒸馏 8×A100 | 聚类→蒸馏→路由表→A/B | 未见任务误路由 | **本轮落地（A55）** |
+| C56 | LBI 延迟预算推理 | §6 延迟被记录；块间停顿吃连续接触成功率；观测带宽是可行性项 | 令牌桶只稳不出 → 投机预取把生成移出关键路径 | 高（投机采样同构） | 执行期空闲 GPU，BW 标定台 | 带宽实测→最小声明→预取 A/B→早退→全链编译 | 接受率崩（塔兜底） | **本轮落地（A56）** |
+| C57 | WMPC 世界模型预测控制 | 块内开环 + 六成接触丰富 + pivot 被遗忘 | C51 判别式否决 → 生成式 CEM + 滚动回灌 + pivot 入决策 | 中高（CCWM 复用，仿真仅 3/32 须外推） | 复用 C51 管线 + 仿真集群 | 标签外推→CEM 集成→T_opt 扫描→pivot 消融 | rollout-现实差（信任域兜底） | **本轮落地（A57，吸收 C51）** |
+| C54 | FRE-M 前瞻-反思-进化闭环 | 闭环调度逻辑不变，求解器升级 | 固定点 argmax → MPC 求解 | 高（复用） | 复用 | 联调 | 权重互锁 | **升级保留（并入 A57 主循环）** |
+| C51 | CCWM 碰撞接触前瞻 | — | — | — | — | — | — | **并入 C57（代价模型 + 残差确认器）** |
+| C52/C53/C47 | OSE/MCR/IE-SI | R19 时间闭环 | — | 高 | 复用 | — | 规则合法性（OSE 测试间模式） | 保留（L1 主线） |
+| R13–R17 支线 | UATP/MDHRIQE/UDPO 等 | 学术价值 | — | — | — | — | — | **降为 L2 后台/离线插件（移出关键路径）** |
+| C48/C50 | 多机器人协同 | — | 与单机单端口冲突 | — | — | — | — | 赛后冰柜（维持） |
+| C1–C42 | 历代栈 | — | — | — | — | — | — | 保留（L0/L1/L2 归位） |
 <!-- ARTIFACT:END -->
