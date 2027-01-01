@@ -2,376 +2,434 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 15 轮（灵感词：角色一致性 / 联邦学习 / 触觉感知）
+# 灵感循环 · UniBot 世界挑战赛 · 第 19 轮（灵感词：碰撞检测 / 在线学习 / 多模态大模型）
 
-> 检索日期：2027-01-01。注：用户消息仍称「第 1 轮」；状态文件已含第 14 轮（ROQ）成果，按「迭代优先、不推倒重来」原则记为**第 15 轮**，代号 **IFT**（Identity × Federation × Touch）。本轮把三个灵感词分别落到 UniBot 的**身份绑定**、**非 IID 多任务训练骨架**、**无触觉接口下的接触先验**上：角色一致性 → 跨 4 相机/跨时间的「目标—容器—左右手」角色身份不漂移；联邦学习 → 把 32 个任务 repo 当作 32 个非 IID 客户端，用「共享主干 + 槽位适配器专家 + 路由」组装**单个模型**；触觉感知 → 接口没有触觉/力/力矩/电流，只能把「指令—实测残差 + 夹爪开度 + 腕部视觉」蒸馏成**虚拟触觉先验**，且必须显式承认可观测性上限。承接 C1–C34 与 B64（TRACE）/B72（SERVO 候选）/B79（ROQ）/B80（SERVO×ROQ 合并候选）；新增 **C35 RAC**、**C36 FAM**、**C37 VTP**。主押注 **C35 RAC**——它以最低接口成本直接攻击干扰物/背景/未见物品/人为干扰四条泛化轴与双手角色混淆，是当前「~30% 成功率天花板」下最可归因、最易回退的增量。
+> 检索日期：2027-01-01。本轮承接第 18 轮 C47–C50（状态隔离 / 多机器人协作 / 场景理解），先做一次**清单修剪**（本轮灵感词的三个组件恰好构成「执行前物理前瞻 → 执行后语义反思 → 跨回合参数进化」的完整时间闭环，补上历代栈 C1–C50「只有当下、没有过去与未来」的盲区），再落地四个新创新点 C51–C54。
 
-## 0. 本轮事实重锚定（检索日期 2027-01-01）
+## 0. 一句话判断
 
-| # | 事实 | 来源（检索 2027-01-01） |
+**本轮先核实赛事再修剪清单：官网确认 32 任务 / 3.2 万演示 / 169 小时 / 步骤分满分 100，但排行榜仍显示「即将发布」（unibot.unitree.com/leaderboard.html，2027-01-01 检索），故「榜首成功率 <30%」暂无法从公开渠道核实，头部方案分析降级为「接口约束 + 数据集构成 + 官方开源生态」三重证据推断；修剪结论：C48/C50 多机器人协同与单机单端口赛制直接冲突（官方规范强制端口间状态隔离），移入赛后冰柜；C49 场景理解被多模态大模型反思器自然吸收；C47 状态隔离被官方接口规范印证并收缩为接口工程组件。三个灵感词各递来一道闸：碰撞检测说「块内开环的物理后果必须先知」；在线学习说「70% 失败回合不能白付学费」；多模态大模型说「语义层失败必须由语义层裁判」。**
+
+## 1.1 赛事信息核实（全部注明来源与检索日期 2027-01-01）
+
+1. **任务集与规模**：官网挑战赛页（https://unibot.unitree.com/challenges.html）确认 **32 项真实桌面任务**（抓取/放置/双手协调）、**32000 条演示、169 小时数据**、每任务「得分点（满分 100）」步骤分制。HuggingFace 集合页（https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset，更新 2026-09-11）列出全部 32 个数据集，均为 `G1_Dex1_*` 前缀、每任务约 0.97k–1.53k episodes：HangCup、ArrangePlates、ArrangeTestTubes、ZipUp、ColorArrangement、Unlock、DisconnectEthernet、ConveyorSorting、FruitCollection、FoldTowel、OrganizeBookshelf、FruitSorting、SpellRobot、OrganizePencilCase、OrganizeStationery、StackBowls、StoreCups、OrganizeTools、PackDoll、PackBag、PackPhone、StoreEarphones、StorePaddle、PaperCupStacking、PickOutBatteries、ToolboxStorage、PlugCharger、SyringeWaterTransfer、PlugInEthernet、PlacePhotoFrame、RemovePinnedNote、PourOutMedicine。**构成洞察：约六成任务为插拔/收纳/整理/叠放类接触丰富任务（PlugCharger、PlugInEthernet、StoreXxx、OrganizeXxx、PackXxx、StackBowls），另有倾倒（PourOutMedicine）、注射器吸水（SyringeWaterTransfer）、挂杯（HangCup）等流体/易碎场景——碰撞与接触管理是任务集的「分母级」瓶颈，本轮灵感词「碰撞检测」正中要害。**
+2. **接口规范**（https://github.com/unitreerobotics/unibot_submission README §1–§6 + example/example_policy.py，检索 2027-01-01）：提交物为单个策略类，暴露 `metadata` / `get_action(obs)` / `reset()` 三成员；`control_space` 为 `joint` 或 `ee`（互斥）；观测含 4 路 480×640 RGB 相机（双高位 + 双腕部）、双臂 7-DoF 关节、双 ee 位姿 6D（xyz+rpy，gripper base 系）、双 gripper 开度、lower_body 15 维、`observation.language`（**回合内不变的常量字符串**——语义规划每回合只需做一次，可缓存）；`obs_delta_indices` 支持非连续时序堆叠（如 [-10,-5,-2,0]，**免费提供历史帧**）；`image_resize` 可降至 240×320 / 128×128；`action_chunk_size`（示例 T_a=8，**块内开环执行直到下次调用**）；token 在握手与每步双重校验。
+3. **部署与可信度**：N 台机器人对应 8765..8765+N-1 连续端口，允许「每端口独立进程」或「共享后端」，但规范原文要求 **「each port's reset and history state must be kept mutually isolated and never shared」——第 18 轮 C47「状态隔离」直觉被官方接口规范逐字印证**；§6 明确每步响应延迟及其波动、返回动作的统计规律会被记录并可能随成绩展示——**延迟稳定性本身是评分相关项**。
+4. **官方开源生态**：unitreerobotics 在 HF 上同时开源 UnifoLM-VLA-0（VLA 基座）、UnifoLM-WMA-0（世界模型）、`unitree_sim_isaaclab_usds`（IsaacLab 仿真数据，2026-12-03 更新）及 G1_Dex1_*_Sim 系列仿真数据（https://huggingface.co/api/datasets?author=unitreerobotics，检索 2027-01-01）——**官方自己给出了「VLA + 世界模型 + 仿真数据」的参考拼图，本轮 C51 直接取用**。
+5. **待核实项（诚实声明）**：排行榜页显示「即将发布」，**「榜首成功率不足 30%」暂无法公开核实**，记为待榜单公布后复核；比赛规则文档（飞书：https://scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh 中文 / .../ZNHIdaGx0oPOlBxNVxkcswqqnnh 英文）需登录，本轮未能抓取，**「评测期间 / 两次测试预约之间能否更新模型」待规则核实——C52 因此设计为规则鲁棒双模式（见 1.4）**。
+
+## 1.2 清单修剪（本轮迭代优先「深化 + 修剪」）
+
+| 计划项 | 处置 | 理由 |
 |---|---|---|
-| F61 | **【新/榜单快照】排行榜出现 8 条记录（搜索引擎索引快照；站内实时抓取仍被 Tencent EdgeOne 拦截，HTTP 567）**：1) MolmoAct / DexHacker **29.7% / 39.0**；2) WALLOSS / Generalist Robotics 28.5% / 38.9；3) DreamZero / World Model Lab 27.9% / 37.9；4) spirit / VLAGO 25.9% / 34.4；5) DM / Embodied AI Institute 23.5% / 31.7；6) PI / RoboReasoner 22.8% / 30.6；7) GigaBrain / xembody 22.6% / 29.5；8) gr00t / Humanoid Dynamics 20.5% / 28.1。详情页标识模型为 **MolmoAct2、WALL-OSS-0.5、DreamZero**，视频为占位。**含义**：榜首仍 <30%（与用户判断一致），头部囊括 VLA、world-action/世界模型、推理型 agent 等多种范式却收敛在 20–30%——瓶颈更像共享的数据/泛化/接触/长程问题，而非单一架构；同时注意与 F39（TabTabTab 31.6% / 52.1）口径/时点不同，榜单有新快照，旧结论不推翻但需并列引用 | unibot.unitree.com/leaderboard.html（索引快照；实时 curl 返回 EdgeOne 567 拦截页）；unibot.unitree.com/details.html?model=MolmoAct2&user=DexHacker；details.html?model=WALL-OSS-0.5&user=Generalist+Robotics；details.html?model=DreamZero&user=World+Model+Lab |
-| F62 | **【新/头部打法】TabTabTab：8 台 G1 真机 13 周、UniBot 31.6%；同时其 silos-0 是「LLM agent + 工具」而非 VLA**：blog（2026-12-18）称「从零机器人到 8 台 Unitree G1 人形机器人跑在 UniBot 世界挑战赛，最终 31.6% 成功率」。RoboFYI 记录 silos-0 为 API 托管 LLM（GPT-6.1 Sol）读 3 路 RGB+本体感知，经**立体定位、IK 运动、夹爪**工具驱动机械臂，**每 episode 最多 200 次模型调用、无 VLA/无训练权重**；RoboLab-120 仿真 89.2%（#1/36），但**每决策 12.5 s**、仿真会暂停世界等待思考，作者自述「尚不能在真实机器人上实时运行」。**含义**：①「agent+工具」在仿真/慢速环境极强（印证 C33 工具卡范式），②真机瓶颈是**单步延迟与闭环频率**（印证 C14/C22/C34 的延迟主线，且必须修剪「每步多轮 LLM loop」），③真机 31.6% 与榜单 29.7% 同处 ~30% 天花板 | tabtabtab.ai（首页 Featured，2026-12-18；检索 2027-01-01）；robofyi.com/models/silos-0（检索 2027-01-01）；LinkedIn 2026-12-11 帖（检索 2027-01-01） |
-| F63 | **【复核/接口与数据字段】接口无任何触觉/力/力矩/电流通道**：README.zh.md 与 F53 一致——obs 12 键（4 路 RGB、左右臂关节、左右 ee pose、左右夹爪开度、lower_body[15]、language）；action 为 joint/ee 互斥 + 夹爪 + pivot；**无 tactile、无 force/torque、无关节力矩/motor current/motor effort**；N 端口 8765..、§5 要求各端口 reset/历史状态严格隔离、§6 逐步记录时延与内容。GitHub 仓库 pushed_at 仍为 2026-08-21（updated 2026-10-11，7 stars，1 open issue）。HF 数据字段核查：G1_Dex1_HangCup 共 37 个 feature（含 torso/waist/leg 状态与动作、`action_d435`、`base_command`、ee pose 等），**仍无触觉/力/电流字段**；数据公开 ungated（apache-2.0，52 个文件，train 194,564 帧） | github.com/unitreerobotics/unibot_submission/blob/main/README.zh.md；api.github.com/repos/unitreerobotics/unibot_submission；huggingface.co/api/datasets/unitreerobotics/G1_Dex1_HangCup；datasets-server.huggingface.co/info?dataset=unitreerobotics/G1_Dex1_HangCup |
-| F64 | **【新/数据状态】32 任务 repo 仍公开可取，伞形入口仍 401**：`unitreerobotics/unibot-v1-challenge` HF API 仍返回 401「Invalid username or password」；author=unitreerobotics&search=unibot 返回空数组；HF collection 列 32 个 `G1_Dex1_*` 任务（Updated Oct 14，单任务约 0.97k–1.53k eps）；HangCup lastModified 2026-10-14、gated=False、downloads 4,797。官网 challenges 页仍写 **32 tasks / 32,000 episodes / 169 h**。**含义**：训练数据从 32 repo 直取并离线快照（沿用 F54）；单任务约千条但任务间不均衡，为 C36 的 non-IID 客户端设定提供现实依据；网上关于「公开数据仅 44–341 eps」的说法与 HF API 元数据不一致，以 HF 元数据为准并保留校验 | huggingface.co/api/datasets/unitreerobotics/unibot-v1-challenge（401）；huggingface.co/api/datasets?author=unitreerobotics&search=unibot（空）；huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset；unibot.unitree.com/challenges.html；tech.ifeng.com/c/8ueO0H1KMK7（2026-07-10） |
-| F65 | **【新/联邦 VLA 证据带】**①**DecentVLA**（2609.22973，2026-09-19/v2 09-27）：3 个预训练 VLA 在 LIBERO 40 任务 + 6 个真机任务（2/3 站点）做联邦微调；**联邦参数范围比聚合算法更决定结果**；仿真里 3B 模型可匹配集中式（π0.5 97.50% vs 97.00%；GR00T N1.7 91.00% vs 96.75%），但**真机联邦显著落后集中式**（两站点 55.0% vs 70.8%；三站点 43.3% vs 67.8%），跨站点相机/光照/标定/操作员异质性远强于仿真；可个性化（部分参数本地）但可能失去全局模型；FedAvg 不劣于其他聚合器。②**FedDRMan**（2609.32239，2026-09-26）：非 IID 多机器人；服务器冻结教师 + 低秩多模态子空间/动作分布蒸馏，按更新兼容性聚类客户端并谱重平衡；LIBERO 峰值均值 **80.7%，比最强联邦基线 +11.6 pp**（FedAvg 69.1%）。③**Co-VLA**（2609.19923，2026-09-17）：ADMM 共识 + 全模型/PEFT 固定秩与自适应秩适配器；真机均值 **99.4% vs FedAvg 88.8% / 集中式 96.9%**。④**RoboFL**（2609.34968，2026-09-28）：MoSAIC 把各客户端本地训练的 LoRA 直接装成服务器 MoE 专家，学路由（FARD）+ 路径共识聚合（PCEA）；Franka 真机比集中式 PEFT InternVLA-A1 **+12.23%**，客户端通信比 MoE 联邦 VLA 基线 **−86.81%**。⑤**ForgeVLA**（2605.07474，2026-05-08）：无语言标注的联邦 VLA，客户端指令分类器补语言 + 对比规划损失 + 自适应聚合；LIBERO-Goal 55.2% vs FedAvg 28.8%（集中式 75.8%）。⑥**FedMVLA**（2609.09591，2026）：模态解耦联邦聚合/隐私分配/通信压缩，84.8% vs FedAvg 62.6%/FedVLA 74.6%，上行载荷 −95.6%。**含义**：隐私不是 UniBot 的需求，联邦的真价值是**非 IID 多任务训练装置**：直接平均会破坏专业化解，专家组装/子空间蒸馏能保留任务专精；真机跨站点异质性警告我们不要做在线跨端口联邦 | arxiv.org/abs/2609.22973；arxiv.org/abs/2609.32239；arxiv.org/abs/2609.19923；arxiv.org/abs/2609.34968；arxiv.org/abs/2605.07474；arxiv.org/abs/2609.09591（均检索 2027-01-01） |
-| F66 | **【新/部署期适应证据带（用于修剪）】**①**PEA**（2611.28308，2026-11-20）：每 episode 前主动做短探测动作辨识执行器增益/延迟/漂移（闭式辨识）+ 可移除低秩视觉适配器；LIBERO-Spatial 上 Cosmos-Policy 61.0%→89.7%，无需策略训练。②**TTT-VLA**（2606.03127，2026-06-02）：测试时只优化潜提示（自监督代理任务）；多 embodiment 22.8%→28.5%→31.6%，增益来自纠正少数关键决策。③**SALT**（2610.07946，2026-10-06）：用未执行完的 chunk 作自监督目标；五种视觉破坏下 SmolVLA 43.9%→53.2%、GR00T N1.7 58.7%→66.0%。④**Dune**（2611.25400，2026-11-19）：零阶 TTA + 历史误差回归，低显存。⑤**SOP**（2601.03044，2026-01-06）/ **LWD**（2605.00416，2026-05-01）：机队级在线后训练（10 台/16 台双臂机器人），成功率随机器人数量近线性提升（SOP 1→4 台 0.805→0.925，达标时间 173.6→71.7 min）；但这是**集中式**机队学习。**含义**：部署期适应有效，但 UniBot §5 禁止跨端口共享状态、接口只暴露 get_action/reset，PEA 的主动探测还会消耗 episode 起始时间/扰动场景——在线跨端口联邦与主动探测均应修剪，联邦只放在离线训练侧 | arxiv.org/abs/2611.28308；arxiv.org/abs/2606.03127；arxiv.org/abs/2610.07946；arxiv.org/abs/2611.25400；arxiv.org/abs/2601.03044；arxiv.org/abs/2605.00416（均检索 2027-01-01） |
-| F67 | **【新/触觉蒸馏证据带】**①**HapticVLA**（2603.15257，IROS 2026；v2 2026-08-02）：安全感知奖励加权流匹配教师 + 触觉蒸馏，学生 VLA 从视觉/状态预测紧凑触觉 token，推理无需触觉传感器，真机均值 **86.7%**，超过直接触觉反馈基线。②**TacitTouch**（2611.28697，2026-11-21）：把触觉引导行为直接蒸馏进纯视觉策略（共享去噪查询上匹配动作速度与中间动作特征），**不做触觉重建**；相对纯视觉 +16.0%（仿真）/+22.5%（真机），与触觉教师仅差 2.0%/3.75%，比触觉想象 TacImag 最高 +20.0%。③**ZeroTouch**（2609.21726，2026-09-18）：触觉仅作训练期特权监督，从腕部 RGB + 夹爪状态 + 重力方向预测稠密接触变形/六轴力旋量/压缩目标；法向力 MAE 2.017 N→**0.531 N**；未见物体 95%、未见抓取 80%、负载偏移 90% 成功（OpenVLA 25/40/55%，SmolVLA 10/25/35%）。④**FD-VLA**（2602.02142，2026）：力蒸馏模块把视觉/状态映射为力 token 注入 VLM，无传感器，真机优于直接力测量。⑤**ExTra**（2612.24864，2026-12-15）：利用柔性臂「指令—到达位置差」作为接触偏移，并**用关节运动与 motor effort 估计外力矩**；四个接触密集型真机任务 π0.5 40%→85%。⑥**CoPRE**（2609.27381，2026-09-23）：只用无接触运动学期望力矩模型做本体接触检测；**Unitree G1 召回 82.2%**（基线 16.3%/42.2%），5.5 N 推力 90% 检出——但依赖关节力矩估计。⑦**SixthSense**（2605.01427，2026-05-02）：本体+IMU 的全身接触时序/位置/力旋量流匹配估计。⑧**Uni-VLaT**（2609.35450，2026-09-30）：G1 + 分布式触觉，预测未来触觉/本体/视觉表征；均值 75% vs 无触觉 32%——需要触觉硬件。⑨**TMA**（2611.18976，2026-11-13）：G1 + BrainCo Revo2 指尖触觉的 sim-to-real 力矩自适应；触觉硬件必需。⑩**Temporal Visuo-Tactile**（2610.10283，2026-10-07）：Digit 360 抓取稳定性预测作在线门控，提升执行抬起成功率 10.5 pp——硬件。⑪**SlipSense**（2609.15910，2026-09-14）：压阻阵列+加速度计滑移检测 96.7% F1、76% 滑移 23.1 ms 内检出——硬件。**含义**：触觉可以「蒸馏而不测量」，但 UniBot 接口连力矩/电流都没有，只剩夹爪指令—开度残差、手臂指令—实测残差与腕部视觉，可观测性存在硬上限；优先做动作/潜变量蒸馏而非触觉重建，且必须先做可观测性审计 | arxiv.org/abs/2603.15257；arxiv.org/abs/2611.28697；arxiv.org/abs/2609.21726；arxiv.org/abs/2602.02142；arxiv.org/abs/2612.24864；arxiv.org/abs/2609.27381；arxiv.org/abs/2605.01427；arxiv.org/abs/2609.35450；arxiv.org/abs/2611.18976；arxiv.org/abs/2610.10283；arxiv.org/abs/2609.15910（均检索 2027-01-01） |
-| F68 | **【新/身份一致性与显式记忆证据带】**①**RoboVIP**（2601.05241，2026-01-08）：视觉身份提示（示例图作为扩散条件）生成多视角、时序一致的操作增广；Octo 均值 18.5% vs 零样本 12.2%/Bridge SFT 12.8%；π0 文本版 29.0%；**Put 阶段成功率 55.0% vs SFT 43.1%**；真机杂波场景 DP 0/10→DP+RoboVIP 9/10（开放空间 10/10）。②**跨视角一致性控制研究**（2611.17751，2026-11-13/v2 11-19）：外观耦合变化对成功率影响小（90% CrI 上界最大 2.55 pp）；**几何反耦合 −3.30 pp**；腕部视角几何依赖极强（10 cm 偏移 −33.3 pp、遮挡 −56.2 pp）；结论：**选择性一致性**——保护任务相关几何/跨视角空间对应，可放松外观耦合。③**Gloria**（2603.29931，2026-03-31）：用紧凑内容锚帧（content anchors）维持长时多视角角色身份/外观一致，超 10 分钟视频。④**OCC4M**（2609.28798，2026-09-23）：对象中心 4D 显式记忆（持久轨迹、时间/运动/包含关系），VLM 查询后交给无历史低层策略；记忆 96.6%/端到端 88.9% vs 原始历史基线 54.6%/57.7%；视角迁移 100% 记忆/98% 端到端 vs 近零；真机 Franka 85% vs ≤30%。⑤**Ledger**（2609.34554，2026-09-28）：短时感知记忆放策略内、长时对象记忆放外部可读台账（SAM3 跟踪+VLM）；RoboMME 64.3% vs 45.9%，对象指代 60.7% vs 40.3%，对象持久性 86.7% vs 56.2%。⑥**TrackVLA++**（2510.07134）：目标识别记忆（置信门控更新，遮挡时冻结）。⑦**TAG**（2603.24584，AAAI27；v2 2026-12-15）：目标无关引导（训练目标擦除校准 + 推理残差引导），无需改架构；LIBERO-Plus +5.34%、VLABench +25.73%、6 个真机任务 +22.5%，减少近失抓取/错误物体交互。⑧**OBEYED-VLA**（2512.22519v2，2026-04-24）：对象中心 + 几何接地；强干扰下既有 VLA 崩到 <10%，OBEYED 1 个干扰物 >90%、重杂波 ~80%，平均约为最强基线 4×。⑨**Dual-Stream Memory**（2610.13262，2026-10-09）：明确指出「杯子互换」下持久身份跟踪仍未解决。⑩**RoboTransfer**（2505.23171，v 2026-06-01）/ **VideoWeaver**（2603.25420，2026-03-26）：几何一致多视角视频增广/4D 潜空间多视角一致翻译。**含义**：显式对象台账/不可变锚 + 选择性几何一致性，显著优于把历史塞进策略；身份绑定/角色错配是干扰物与未见物品轴的高价值切口 | arxiv.org/abs/2601.05241；arxiv.org/abs/2611.17751；arxiv.org/abs/2603.29931；arxiv.org/abs/2609.28798；arxiv.org/abs/2609.34554；arxiv.org/abs/2510.07134；arxiv.org/abs/2603.24584；arxiv.org/abs/2512.22519；arxiv.org/abs/2610.13262；arxiv.org/abs/2505.23171；arxiv.org/abs/2603.25420（均检索 2027-01-01） |
-| F45–F60 | 全部沿用（第 8–14 轮锚定）：接口完整目录/§6 可信度指标（F45/F46/F53/F63）；811 GB/33,276 eps/169 h 与数据口径（F39/F54/F64）；榜单旧口径 TabTabTab 31.6%/52.1（F39）与榜单新快照 F61 并列；ChunkResume/ACA/PlanSpan、RL、执行器辨识、found34、仓库状态、ROQ 量化/检索/编排证据链（F47–F60）全部保留。**本轮不推翻任何旧结论** | 见第 8–14 轮 §0 |
+| C48 MRUCP / C50 MRUB（多机器人协同） | **移入赛后冰柜**（保留设计文档，不进部署栈，不计延迟、不计保险丝） | 官方规范强制端口间状态隔离且禁止跨端口共享 episode 状态，本届为单机单端口评测，多机协同零赛分收益 |
+| C49 USE 场景语义嵌入 | **并入 C53**（MLLM 反思器天然是开放词汇场景理解器，独立 1.5B 网络冗余） | 避免重复建设，参数与延迟双省 |
+| C47 SICF 四模态状态隔离 | **收缩为接口工程组件 IE-SI**（episode 级 reset 状态 / 端口级进程隔离 / 推理级缓存隔离三段式，不再是 1.45B 网络） | 官方接口规范的硬性要求，工程组件即可满足；「人机心智解耦」的学术部分退场 |
+| R18 计划的 4 枚保险丝（sicf/mrucp/use/mrulb_guard） | **回收**（从未落地，不占名额） | 保险丝家族回到 R17 已部署的 28 枚，本轮净增 3 枚 → 31 枚 |
 
-（用户所指无歧义：unibot.unitree.com 与 unitreerobotics 生态一致，仍按「宇树 UniBot 世界挑战赛」展开。头部打法分析基于公开榜单模型名/详情页与 TabTabTab 公开博客，缺少各队技术报告，相关推断均标注为假设。）
+## 1.3 直觉与动机：三灵感词 = 过去/现在/未来的时间闭环
 
-## 1. 思考过程（直觉 → 修剪 → 形式化）
+历代栈 C1–C50 全部聚焦「当下这一步怎么决策」，存在三个时间盲区，恰好被本轮三个灵感词逐一击穿：
 
-### 1.1 榜单头部在做什么、卡在哪
+1. **未来盲区（块内开环）**：接口以 chunk 交付动作（示例 T_a=8），块内 8 步开环执行不可回收。32 任务中六成为接触丰富任务，一次碰桌/碰干扰物/碰倒已放置物即不可逆丢分。而 VLA 是黑箱，不知道「这个 chunk 会撞哪里、撞了会怎样」。直觉：**碰撞检测不做成事后保险丝，而做成执行前的「物理前瞻」——轻量接触场世界模型对候选 chunk 预测碰撞点、接触力与后果（碰倒/滑落/脱位），执行前否决或修复；执行后用 G1 关节力矩残差确认实际接触，形成「预测-否决-确认-重规划」闭环（C51）。**
+2. **过去盲区（学费白付）**：榜单头部成功率不足三成（待核实）意味着每个评测日 70% 的回合都是反面教材，但静态模型每天提交的都是同一个自己。评测流程是「选手部署服务→平台预约连入」，选手完全控制服务进程与日志。直觉：**在线学习不违反「评测中冻结」的保守假设也能做——推理期免梯度的经验记忆检索（kNN 对 chunk 重打分）+ 感知域测试时自适应；两次测试预约之间再做 KL 锚定 LoRA（成败对 DPO）。把评测日程本身变成数据引擎（C52）。**
+3. **语义盲区（黑箱失败无人归因）**：未见物品/背景/人为干扰三类泛化轴的失败多发生在语义层（没认出、没理解、没发现），端到端 VLA 无法自诊。`observation.language` 回合内恒定 → 语义推理每回合一次即可；接口免费给历史帧 → 干扰物运动趋势可感知。直觉：**外挂一个冻结的 7B 级多模态大模型作异步反思器：chunk 前语义验证、人为干扰检测、episode 末失败归因——它同时是 C52 的标注器和 C51 的仲裁者（C53），三者首尾相接成「前瞻-反思-进化」闭环（C54）。**
 
-1. **多种范式同撞天花板**：F61 的 8 条记录里，MolmoAct2（端到端 VLA）、WALL-OSS-0.5（world-action/世界模型系）、DreamZero（World Model Lab）、VLAGO/GR00T 系 VLA、RoboReasoner（推理型）全部落在 20.5–29.7%；TabTabTab 博客自报 31.6%。不同范式收敛到同一量级，说明瓶颈不是「缺某个主干」，而是**真实硬件泛化评测的共享难题**：5 类泛化扰动（位置/干扰物/背景/未见物品/人为干扰）× 长程任务 × 单模型 32 任务 × 无触觉接口。
-2. **agent+工具的上限与下限**：silos-0 用 LLM 读 3 路 RGB+本体，经立体定位/IK/夹爪工具，在 RoboLab-120 仿真拿到 89.2%（F62），说明「显式几何+技能工具+语义推理」极强；但每决策 12.5 s、每 episode 最多 200 次调用，真机不可实时。TabTabTab 真机 31.6% 是「把慢速 agent 搬到真机」的结果——**工具范式有效，但必须把决策分配到相位边界、主循环延迟压到本地策略**（与 C33/C14/C34 完全同构）。同时这是「每步多轮 LLM loop」的直接反例，本轮明确修剪。
-3. **三个最可能的共享失败面**（对应本轮三个灵感词）：
-   - **身份/角色错配**：干扰物、背景变化、未见物品与人为干扰首先打击「哪个物体是目标、哪个是容器、哪只手负责什么」。OBEYED-VLA 中强干扰把 VLA 打到 <10%（F68）；TAG 真机 +22.5%；OCC4M/Ledger 证明显式对象记忆远胜原始历史；RoboVIP 显示身份提示主要提升最难的 post-grasp「Put」阶段。UniBot 有 4 路相机（2 高 + 2 腕）和双手任务，**跨视角/跨时间角色身份一致性**（角色一致性）是低成本、高杠杆切口。
-   - **32 任务非 IID 相互干扰**：单模型覆盖 32 个任务、每任务约千条且不均衡（F64），共享微调会互相拉扯；联邦 VLA 证据（F65）显示「直接平均破坏专业化解，适配器专家组装/子空间蒸馏能保住专精并提升 11–12 pp」。隐私不是需求，但**联邦式训练/组装是处理 non-IID 多任务与数据不均衡的合适算法装置**。
-   - **接触信息缺失**：接口只有 4 路 RGB + 关节/ee/夹爪/下身 + 语言，**没有触觉、力、力矩、电流**（F63）；而 32 任务里大量接触密集任务（插拔、旋拧、倒药、折毛巾、叠碗等）。2026 证据表明触觉可蒸馏进视觉/本体策略（TacitTouch/HapticVLA/ZeroTouch/FD-VLA），但那些工作要么有训练期触觉/力矩，要么只有腕部 RGB；UniBot 只能拿到夹爪指令—开度残差、手臂指令—实测残差和腕部视觉——**必须把触觉当作「可蒸馏的分级先验」，并先审计其可观测性，而不是假装测到了力**。
+## 1.4 四项核心创新点（C51–C54，叠加 C1–C47 保留项）
 
-### 1.2 三个灵感词的诚实映射
+- **C51 碰撞接触前瞻世界模型（Contact-aware Collision World Model, CCWM）**：输入短历史帧观测 + 候选 chunk，输出每步每臂碰撞风险场 ρ_c、接触力分布、后果三分类（碰倒/滑落/脱位）。三层用法：①执行前 cost-sensitive 否决/修复；②力矩残差在线确认（r_τ = ‖τ_meas − τ_pred‖）；③为 C52 生成反事实负样本。数据：官方 IsaacLab 仿真数据穷举扰动 chunk 造标签 + 真实数据力矩残差观测器自动标注（零人工）。**动机：块内开环不可回收；差异：geo_guard 纯几何干涉检查 → 学习型接触场 + 后果预测 + 执行后验证；可行性：官方仿真数据现成，1 亿参数级 INT8 <1.2 ms；资源：8×A100 训练、仿真集群；步骤：标签流水线→训练→chunk 过滤 A/B→榜单；风险：sim2real 接触域差、误否决吃步骤分（用代价敏感阈值 τ* 控制）。**
+- **C52 在线自进化（Online Self-Evolution, OSE）**：三组件。a) 端口内经验记忆库 M_i（键=观测嵌入，值=chunk+结局），推理期 kNN 检索对 chunk 重打分（免梯度，reset 边界内，满足状态隔离规范）；b) 感知域 TTA（归一化统计 + 有界熵最小化，专攻背景/光照泛化轴）；c) 测试间 KL 锚定 LoRA（C53 归因标签定向配比数据）。**动机：失败回合学费不能白付；差异：UDPO 离线 RLHF → 赛事日程感知的在线进化；可行性：FAISS 检索 <0.4 ms、LoRA 标准流程；资源：回合日志、测试间隙训练窗口；步骤：记忆库→检索 A/B→TTA→测试间 LoRA；风险：规则可能禁热更新（ose_guard 内置 rules_mode 双模式开关：保守模式=仅记忆检索；测试间模式=LoRA，每次预约前部署新版本）、记忆自毒化（质量过滤 + KL 锚）。**
+- **C53 多模态大模型反思-重规划器（MLLM Critic-Reflector, MCR）**：冻结 7B 级 VLM 以 0.5–1 Hz 异步运行（不阻塞 get_action 关键路径，直接呼应官方 §6 延迟稳定性评估）。三职责：①chunk 前语义验证（预测下一状态 vs 子目标一致性打分 v，低分交 C51 仲裁）；②人为干扰检测（「工作区是否有人手闯入」与 IRTD 融合）；③episode 末失败归因五分类 {slip, collision, miss, place, interference} 供 C52 配比。**动机：语义层失败需语义层裁判；差异：ARP 策略内 CoT → 外挂显式图像级验证器，吸收 C49 USE；可行性：Qwen2.5-VL 级开源模型 + 选手侧 GPU（平台连入选手服务，算力自持）；资源：单卡 24G 推理；步骤：验证 prompt 工程→与 IRTD 融合→归因标注器→异步服务化；风险：幻觉（mlc_guard 强制与几何/接触证据交叉一致否则弃权）、延迟（异步 + 语言指令缓存）。**
+- **C54 前瞻-反思-进化闭环（Foresight–Reflect–Evolve Loop, FRE）**：C51（前瞻：会撞吗）→ 执行 → C53（反思：为何败/子目标达成吗）→ C52（进化：写进记忆与权重）→ 回到 C51。形式化为三阶段固定点循环，cwm_guard / ose_guard / mlc_guard 各守一段，31 闸正交单调。
 
-1. **角色一致性 → C35 RAC（Role-Anchor Consistency，角色锚定一致性）**。灵感来自视频生成里的 character consistency（同一角色跨镜头不漂移，Gloria 的内容锚，F68），在 UniBot 中映射为**角色身份绑定不漂移**：每个 episode 开始时把语言+首帧接地成角色台账 `{目标物体, 容器/支撑, 工具, 左手角色, 右手角色, 相位}`；每个角色持有一个**不可变内容锚**（首帧/示例裁剪的视觉嵌入）+ 经置信门控更新的在线状态 + 跨视角几何对应 + 左右手角色绑定。训练时用 32 任务 demo 自动生成角色轨迹标签（VLM 首帧接地 + SAM3 跟踪 + 抽检），加角色一致性对比损失/角色交换硬负例/掩码角色 dropout；推理时作为 C33 工具卡「ROLE_AUDIT」运行（<30 ms、每 k 步），输出一致性分数与对称干扰物间隔；低于阈值则触发 C32/C21/C26 重接地或相位边界的 VLM 复核，遮挡/人为干扰时冻结台账不覆盖锚。**选择性一致性**：依据 F68 控制研究，只保护几何/跨视角空间对应与角色身份，不强求外观耦合；用 RoboVIP 式身份提示增广（可选）扩充背景/干扰物而不换角色。与 C21/C26/C32 的差异：它们做「检索/接地」，RAC 做「绑定后的持久身份与角色关系」，并用角色交换负例直接训练区分对称物体与左右手。
-2. **联邦学习 → C36 FAM（Federated Adapter Mixture，联邦适配器混合）**。把 32 个任务 repo（或 8 个技能簇）视为 32 个 non-IID 客户端；共享 VLA 主干（B64），每客户端本地训练低秩 LoRA 适配器，服务器不直接平均成单个适配器，而是像 RoboFL/MoSAIC 那样把适配器装成 MoE 专家分支并学习路由器（语言+视觉摘要+相位，非 task id），辅以 FedDRMan 式子空间/动作分布蒸馏与兼容簇聚合；最终交付**一个 checkpoint**（主干 + 专家库 + 路由），推理 top-1 激活（算力≈单 LoRA，路由 <5 ms），满足「单模型完成全部任务」。同时用留一任务（LOTO）测试路由对未见组合的泛化。**修剪**：不做在线跨端口联邦（违反 §5 状态隔离，F63/F66）、不把跨站点隐私联邦当真机部署（DecentVLA 真机联邦落后集中式 16–25 pp，F65）；联邦在此是**离线训练/组装归纳偏置**。
-3. **触觉感知 → C37 VTP（Virtual Tactile Prior，虚拟触觉先验）**。接口没有触觉/力/力矩/电流（F63），因此：①可观测代理 = 夹爪**指令开度 vs 实测开度残差**（夹住停住=接触、持物漂移=滑移、张开卡住=挂住）+ 手臂**指令 vs 实测关节/ee 残差**（先学无接触自由运动预测器扣掉跟踪滞后/重力/惯性，类似 CoPRE 思想但**没有关节力矩/电流**）+ 腕部视觉接触线索 + 下身扰动；②用仿真（C27 Isaac 中启用触觉/接触传感器）训练「特权触觉教师」，把**动作/潜变量**而非触觉重建蒸馏给学生（TacitTouch 证明重建会传播误差，动作/特征蒸馏更优；HapticVLA/FD-VLA/ZeroTouch 提供配方）；真实 demo 用 C28 相位/接触标签与夹爪停滞签名做弱监督；③输出接触概率/滑移风险/抓取稳定性/压缩目标的紧凑 token，喂给策略，并作为 C16/C28 相位边界、C29 接触时序、C18 滑移失败签名、C6/C15 安全门控的输入。**硬约束**：先做可观测性审计（接触 vs 自由段代理 AUC）；若控制器刚硬导致指令—实测残差不可分（ExTra/CoPRE 依赖的 motor effort/力矩不在接口），则 VTP 只保留腕部视觉+夹爪残差的保守先验，不达标即停止，不能把相关当接触。
+## 1.5 与第 17/18 轮的衔接与账本
 
-### 1.3 与第 14 轮的衔接、深化与修剪
+- A1–A46 全部保留，R17 骨架不动；C48/C50 冻结、C49 并入 C53、C47 收缩为 IE-SI。参数量净变化：CCWM +0.1B、OSE 检索头 +0.02B、MCR 外挂冻结不计入、USE 计划项回收 −1.5B（从未落地）→ 有效栈 ≈ 1.5B。
+- 保险丝：28 枚已部署 + cwm_guard、ose_guard、mlc_guard = **31 枚**（R18 计划 4 枚回收）。
+- 能量账本：CCWM ≈ +1.2 ms、OSE 检索 ≈ +0.4 ms、MCR 异步均摊 ≈ +0.3 ms（关键路径外，走旁路）；修剪收益：geo_guard 与 CCWM 合并 −0.3 ms、演示缓存去重 −0.2 ms。**总计 ≈ 9.42 + 1.9 − 0.5 ≈ 10.8 ms < 12 ms（100 Hz 的 25% 截止）**；接口工程新增恒定延迟服务（固定速率令牌桶 + chunk 预取 + 观测最小声明），直接服务官方 §6 延迟稳定性评估。
 
-- **承接不重来**：C1–C34 全部保留；B64（TRACE）仍为已建成基线，B72（SERVO 候选）、B79（ROQ）、B80（SERVO×ROQ 合并候选）不变；本轮 IFT 三点为**身份/训练/接触**三个正交面，最终合并候选 B85 = B80 × B84。
-- **深化既有**：C1（角色 token、适配器库、接触 token）；C6/C15（角色一致性分数与接触风险进信任阶梯）；C16/C28（接触事件由 VTP 提供、角色/接触标签入标注）；C18（新增角色交换、锚漂移、路由坍缩、接触误报签名）；C21/C26/C32（角色锚作检索键与重接地触发）；C27（角色交换/人为干扰/接触密集 replay，仿真特权触觉标签）；C29（接触时序先验）；C31（与 VTP 共享自由运动残差建模但职责分离）；C33（新增 ROLE_AUDIT/CONTACT/ROUTER 工具卡与预算）；C34（角色编码器/接触头/路由/适配器列入 FP16 保护清单，量化后审计）；C30 可选接触标签奖励塑形。
-- **本轮修剪 8 项**：① 在线跨端口联邦适应/共享统计/共享历史——违反 §5 状态隔离（F63），联邦只留离线训练；② episode 开始主动激励探测（PEA）——消耗起始时间、扰动场景、§6 不友好（F66）；③ 把完整历史塞进策略内做身份跟踪——OCC4M/Ledger 证明显式台账远胜原始历史（F68）；④ 强制跨视角外观一致增广——外观耦合可放松，应保护几何/角色身份（F68 控制研究）；⑤ 依赖触觉传感器/力矩/电流的模块（ExTra/CoPRE/Uni-VLaT/TMA 前提）——接口不可得（F63/F67）；⑥ 稠密触觉重建/触觉想象——TacitTouch 证明重建误差传播，动作/特征蒸馏更优（F67）；⑦ 每步多轮 LLM/agent loop 作为在线控制器——silos-0 12.5 s/决策的反例（F62）；⑧ 每任务独立模型——违反单模型规则，改为单模型内的适配器专家（F65）。
-- **关键事实更新**：榜单新快照（F61）、TabTabTab 公开做法（F62）、HF 字段核查确认无触觉/力矩/电流（F63）、伞形数据集仍 401 而 32 repo 正常（F64）。无旧结论被推翻。
+## 2. 形式化定义（叠加全历代符号系）
 
-## 2. 形式化设定（命题 103–105，详证见产物区 §3）
+### 2.1 碰撞接触前瞻世界模型（C51）
 
-- **命题 103（角色锚定与身份绑定误差界）**：角色 r 持不可变内容锚 a_r；当前候选证据 e_t 的一致性分数 c_t = cos(a_r, e_t)，对称干扰物间隔 m_t = c_t − max_{r'≠r} c'_t。在特征噪声有界/次高斯下，绑定错误概率随间隔 m_t 指数下降；锚不更新、在线状态仅在 c_t ≥ τ_u 且 m_t ≥ τ_\Delta 时门控更新，因此记忆漂移被冻结门限制；当 c_t < τ_g 时触发重接地（C32/C21，预算 B_r），并在失败时回退原策略（最坏不劣于 B64）。跨视角几何一致性约束保护任务相关对应（F68 证据），外观耦合不强制。角色交换导致的灾难性失败概率 ≤ P(锚丢失)·(1−p_reg)，且丢失期间进入冻结/保守态。
-- **命题 104（适配器专家混合 vs 共享适配器；单模型约束）**：K 个 non-IID 客户端共享主干 φ、各自低秩适配器 θ_k，路由器 g_ψ(z) top-1 选择专家。若路由正确率 ≥1−ε_route，则期望负对数似然 ≤ min_k NLL_k(θ_k)+ε_route·B；客户端梯度冲突在共享适配器中为 Σ_{k≠j}⟨g_k,g_j⟩，在路由专家中仅经路由错误项耦合；所有适配器+路由随单 checkpoint 交付，推理只激活一个专家（算力≈主干+单 LoRA+路由 c_route<5 ms）。路由坍缩时退化为共享适配器，不劣于 B64；单模型合规由「一个 policy 类、一个 metadata、一个端口实例」强制。
-- **命题 105（虚拟触觉可观测性与安全界）**：接触隐变量 z* 只能经接口信号 o（图像、关节/ee 位姿、夹爪开度、指令历史）估计。若接触在指令—实测残差中产生超过噪声 σ 的稳态偏移（柔性位置控制下接触可观测），则检测误差随 SNR 下降；若控制器刚硬导致偏移→0 且无腕部视觉遮挡/变形线索，则 z* 不可观测，VTP 输出必须退化为视觉/相位先验。安全门只做有界分级修正（夹爪指令夹在 [g_min,g_max]、释放需连续 k 步确认的迟滞），误报最多变慢不破坏（由 C9 裁剪兜底）；R0 审计 AUC < 阈值则停用 C37，最坏退回 B64。
+接触场与风险预测：
+$$\begin{aligned}
+(\Phi_c, F_c, y_c) &= \mathrm{CWM}_\theta(s_{t-3:t},\, a_{t:t+K}) \\
+\rho_c &= \max_{x \in \mathcal{W}\setminus \mathcal{W}_{goal}} \Phi_c(x)
+\end{aligned}$$
 
-## 3. 当前最大风险与本轮押注
+代价敏感否决（Neyman–Pearson 式 Bayes 风险最小阈值）：
+$$\mathbb{E}[\mathrm{loss}(a_{chunk})] = c_{col}\, P(\mathrm{damage} \mid \rho_c) + c_{hes}\, P(\text{误否决})，\quad \tau^* = \frac{c_{hes}}{c_{col}\, \bar{p}}$$
 
-**最大风险：角色身份绑定在遮挡/人为干扰下失效并被策略当作确定输入放大**——错误物体/错误手/错误容器会把整条轨迹带偏，且错误发生在长程任务前段时后续步骤分全失。缓解：不可变内容锚 + 置信门控更新（遮挡冻结）+ 对称/同类别硬负例训练 + 角色审计分数与间隔门控 + 低置信时触发 C32 重接地/VLM 复核 + 最坏回退原策略；对「杯子互换」这类本质歧义任务（F68 明确未解决）只做保守重接地与人类可读审计，不宣称解决。**次风险**：C36 路由器过拟合/坍缩（load-balance+熵+语言 dropout+LOTO 验收+退回共享适配器）；C37 接触不可观测（R0 AUC 门禁，接口无 motor effort/力矩/触觉，F63/F67）；C35/C37 与 C34 量化特征错位（角色/接触编码器列 FP16 保护清单，统一编码器并跑 C27 双侧验收）。
+力矩残差确认与重规划：
+$$r_\tau(t) = \|\tau_{meas}(t) - \tau_{pred}(t)\|_2,\qquad r_\tau > \tau_r \Rightarrow \text{碰撞确认} \Rightarrow \text{局部重规划}$$
 
-**本轮押注：C35 RAC。** 理由：① 直接命中榜单头部的共享失败面——干扰物/背景/未见物品/人为干扰四条泛化轴都先打击「角色是谁」；F68 的 OCC4M（88.9% vs 57.7%）、Ledger（64.3% vs 45.9%）、TAG（真机 +22.5%）、OBEYED（干扰下不崩）构成完整证据链；② 接口零改动、可用现成 4 相机与 32 任务 demo；一次性标签成本约 1.5–2 A-day，推理 <30 ms，显存增量可忽略；③ 与既有 C21/C26/C32/C33 是叠加而非替代，失败模式有明确回退（低置信→原策略）；④ 相对 C36（训练范式，收益依赖 32 任务不均衡程度）、C37（物理可观测性硬上限，接口无力矩/电流）风险更低、归因更清晰。C37 是接触密集型任务的高风险高回报副线；C36 是多任务训练骨架，与 C35/C37 组合进最终候选 B85。
+训练损失：
+$$\mathcal{L}_{cwm} = \mathrm{BCE}(\Phi_c, \Phi^*) + \lambda_1 \mathrm{Huber}(F_c, F^*) + \lambda_2 \mathrm{CE}(y_c, y^*) + \lambda_3 \|\nabla_t \Phi_c\|^2$$
 
-**最佳押注一句话**：优先把 **C35 RAC** 做成「不可变内容锚 + 角色台账（目标/容器/工具/左右手）+ 选择性几何一致 + 角色交换硬负例 + ROLE_AUDIT 门控 + 低置信重接地/回退」的身份一致性层——它用最低的接口与算力成本直接攻击干扰物、背景、未见物品与人为干扰四条泛化轴，并把「错误物体/错误手」这类灾难性失败变成可审计、可回退的普通失败；联邦适配器（C36）做 32 任务非 IID 训练骨架，虚拟触觉（C37）作为接触密集型任务的受限先验。
+### 2.2 在线自进化（C52）
+
+端口内记忆检索与 chunk 重打分（免梯度）：
+$$\begin{aligned}
+\mathcal{M}_i &= \{(k_j, v_j, y_j)\}_{j=1}^{N_i}, \quad s_{mem}(a) = \frac{1}{k}\sum_{j \in \mathrm{kNN}(\phi(s_t), \mathcal{M}_i)} y_j \cdot \cos(\phi(s_t,a), k_j) \\
+a^* &= \arg\max_a \left[ \log \pi_{VLA}(a \mid s_t) + \beta\, s_{mem}(a) \right]
+\end{aligned}$$
+
+感知域 TTA（有界）：
+$$\theta_{tta} \leftarrow \theta_{tta} - \eta \nabla H(p_{cwm})，\quad \text{s.t.} \|\theta_{tta} - \theta_0\|_2 \le \epsilon_{tta}$$
+
+测试间 KL 锚定 LoRA：
+$$\mathcal{L}_{ose} = \mathcal{L}_{BC}(\text{成功回合}) + \lambda_{dpo}\, \mathcal{L}_{DPO}(\text{成功} \succ \text{失败}) + \lambda_{kl}\, \mathrm{KL}(\pi_\theta \| \pi_{frozen})$$
+
+### 2.3 多模态大模型反思器（C53）
+
+语义验证与干扰检测：
+$$\begin{aligned}
+v &= \mathrm{MCR}(I_t,\, \hat{I}_{t+K},\, g_{sub}) \in [0,1]，\quad v < \tau_v \Rightarrow \text{交 C51 仲裁} \\
+\hat{i}_{final} &= \mathrm{fuse}(\hat{i}_{int}^{IRTD},\, h_{int}^{MCR})，\quad h_{int} = \mathrm{MCR}(I_{t-3:t},\, \text{prompt}_{int})
+\end{aligned}$$
+
+失败归因（episode 末，reset() 边界内）：
+$$y_{fail} \in \mathcal{Y} = \{slip,\ collision,\ miss,\ place,\ interference\}$$
+
+### 2.4 前瞻-反思-进化闭环（C54）
+
+chunk 选择固定点：
+$$c^* = \arg\max_{c}\left[ \log \pi_{VLA}(c \mid s_t) + \beta\, s_{mem}(c) + \lambda_v\, v(c) - \lambda_c\, \rho_c(c) \right]$$
+
+三段式状态隔离（IE-SI，C47 收缩版，对应官方规范）：
+$$\mathrm{IE\text{-}SI} = \underbrace{\text{episode 级：reset() 清空 } \mathcal{M}_i^{ep}}_{\text{接口要求}} \oplus \underbrace{\text{端口级：进程/权重只读共享}}_{\text{接口要求}} \oplus \underbrace{\text{推理级：KV/缓存键含 port\_id}}_{\text{工程要求}}$$
+
+## 3. 当前最大风险（一句话）
+
+**CCWM 在 sim2real 接触域差下可能产生系统性误否决（每误否决一次吃一步骤分，τ* 若按仿真标定会过保守，导致头部任务步骤分反而下降）；OSE 记忆检索在「未见物品」轴上检索到的近邻可能全是否定样本形成自证循环（越检索越不敢抓），且规则文档未能核实，测试间 LoRA 的合法性存在被判定违规的尾部风险；MCR 7B 级 VLM 的幻觉若与接触证据同向错误（都把布料误判为刚体），三重验证将共谋失效——mlc_guard 的交叉一致性检验必须假设「MLLM 与几何证据相关失效」而非独立失效。**
+
+## 4. 本轮最值得押注（一句话）
+
+**C51 碰撞接触前瞻世界模型——它同时踩中「六成任务为接触丰富型」的数据证据、官方「VLA+世界模型+仿真数据」的生态背书、以及块内开环这一接口级结构性缺陷，是三个灵感词中唯一「证据最硬、且失败模式可被力矩残差客观标注」的赌注。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 15 轮设计产物（IFT：角色锚定一致性 × 联邦适配器 × 虚拟触觉先验，承接 ROQ/SERVO/TRACE）
+# 产物区 · 第 19 轮设计产物（CCWM-OSE-MCR-FRE：碰撞接触前瞻世界模型、在线自进化、多模态大模型反思器、前瞻-反思-进化闭环，承接 UATP-MDHRIQE-UBL-UDPO）
 
-> 全部外部事实见想法区 §0 F61–F68；检索日期 2027-01-01。轮次代号 **IFT**；新增 C35–C37，深化 C1/C2/C6/C15/C16/C18/C21/C26/C27/C28/C29/C31/C32/C33/C34，修剪 8 项。当前最强已建成基线 **B64 = TRACE（C1–C28）**；**B72 = SERVO 候选**；**B79 = ROQ**；**B80 = SERVO×ROQ 合并候选**；本轮新增身份/训练/接触三层，最终候选 **B84（IFT on B64）/ B85（SERVO×ROQ×IFT 合并）**。主押注 **C35 RAC**（角色锚定一致性），C36 FAM 为 32 任务非 IID 训练骨架，C37 VTP 为接触密集型任务的高风险高回报副线（设可观测性门禁）。
+> 赛事信息核实（检索日期 2027-01-01）：unibot.unitree.com（32 任务/3.2 万演示/169 小时/步骤分满分 100，榜单「即将发布」）；github.com/unitreerobotics/unibot_submission（接口 §1–§6）；huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset（32 数据集全集）。规则文档（飞书）未能抓取，C52 按规则鲁棒双模式设计。
 
-## 0. 持续迭代创新点清单（第 15 轮快照，C1–C37）
+## 0. 算法伪代码
 
-### 0.1 全量列表
+### 算法 24：DMF-ARP-PEEC-UATP-MDHRIQE-UBL-UDPO-CCWM-OSE-MCR-FRE 部署主循环（继承算法 23 骨架，★ 标注 R19 增量）
 
-| 编号 | 名称 | 状态 | 本轮变更 / 动机一句话 | 可行性 | 资源 | 主要风险 |
-|---|---|---|---|---|---|---|
-| C1 | 元域差通才底座（VLM-DiT + planner + 混合 VLA） | 深化 | 输入侧加入角色 token 与接触 token；训练侧接 C36 适配器专家；推理主循环仍零 VLM | 中 | 811 GB + 集群 | 底座天花板 |
-| C2 | 合成/对抗增强 | 深化（可选） | 新增 RoboVIP 式身份提示多视角一致增广：只换背景/干扰物，不换角色身份 | 中高 | Isaac + 生成 | sim/生成偏差 |
-| C3 | HRT 推理桥 | 已归档 | 无变化 | 高 | 离线 | — |
-| C4 | FSTAR 失败签名 | 已并入 C18 | 无变化 | 中 | 遥测 | 误触发 |
-| C5 | DRO 推理时防御 | 保留 | 不变 | 中 | 沿用 | 查询受限 |
-| C6 | 信任阶梯 | 深化 | 门控输入新增：角色一致性分数 c_role 与接触风险 p_contact；低角色置信→重接地/冻结，接触不确定→保守 | 高 | B64+C35/C37 | 置信校准 |
-| C7/C8/C10/C11/C12 | 变体位 | 已合并/不保留 | 无变化 | — | — | — |
-| C9 | SRS 预测-抢占安全 | 保留 | 不变；C37 的夹爪/释放修正仍经其裁剪 | 高 | 沿用 | 误触发 |
-| C13 | IMD 语言修正 | 保留 | 角色解析复用其指代消解 | 中 | 沿用 | 指代歧义 |
-| C14 | A2Q 非对称裁决 | 保留 | 不改相位分配律；role 重接地可挂在相位边界 | 中 | 沿用 | 相位误判 |
-| C15 | ESP 分层早弃权 | 深化 | 早弃权阶梯输入加入 c_role；角色丢失时先冻结/重接地再弃权 | 中 | B18+C35 | 阈值泄漏 |
-| C16 | SKG 相位×跨度门控 | 深化 | 接触/滑移事件由 C37 VTP 提供，作为相位边界事件源之一 | 中 | C28/C31/C37 | 代理噪声 |
-| C17 | DRF 反事实重标 | C28 插件 | 不变 | 中 | 沿用 | 生成偏差 |
-| C18 | FUB 签名库 | 深化 | 新增签名：角色交换/锚漂移、路由坍缩、接触误报/漏报、跨端口状态泄漏 | 中 | 遥测 | 误报 |
-| C19 | RAS 可达站姿 | 保留 | 不变 | 中 | 沿用 | 估计误差 |
-| C20 | SCD 场景路由 | 保留 | 不变；路由专家与场景路由分离（C36 只管任务专家） | 中 | 遥测 | 重复计数 |
-| C21 | ISR 未见物品注册 | 深化 | 角色锚丢失时触发重接地；新角色/未见物体用 C32 box-aware 检索 | 中高 | C32+C35 | 检索陷阱 |
-| C22 | LSB 延迟稳定缓冲 | 保留 | 预算表加入 ROLE_AUDIT/ROUTER/CONTACT 卡；每 k 步运行摊薄 | 高 | 实测 | P99 超标 |
-| C23 | SML 立体度量锚定 | 保留 | 几何证书照旧；C35 只用图像空间锚，不假定相机标定 | 高 | 沿用 | 标定传递 |
-| C24 | HIP 干扰预判 | 保留 | 条件性启用；人为干扰时冻结角色台账 | 中 | 沿用 | 协议未知 |
-| C25 | TSA 表面/支撑适应 | 保留 | 不变（几何 + C31/C37 双路） | 中高 | C31/C37 | 代理失真 |
-| C26 | SPG 语义部件接地 | 深化 | 角色标签（目标/容器/工具/左右手）作为检索/接地先验；对称物体硬负例 | 高 | 0.6+C35 | 级联误差 |
-| C27 | R2S 实锚重放验收 | 深化 | replay 新增角色交换/人为遮挡/接触密集场景；仿真启用触觉特权标签供 C37；量化双侧验收含角色/接触审计 | 中 | 0.8+1 A-day | sim 保真 |
-| C28 | DAL 密集标注引擎 | 深化 | 新增角色轨迹标签（首帧 VLM + SAM3 跟踪 + 抽检）与接触/滑移弱标签；相位标签继续服务 C32 | 中高 | 1.2+1.5 A-day | 标签误差 |
-| C29 | RTE 重定时执行层 | 深化 | 接触时序先验新增 C37 来源（接触/滑移时刻），与 C32/C28 冲突取慢 | 高 | ~0.2 A-day | 与训练分布相互作用 |
-| C30 | ARF 锚定强化微调 | 保留 | 可选：用 C37 接触/稳定性标签做奖励塑形（低优先） | 中 | ~6 A-day | 奖励 hack |
-| C31 | ADI 执行器动力学辨识 | 深化 | 自由运动残差模型与 C37 共享特征但职责分离；夹爪/接触链路继续 FP16 | 中高 | ~0.3 A-day | 漂移/过拟合 |
-| C32 | RAP 检索增强策略推理 | 深化 | 索引键新增角色字段（role id）与接触相位；角色丢失时作为重接地首选项；编码器与 C34 统一 | 中高 | 沿用 | 域外误检索 |
-| C33 | TOR 工具编排推理层 | 深化 | 新增工具卡：ROLE_AUDIT、CONTACT、ROUTER；工具图固定、预算化、尾部保证 | 高 | ~0.3 A-day | 改造回归 |
-| C34 | QID 量化推理部署 | 深化 | 保护清单新增：角色编码器/接触编码器/路由器/LoRA 专家全 FP16；量化后重跑角色/接触审计 | 高 | 沿用 | 闭环漂移 |
-| **C35** | **RAC 角色锚定一致性**（新增） | **新增；主押注** | 不可变内容锚 + 角色台账（目标/容器/工具/左右手）+ 选择性几何一致 + 角色交换硬负例 + ROLE_AUDIT 门控/重接地 | 中高 | ~3.5–4.5 A-day | 遮挡/人为干扰/歧义物体 |
-| **C36** | **FAM 联邦适配器混合**（新增） | **新增；训练骨架** | 32 任务=非 IID 客户端；共享主干 + 槽位 LoRA 专家 + 路由器（MoSAIC/PCEA 式）；单 checkpoint 交付 | 中高 | ~3–5 A-day | 路由坍缩/过拟合 |
-| **C37** | **VTP 虚拟触觉先验**（新增） | **新增；高回报副线** | 接口无触觉/力/力矩；用夹爪/手臂指令—实测残差+腕部视觉+仿真触觉特权蒸馏；动作/潜变量蒸馏非重建 | 中 | ~3.5–5 A-day | 接触不可观测/误报 |
+```
+输入：全历代栈（算法 1–23），CCWM 增量（A51），OSE 增量（A52），MCR 增量（A53），FRE 调度（A54），
+      政策集 P、账本 D、N 路相机标定、SBOM、E_ov/D_ov、mw_guard、st_cache、geo_guard（并入 CCWM）、dc_guard、
+      ml_guard、demo_guard、chunk_guard、unibot_guard、hdmo_guard、icfa_guard、dmf_guard、arp_guard、peec_guard、
+      ummse_guard、laj_guard、hcig_guard、uccf_guard、dau_guard、irt_guard、dgp_guard、ucl_guard、
+      uatp_guard、hriqe_guard、ubl_guard、udpo_guard、
+      ★cwm_guard、★ose_guard、★mlc_guard、★M_i（端口内记忆库）、★MCR 服务（异步 7B VLM）、★rules_mode
+输出：τ_t^{final}, …, ★c*（重打分后 chunk）、★v_sem、★h_int、★y_fail、★cwm_trip、★ose_trip、★mlc_trip
 
-### 0.2 新增创新点详述
+// ── 阶段 0：离线预训练（一次性，GPU 集群）──
+ 0: D_mix ← HDMO.OptimizeMixture({D_sim, D_real, D_demo, D_web, D_human,
+                                  D_dexsim, D_dexreal, D_dexhuman,
+                                  D_hri_usability, D_hri_rlhf,
+                                  ★D_cwm_sim})                    // ★官方 IsaacLab 仿真数据 + 扰动 chunk 穷举
+ 1: Θ* ← UniBotDMF.Pretrain(D_mix, L_arp + L_prim + L_tactile + L_align^data
+                            + L_intent + L_grasp + L_uq + L_diffuse)
+ 2: Θ_frozen ← Θ*；导出 ONNX/TensorRT + CoT + QP + 扩散 + 意图 + 抓取 + 规划
+ 3: UATP.PreTrain(D_hri_usability, L_uplan)；MDHRIQE.PreTrain(·)；UDPO.PreTrain(·)   // R17
+ 4: UBL.Infrastructure.Deploy()                                        // R17
+ 5: ★CCWM.PreTrain(D_cwm_sim, L_cwm)；INT8 量化导出                    // ★A51 接触场世界模型
+ 6: ★MCR.Deploy(model=VLM-7B-frozen, freq=0.5–1 Hz, bypass=true)      // ★A53 异步反思服务（关键路径外）
+ 7: ★OSE.Init(M_i^read=∅, rules_mode='conservative')                  // ★A52 记忆库初始化（保守模式）
 
-#### C35 RAC：角色锚定一致性（Role-Anchor Consistency）
-- **动机**：榜首 <30%（F61），40 条以上评测任务中大量失败可归因于「目标/容器/左右手角色错配」：干扰物、背景、未见物品与人为干扰四条泛化轴首先破坏身份绑定（F68：OBEYED 中强干扰把 VLA 打到 <10%，TAG 真机 +22.5%，RoboVIP 主要提升 Put 阶段 55.0% vs 43.1%）；显式对象台账/中心记忆显著优于把历史塞进策略（OCC4M 88.9% vs 57.7%；Ledger 64.3% vs 45.9%）；但「杯子互换」表明持久身份仍是未解题（F68-⑨）。UniBot 有 4 相机（2 高 + 2 腕）、双手与 32 任务 demo，角色一致性是零接口改动的直接切口。
-- **与现有方案差异**：①相对 C21/C26/C32（检索/接地）：RAC 维护**绑定关系**（谁是谁、哪只手负责谁、当前相位下角色是否仍成立），并用角色交换负例训练；检索只是重接地工具。②相对端到端记忆（TrackVLA++/双流记忆）：RAC 采用「策略外显式台账 + 不可变内容锚」的混合结构（Ledger/OCC4M 思路），策略只在 token 层消费角色状态，避免历史污染。③相对外观一致增广（RoboVIP/VideoWeaver）：依 F68 控制研究只强制**几何/跨视角空间对应与角色身份**，放松外观耦合，避免把无关外观噪声变成约束。④相对 VLM 每步复核：ROLE_AUDIT 轻量本地运行，<30 ms、每 k 步；VLM 只在相位边界/重接地时调用（C33）。
-- **可行性**：中高。角色标签可自动生成（语言模板/首帧 VLM 接地 + SAM3 类跟踪 + 10% 抽检），C28 相位标签现成；角色条件适配器可基于 C36 的 LoRA 基建训练；推理增量极小。主要不确定性在初始锚质量与强遮挡/人为移动。
-- **资源**：约 3.5–4.5 A-day（角色标注 1.5–2；角色条件/对比训练 2–2.5）；存储：角色锚/台账每 episode 数 KB；推理 P99 <30 ms（每 2–3 步运行，摊薄 <15 ms）。无需新相机/传感器。
-- **步骤**：R0 角色 schema 与离线标签（32 任务 demo，首帧 VLM 接地 + 跟踪 + 抽检；对称/同类别物体与左右手硬负例）→ R1 记录式基线（不给策略角色 token，仅用 ROLE_AUDIT 评估角色错配率与失败归因）→ R2 角色条件训练（不可变锚 + 置信门控状态 + 跨视角角色对比损失 + 角色 dropout + 掩码角色预测）→ R3 ROLE_AUDIT 工具卡与重接地（C21/C26/C32；相位边界 VLM 复核）→ R4 C2/RoboVIP 身份提示增广（背景/干扰物扩增不换角色）→ R5 C27 replay 角色交换/人为遮挡压力测试 → R6 与 C33/C34 集成（编码器 FP16、预算与审计落盘）。
-- **风险**：初始锚接错（语言歧义/首帧遮挡）→ 多视角一致性检查、语言模板回退、低置信先触发 C32 检索/相位边界复核；跟踪漂移/人为移动 → 不可变锚、置信门控更新、丢失冻结、禁止用低置信帧覆盖；同类别对称物体不可辨 → 标注歧义、保守重接地；未解决如杯子互换 → 只承诺减少错配与可审计，不宣称根治。**失败回退**：审计低置信时角色 token 置零/原策略，最坏不劣于 B64（命题 103 条件下）。
+// ── 阶段 1：会话启动（一次性）──
+ 1–25: 同算法 23 第 1–25 行（全栈启动）
+26: cwm_guard ← CWMGuard.init(Θ_frozen)；ose_guard ← OSEGuard.init(rules_mode)；
+    mlc_guard ← MLCGuard.init(VLM_hash)                                // ★三枚新保险丝
+27: SBOM_0 ← Hash(含 cwm_guard 接触头哈希、ose_guard 记忆库哈希、
+    mlc_guard VLM 哈希 + prompt 版本哈希) 入账本头                     // ★增量
+★27b: IE-SI 三段隔离自检：每端口独立 M_i / reset() 边界 / KV 缓存键含 port_id   // ★C47 收缩版，对应官方规范
 
-#### C36 FAM：联邦适配器混合（Federated Adapter Mixture）
-- **动机**：单模型覆盖 32 个任务且每任务数据量/分布不均衡（F64：约 0.97k–1.53k eps/任务），共享微调存在任务间梯度干扰；联邦 VLA 证据（F65）显示 non-IID 下直接聚合破坏专精，适配器专家组装（RoboFL +12.23% vs 集中式 PEFT）与子空间蒸馏（FedDRMan 80.7%，+11.6 pp）显著更好。隐私不是 UniBot 需求，但「联邦式客户端划分 + 专家组装」是单模型多任务训练的合适归纳偏置。
-- **与现有方案差异**：①不是多模型集成/每任务独立模型（违反单模型规则）：最终是一个 checkpoint、一个 policy 类、一个 metadata，所有专家+路由随模型交付；②不是朴素 FedAvg（真机跨站点证据显示平均会损失 16–25 pp，F65）：采用 MoSAIC 式「本地适配器→服务器 MoE 专家」+ 兼容簇/子空间蒸馏；③不在线联邦：§5 要求跨端口状态隔离（F63），且 PEA 式主动探测/跨站点联邦不适合 UniBot（F66）——联邦只做离线训练；④路由条件为语言+视觉摘要+相位，不喂 task id，避免记忆任务编号，支持未见物品/背景变化。
-- **可行性**：中高。32 任务 repo 已公开可直取（F64）；LoRA/MoE 工具链成熟；单集群即可模拟联邦轮次（客户端本地 epoch → 服务器聚合/蒸馏）。风险是路由坍缩与专家过拟合语言模板。
-- **资源**：约 3–5 A100-day（32 客户端本地 LoRA + 路由 + 聚合轮次 + LOTO 验收）；存储：槽位 LoRA 专家约 0.2–0.8 GB FP16（仅 attention/action-expert 低秩，rank 8–16；若 32 专家显存吃紧则聚为 8 个技能簇专家 + 任务残差适配器）；推理增量：路由 <5 ms、只激活 top-1 专家（算力≈主干+单 LoRA）。单 lane 部署仍建议每端口独立实例（F63 拓扑 1）。
-- **步骤**：R0 客户端划分（32 任务 / 8 技能簇；统计数据量与难度）→ R1 基线：共享 LoRA vs 全量微调（B64 对照）→ R2 本地适配器训练与 MoSAIC 专家安装 → R3 聚合策略对比（FedAvg / FedDRMan 子空间蒸馏 / PCEA 共识合并）+ 路由训练（load-balance、熵、语言 dropout）→ R4 LOTO 留一任务测试与未见背景/干扰物压力测试 → R5 单 checkpoint 合规检查与 C34 量化兼容（专家/路由 FP16）→ R6 §6 延迟/异常审计。
-- **风险**：路由坍缩（所有输入走一个专家）→ 负载均衡损失、路由熵下限、top-1/top-2 监控、回退共享适配器；语言模板过拟合 → 语言改写/掩码、视觉摘要条件、LOTO；专家内存/加载延迟 → 技能簇专家、预加载、每端口独立实例；聚合不稳定 → 兼容簇、冻结教师蒸馏。**回退**：路由失效时退化为共享 LoRA 基线（不劣于 B64 对应训练）。
-
-#### C37 VTP：虚拟触觉先验（Virtual Tactile Prior）
-- **动机**：接口无 tactile/force/torque/current/effort（F63）；32 任务含大量接触密集型（插拔、旋拧、倒药、折毛巾、叠碗、装袋等）。2026 证据显示触觉可离线蒸馏进无触觉策略（HapticVLA 86.7%；TacitTouch +16.0/+22.5 pp，距触觉教师仅 2.0/3.75 pp；ZeroTouch 法向力 MAE 0.531 N、未见物体 95%；FD-VLA 力 token 优于直接测力；ExTra 指令—到达偏移 40→85%），但 ExTra/CoPRE 依赖 motor effort/关节力矩、Uni-VLaT/TMA 依赖触觉硬件——**UniBot 只能做受限版**。
-- **与现有方案差异**：①不是增加传感器，不是直接测力；②不是稠密触觉重建/触觉想象（TacitTouch 证明重建误差传播，改用动作/潜变量蒸馏）；③利用 UniBot 特有代理信号：夹爪**指令—开度残差**、手臂**指令—实测残差**（经无接触自由运动预测器扣掉跟踪滞后/惯性/摩擦）+ 腕部视觉 + 下身扰动；④作为分级先验与安全门控，不作精确力测量；⑤R0 先做可观测性审计（接触 vs 自由段 AUC），不达阈即停，避免伪信号干扰。
-- **可行性**：中（受限）。仿真（C27 Isaac，G1 模型 + 触觉/接触标签）可做特权教师；真实 demo 用 C28 相位/接触弱标签与夹爪停滞签名；主播学生只吃接口可得观测。关键未知：G1 位置控制器刚度决定手臂残差 SNR；若不可观测，则仅保留夹爪残差+腕部视觉（对抓取/放置仍有用，对插拔有限）。
-- **资源**：约 3.5–5 A-day（仿真特权教师 1.5–2；学生/编码器 1.5–2；可观测性审计/标签 0.5–1；外部触觉数据仅可选辅助，注意域漂移不纳入主训练）；推理：小型时序编码器 <10 ms，可复用策略视觉特征；无需新硬件。
-- **步骤**：R0 可观测性审计（真实 demo 接触段 vs 自由段：夹爪残差、手臂残差、腕部视觉分类器 AUC；C31 仿真检查控制器刚度影响）→ 不达标停止/降级 → R1 仿真特权触觉教师与特权标签 → R2 学生编码器（接触/滑移/稳定性/压缩目标 token；动作/特征蒸馏 + 弱标签）→ R3 接入策略 token 与 C33 工具卡 CONTACT → R4 安全门控（夹爪范围、释放迟滞、滑移重抓、C9 裁剪）→ R5 C27 replay + 接触密集真实任务验证 → R6 与 C34 量化兼容（接触头 FP16）。
-- **风险**：不可观测/低 SNR → R0 门禁；任务分布外误报 → 阈值保守、仅分级、回退原策略；sim-real 域差 → 动作/潜变量蒸馏而非重建、C27 重放、真实弱标签校准；与角色/量化特征耦合 → 编码器统一+FP16 保护；把接触代理当力导致过力/压坏 → 不输出绝对力、只做风险分级与迟滞，保留 C9 安全裁剪。
-
-### 0.3 保留点的本轮变更摘要
-
-- **C1**：策略输入协议加入角色 token（C35）与接触 token（C37）；训练用 C36 专家库；主循环仍固定工具图。
-- **C2**：可选 RoboVIP 式身份提示多视角生成增广（换背景/干扰物，不换角色身份）；仅用于训练集。
-- **C6/C15**：信任阶梯与早弃权输入加入 c_role、p_contact、滑移风险；低角色置信先冻结/重接地，接触不确定降速/保守夹持。
-- **C16/C28**：接触/滑移事件（C37）作为相位边界事件源；C28 产出角色轨迹标签、接触/滑移弱标签与相位标签（供 C32/C35/C37）。
-- **C18**：新增失败签名——角色交换、锚漂移/丢失、路由坍缩、接触误报/漏报、跨端口状态泄漏。
-- **C20**：场景路由与任务专家路由分离，避免重复计数/自指。
-- **C21/C26/C32**：角色标签/角色锚进入检索键与重接地链；C32 索引新增 role 字段与接触相位；索引/在线编码器统一。
-- **C22/C33**：新增 ROLE_AUDIT（<30 ms/每 2–3 步）、ROUTER（<5 ms）、CONTACT（<10 ms）工具卡；预算纳入 B_total 与尾部保证；审计字段新增 c_role、margin、contact risk、expert id、route entropy。
-- **C27**：验收加入角色交换/人为遮挡/接触密集场景；仿真启用触觉特权标签；FP16 vs 量化版双侧验收覆盖角色/接触输出一致性。
-- **C29**：接触时序先验新增 VTP 来源；与 C28 相位/C32 检索冲突取慢。
-- **C31**：自由运动残差建模与 C37 共享特征、职责分离；执行器辨识支撑接触残差解释。
-- **C34**：FP16 保护清单新增角色编码器、接触编码器/头、路由器、全部 LoRA 专家；量化后重跑 C35/C37 审计（使命题 100 的低比特边界条件覆盖身份/接触通路）。
-- **C30 及其余**：不变；C30 可选使用接触标签作奖励塑形。
-
-## 1. 算法（R20–R22 与 IFT 主循环）
-
-### 1.1 R20：C35 角色锚定一致性管线
-
-```text
-角色 schema: R = {target_object, destination/support, tool(optional), left_hand_role, right_hand_role, phase}
-每个角色条目 LedgerEntry = {r, content_anchor a_r(不可变), state per-view bbox/pose, visibility,
-                            confidence c, last_seen, hand_binding, provenance}
-
-离线（一次性，C28 协同）:
-  A. 首帧角色接地: 语言解析 + VLM 在 high 视角提议角色框/掩码（目标/容器/工具）；人工抽检 10%
-  B. 跟踪伪标签: SAM3 式实例跟踪生成全 episode 角色轨迹（多视角关联用几何/位姿，非外观）
-  C. 硬负例构造: 同类别/对称物体角色互换负例、左右手角色互换负例、镜像/遮挡/背景替换
-  D. 训练角色条件适配器（C36 LoRA 槽位可复用）:
-     L = L_action + λ1 L_role_contrast(同角色跨视角/跨时间拉近，异角色/异实例拉远，margin m)
-         + λ2 L_role_dropout(随机遮蔽角色 token 迫使策略使用) + λ3 L_hand_role_predict(左右手角色)
-         + λ4 L_phase_role_consistency
-  E. 可选: C2/RoboVIP 身份提示生成背景/干扰物增广，保持角色像素/几何一致
-
-在线（每 episode）:
-  1. 首帧: 角色解析/接地 → 不可变内容锚 a_r + 反向验证（高视角一致/语言模板）→ 初始化台账
-  2. 每 k 步（k=2–3）:
-     role_score_t(r) = cos(a_r, e_t(r))（跨 high 视角与原锚；腕部仅作辅助证据）
-     margin_t = min_r (score_r - max_{r'≠r} score_{r'})
-     c_role = min_r score_r;  if c_role < τ_g or margin_t < τ_Δ → 触发重接地/审计
-     仅当 c_role ≥ τ_u 且 margin_t ≥ τ_Δ 才更新在线状态（遮挡/低置信→冻结，不改锚）
-  3. 输出: 角色 token（各角色锚+在线状态+左右手角色），供策略条件；审计记录(c_role, margin, visible, re_ground)
-  4. 重接地: 先 C32/C21/C26 box-aware 检索（键=语言×相位×角色×当前观测）；仍失败→相位边界 VLM 复核；
-     重接地期间执行冻结/保守动作（C6/C15），置信仍低→角色 token 置零回退原策略
-  5. 人为干扰: 检测到遮挡/移动（C24）→ 冻结台账；重新可见后基于不可变锚重绑定并对 margin 复检
-禁止: 用低置信帧覆盖内容锚; 每步 VLM 复核; 外观耦合强约束; 角色 token 无门控直接注入。
+// ── 阶段 2：部署主循环（100 Hz 低层 / 1-2 Hz 高层 / 0.5-1 Hz 思维链 / 0.1 Hz 可用性评估 / ★0.5-1 Hz MCR 旁路）──
+★28a: if t mod T_cot == 0: 同算法 23 ★28（ARP 思维链 + IRTD 意图）
+★28b: if t mod T_mcr == 0:                                            // ★A53 MCR 旁路（异步，不阻塞）
+        fut ← MCR.AsyncVerify(I_{t-3:t}, Ī_{t+K}, g_sub, prompt_int)   // 语义验证 + 干扰检测
+        // 语言指令每回合缓存：observation.language 回合内恒定 → 语义解析 LRU 命中率 ≥ 99%
+★28c: if t mod T_chunk == 0:                                          // ★A54 FRE 固定点选 chunk
+        O_hist ← EncodeHistory(obs_{t-H_hist:t})
+        x_t ← DMF.Tokenize([v_t, l_t, p_t, g_t, a_hist, t_t, C_t, cot_t])
+        C_cand ← DMF.ProposeChunks(x_t, n_cand=3)                     // ★候选 chunk 集合
+        for c in C_cand:                                              // ★A51 物理前瞻
+            (Φ_c, F_c, y_c) ← CCWM.Predict(s_{t-3:t}, c)              // 接触场/力/后果
+            ρ_c ← max_{x∉W_goal} Φ_c(x)；cwm_guard.verify(Φ_c, F_c, y_c)
+        for c in C_cand:                                              // ★A52 免梯度记忆重打分
+            s_mem(c) ← OSE.Retrieve(φ(s_t, c), M_i, k=8)
+        v_sem ← Poll(fut, timeout=1/chunk_period)                     // ★A53 语义验证分（未就绪则弃权）
+        mlc_guard.crosscheck(v_sem, ρ_c, F_c)                         // ★与接触证据交叉一致，否则弃权
+        c* ← argmax_c [log π_VLA(c|s_t) + β·s_mem(c) + λ_v·v_sem(c) − λ_c·ρ_c(c)]   // ★FRE 固定点
+        if ρ_{c*} > τ*: c* ← CCWM.Repair(c*) or C_cand[argmin ρ]      // ★否决→修复→次优替换
+        chunk_guard.verify(c*)；ose_guard.verify(s_mem 分布)          // ★A52 防自证循环
+★29–34: 同算法 23 ★29–34（DDS 指令 / MLSG / 几何认证 / 云容灾）
+★35: τ_t ← PEEC.ControlStep(·)；peec_guard.verify(τ_t, E_tank, c)     // R16
+★36–44: 同算法 23 ★36–44（D4RTC / UMMSE / LA-JI / HC-IG / UCCF / DAUP / IRTD / DGP / UCLC）
+★45: if t mod T_uplan == 0: UATP 可用性规划（R17，î_int 换为 î_final）  // ★î_final 融合 MCR 干扰检测
+★46: if t mod T_hriqe == 0: MDHRIQE 五维评估（R17）
+★45b: // ★A51 力矩残差确认（100 Hz，与 PEEC 同频）
+      r_τ ← ‖τ_meas(t) − τ_pred(t)‖_2
+      if r_τ > τ_r and not CCWM.Expected(ρ_c, t):
+          触发局部重规划 + cwm_guard.confirm_collision(t)             // ★预测外碰撞 → 立即回收
+★47: if t mod T_udpo == 0 and training_mode: UDPO.UpdatePolicy(·)      // R17
+★48a: if episode_end:                                                 // ★A53 失败归因 + A52 记忆写入
+        y_fail ← MCR.Attribute(episode_buffer, τ_hist, ρ_hist)         // {slip,collision,miss,place,interference}
+        OSE.Write(M_i, k=φ(s_t), v=c*, y=outcome)；ose_guard.verify_entry(质量过滤)
+        trajectory_buffer.append(CollectMetrics(·))；ubl_guard.verify_submission_ready(·)   // R17
+★48b: if between_tests and rules_mode=='inter_test':                  // ★A52 测试间模式（待规则核实合法性）
+        Δθ ← OSE.LoRAUpdate(log_buffer, L_ose, λ_kl)；ose_guard.verify_Δθ(KL 界)
+        if ose_guard.trip: OSE.RollbackToFrozen()                     // ★回滚锚定
+★49–54: 同算法 23 ★49–54（多视角位姿融合 / sim2real 衰减 / 证书交集 / TrustLadder / MLSG / geo+cache+raft）
+★55: demo_guard.monitor_distribution_shift()；hdmo_guard.monitor_mixture_drift()
+★56–70: 同算法 23 ★56–70（各代 guard 在线监控，geo_guard 监控项并入 cwm_guard）
+★71a: cwm_guard.monitor_veto_calibration()                            // ★误否决率标定（每 episode）
+★71b: ose_guard.monitor_memory_health()                               // ★记忆质量/KL 界/遗忘度量
+★71c: mlc_guard.monitor_vlm_consistency()                             // ★弃权率/交叉一致率/幻觉检测
+72: if 异常: 探试动作限 L0∩L1∩U_pose∩U_L2^conf∩U_L2^geo 最大边际子集
+73: (s*, k_eff, info/J) ← π_sched^E(·)；if T_go·ē_worst > E_t − E_rsv: 强制 dock
+74: return τ_t^{final}, …, ★c*, ★v_sem, ★h_int, ★y_fail,
+       ★cwm_trip, ★ose_trip, ★mlc_trip
 ```
 
-### 1.2 R21：C36 联邦适配器混合训练
+### 算法 A51：CCWM.Foresight（碰撞接触前瞻，每 chunk 决策步 + 100 Hz 残差确认）
 
-```text
-客户端: D_k = 32 个 G1_Dex1_* 任务 repo（或 8 个技能簇；每任务~1k eps，非 IID）
-共享主干 φ (B64 VLA, 可部分冻结); 每客户端低秩适配器 θ_k (LoRA rank 8–16, attention/action-expert)
-路由器 g_ψ(语言嵌入, 视觉摘要, 相位) → top-1（必要时 top-2），不喂 task id
-MoE 组装: 服务器把 {θ_k} 安装为专家分支 E_k = φ + θ_k（MoSAIC 式），路由与专家联合微调
-
-训练轮次 r = 1..R:
-  1. 本地: 客户端 k 在 D_k 上对 E_k 训练 e epoch（可加 C35 角色损失 / C37 接触 token 蒸馏）
-  2. 上传: 只传低秩适配器 Δθ_k（不传原始数据；单集群内模拟联邦）
-  3. 聚合（择一/组合）:
-     - MoSAIC/PCEA: 保留专家并更新路由（FARD 路由一致性蒸馏 + 路径共识聚合）
-     - FedDRMan: 兼容性聚类 + 子空间/动作分布蒸馏 + 谱重平衡
-     - 基线: FedAvg（仅作消融）
-  4. 路由训练: L_route = 任务/动作预测一致性 + 负载均衡 + 熵下限；语言 dropout/改写增强
-  5. 评估: 全任务均值/长尾、每任务方差、路由熵、LOTO 留一任务
-交付: 单 checkpoint {φ, {θ_k}, ψ}；policy 类/metadata 不变；推理 top-1 专家激活（≈单 LoRA 算力）
-合规检查: 一个模型/一个服务接口; 无 task id; 每端口状态隔离; 路由<5 ms; 专家/路由 FP16（C34）
-禁止: 朴素平均替代专家组装（除非消融）; 在线跨端口共享统计; 每任务独立部署；用 task id 路由。
+```
+状态：冻结 CCWM 参数 θ_cwm（0.1B，INT8）、代价系数 (c_col, c_hes)、目标区掩码 W_goal、τ_r
+输入：短历史观测 s_{t-3:t}（含官方免费时序堆叠帧）、候选 chunk C_cand = {a_{t:t+K}^{(i)}}
+ 1: for c in C_cand:
+  2:   (Φ_c, F_c, y_c) ← CCWM_θcwm(s_{t-3:t}, c)        // 逐点接触概率/接触力/后果三分类
+  3:   ρ_c ← max_{x ∈ W \ W_goal} Φ_c(x)                 // 非目标区峰值风险
+  4:   if ρ_c > τ*:                                      // τ* = c_hes/(c_col·p̄)（命题 122）
+  5:       c_repaired ← CCWM.Repair(c, ∇_a Φ_c)          // 沿风险场负梯度修复
+  6:       if ρ(c_repaired) > τ*: c ← C_cand[argmin ρ]   // 修复失败 → 次优替换
+  7: return c*, {(Φ_c, F_c, y_c)}                        // 供 FRE 固定点与 MCR 交叉验证
+// 100 Hz 执行后确认（与 PEEC 同频）：
+ 8: r_τ ← ‖τ_meas − τ_pred‖_2
+ 9: if r_τ > τ_r and not Expected(ρ_c, t): trigger_replan(); cwm_guard.confirm_collision(t)
+输出：重打分/修复后 chunk、接触场、力、后果、残差确认事件
 ```
 
-### 1.3 R22：C37 虚拟触觉先验管线
+### 算法 A52：OSE.SelfEvolve（在线自进化，推理期免梯度 + 测试间 LoRA）
 
-```text
-可用接口信号: 4 RGB, 手臂关节/ee pose/夹爪开度/下身, language, 历史动作 chunk
-缺失: tactile, force/torque, joint torque/current/motor effort（不假定存在）
-
-R0 可观测性审计（必须先做）:
-  真实 demo + C28 相位/接触标签:
-    特征: 夹爪残差 r_g = a_g - s_g（开度）、手臂残差 r_q/r_ee（指令 vs 实测，扣自由运动预测器）、
-          变化率/时序统计、腕部图像接触线索
-    检验: 接触段 vs 自由段 AUC / 滑移（持物开度漂移）召回; C31 仿真扫控制器刚度
-  若 r_g+r_ee+视觉 AUC < τ_auc（如 0.7）→ 停用 VTP 或降级为仅腕部视觉+夹爪残差先验
-
-离线训练:
-  A. 仿真特权教师（C27 Isaac, G1, 触觉/接触传感器开）:
-     教师 π_VT 吃视觉+本体+触觉/接触标签；学生吃接口观测 o
-     蒸馏: 动作速度/中间特征匹配（TacitTouch 式）+ 接触/滑移/稳定性潜变量回归（不重建稠密触觉）
-  B. 真实弱标签: C28 相位/接触标签、夹爪停滞签名（指令合拢但开度不变=接触；持物开度漂移=滑移）、
-     抬升成功/失败结果；置信过滤后加入训练
-  C. 可选辅助: 外部触觉数据集预训练腕部接触编码器（域差大，仅作初始化，须验证）
-  D. 学生输出 token z_t = {p_contact, p_slip, p_stable, compression_target(相对), uncertainty}
-
-在线:
-  1. 提取接口残差/腕部特征 → 学生编码器（<10 ms）→ z_t（分级先验，不输出绝对力）
-  2. 消费: 策略输入 token；C16/C28 相位/接触事件；C29 重定时；C18 滑移失败签名
-  3. 安全门控: 夹爪指令夹在 [g_min,g_max]；释放需连续 k 步接触丢失确认（迟滞）；
-     滑移风险高且置信足→小幅增夹持/重抓（C9 裁剪兜底）；不确定→保守保持
-禁止: 把代理信号当力测量; 稠密触觉重建/触觉想象; 无 AUC 门禁上线; 未保护接触头做低比特量化。
+```
+状态：端口内记忆库 M_i（≤50k 条，FAISS）、TTA 参数 θ_tta、LoRA 适配器、rules_mode ∈ {conservative, inter_test}
+输入：观测嵌入 φ(s_t)、候选 chunk 打分、episode 日志 log_buffer
+// 推理期（每 chunk 决策步，免梯度，reset 边界内，满足端口状态隔离）：
+ 1: N_knn ← FAISS.Search(M_i, φ(s_t), k=8)
+ 2: s_mem(c) ← (1/k) Σ_j y_j · cos(φ(s_t,c), k_j)        // 结局加权相似度
+ 3: ose_guard.verify_entry: if 检索近邻否定率 > 0.9 → 标记 self-doubt loop，β 衰减   // 防自证循环
+// 感知域 TTA（每 episode 内有界小步）：
+ 4: θ_tta ← θ_tta − η∇H(p_cwm)；if ‖θ_tta − θ_0‖ > ε_tta: 投影回球域       // 有界熵最小化
+// 测试间模式（仅在两次测试预约之间，合法性待规则核实）：
+ 5: if rules_mode == 'inter_test':
+ 6:   D_pair ← MCR.AttributionPairs(log_buffer)          // 失败归因定向配比（成功≻失败）
+ 7:   L_ose ← L_BC(成功) + λ_dpo·L_DPO(D_pair) + λ_kl·KL(π_θ‖π_frozen)
+ 8:   Δθ ← LoRAStep(L_ose)；ose_guard.verify_Δθ(KL ≤ δ, 遗忘度量 ≤ τ_forget)
+ 9:   if trip: RollbackToFrozen()
+输出：s_mem 打分、更新后 θ_tta/LoRA、回滚标志
 ```
 
-### 1.4 IFT 主循环（嵌入 TRACE/SERVO/ROQ/B64）
+### 算法 A53：MCR.Reflect（多模态大模型反思器，0.5–1 Hz 异步旁路）
 
-```text
-部署前（离线）:
-  1. C36: 32 客户端联邦适配器训练/组装 → 单模型（含专家库+路由+角色条件适配器）
-  2. C35: 角色标签/内容锚训练 + ROLE_AUDIT 校准（τ_g, τ_u, τ_Δ, k）
-  3. C37: R0 可观测性门禁 → 仿真特权教师 → 学生接触编码器（若不达标则关闭）
-  4. C34: 量化（保护角色/接触/路由/专家为 FP16）→ C27 replay 双侧验收
-  5. C32/C33: 索引加入角色/接触字段；注册 ROLE_AUDIT/CONTACT/ROUTER 工具卡与预算
-  6. SERVO 链（C31→C28→C27→C26→C30）与 ROQ 链按前序轮次不变
-
-get_action(obs, meta)（在线，每步必须返回合法 chunk）:
-  1. C33 编排器按固定工具图调度（预算+缓存+尾部保证）
-     a. 解析观测；C22 延迟统计；C35 角色解析（首帧）/角色追踪（每 k 步）；C37 接触先验（每步）
-     b. 相位边界事件? → C1 planner / C14 A2Q；角色丢失/低 c_role → C32/C21 重接地或 VLM 复核
-     c. 路由（C36，<5ms）→ 激活 top-1 适配器专家；策略前向（C34 量化权重）→ chunk A_t
-     d. C29 RTE（若 SERVO 验收）: 续传/重定时/卫生；时序先验含 C32/C37 来源
-     e. 接触风险 → C37 安全门控（有界夹持/释放迟滞）；C6 分级 → C9 安全裁剪 → 返回
-  2. 工具超预算/失败 → 回退链；超 B_total → 强制返回最近合法 chunk
-  3. 审计落盘: c_role/margin/重接地、接触风险/不确定度、expert id/route entropy、
-     每工具 P50/P95/P99、量化版本、§6 异常
-  4. 异常回灌 C18（角色交换/路由坍缩/接触误报/泄漏）
-禁止: 每步多轮 LLM/agent loop; 在线跨端口共享状态; 无门控角色注入; 未审计虚拟触觉上线;
-      低比特量化角色/接触/路由通路; 超预算无返回。
+```
+状态：冻结 7B VLM、验证/干扰/归因三组 prompt（版本化入 SBOM）、LRU 指令缓存
+输入：I_{t-3:t}（4 路相机历史帧）、Ī_{t+K}（预测下一状态）、g_sub、episode_buffer（末次）
+ 1: // ① chunk 前语义验证（异步 Future，超时弃权）
+ 2: v ← VLM(I_t, Ī_{t+K}, g_sub; prompt_verify) ∈ [0,1]
+ 3: mlc_guard.crosscheck(v, ρ_c, F_c)：若 v 与接触证据矛盾 → v ← abstain（弃权，λ_v 项置 0）
+ 4: // ② 人为干扰检测（与 IRTD 融合）
+ 5: h_int ← VLM(I_{t-3:t}; prompt_int)                    // 「工作区是否有人手/新物体闯入 + 运动趋势」
+ 6: î_final ← fuse(î_int^IRTD, h_int)                    // 融合权重由 UMMSE 不确定性调制
+ 7: // ③ episode 末失败归因（reset() 边界内，供 C52 配比）
+ 8: if episode_end:
+ 9:   y_fail ← VLM(episode_buffer, τ_hist, ρ_hist; prompt_attr) ∈ {slip,collision,miss,place,interference}
+10: mlc_guard.monitor_vlm_consistency(弃权率, 交叉一致率)  // 幻觉 → 降频 → 冻结 → 切换先验
+输出：v_sem、h_int、î_final、y_fail
 ```
 
-## 2. 接口/数据工程与资源核算
+### 算法 A54：FRE.FixedPoint（前瞻-反思-进化闭环调度）
 
-### 2.1 接口信号与 C35–C37 的依赖
+```
+输入：π_VLA、s_mem、v_sem、ρ_c
+ 1: c* ← argmax_c [log π_VLA(c|s_t) + β·s_mem(c) + λ_v·v_sem(c) − λ_c·ρ_c(c)]
+ 2: 执行 c* → 力矩残差确认（A51.8-9）→ 失败归因（A53.9）→ 记忆/LoRA 写入（A52）
+ 3: 三 guard（cwm/ose/mlc）任一 trip → 对应降级路径：cwm→回退 geo 纯几何检查；
+    ose→β=0 冻结记忆；mlc→v_sem 置先验值。降级均单调收缩 U_exec。
+输出：FRE 闭环选中的 chunk 及全链路审计信号
+```
 
-| 接口信号（F63） | 可得性 | C35 用途 | C36 用途 | C37 用途 |
-|---|---|---|---|---|
-| 4 路 RGB（2 high + 2 wrist） | 有 | 首帧接地/锚、跨视角角色证据（腕部辅助） | 路由视觉摘要 | 腕部接触视觉线索 |
-| 左右臂关节/ee pose/夹爪开度/下身 | 有 | 手角色绑定（谁在接近/抓持）、几何一致性参考 | 路由相位特征 | 指令—实测残差、夹爪指令—开度残差 |
-| language | 有（episode 内不变） | 角色解析/指代 | 路由主条件（不喂 task id） | — |
-| 历史动作 chunk（策略自己返回） | 有 | — | 动作分布蒸馏（训练期） | 与实测比较得残差；释放迟滞 |
-| 触觉/力/力矩/关节电流/effort | **无** | — | — | 不可用：仅能以仿真触觉特权蒸馏 + 代理信号，须 R0 审计 |
-| 相机内外参/标定 | **obs 未提供** | 仅图像空间锚，不假定三角测量 | — | 不做度量力估计 |
+### 算法 A51-guard / A52-guard / A53-guard（三枚新保险丝，ACI 同型模板复用）
 
-### 2.2 延迟预算与 §6 对齐
+```
+CWMGuard（在线）：误否决率标定（每 episode：被否决但执行后成功的反事实比例 ≤ 3%）、
+  力矩残差-预测外碰撞一致性、INT8 量化误差漂移（KL(Φ_int8 ‖ Φ_fp) ≤ τ_q）、
+  否决-步骤分联合损失监控（若周均步骤分下降 > 2% → τ* 自动上调）。
+OSEGuard（在线）：检索自证循环检测（近邻否定率 > 0.9 → β 衰减）、记忆条目质量过滤
+  （来源置信度、结局标签可信度）、TTA 参数漂移界 ‖θ_tta − θ_0‖ ≤ ε_tta、
+  LoRA KL 界与遗忘度量、rules_mode 合规检查（conservative 模式下禁一切梯度更新）。
+MLCGuard（在线）：弃权率 ∈ [10%, 60%]（全弃权=失效，零弃权=过度自信）、交叉一致率
+  （v_sem 与 ρ_c 符号一致比例 ≥ 0.6）、prompt 版本哈希入账本、VLM 推理延迟方差
+  （旁路不得反压主循环，队列深度 > 2 → 丢帧弃权）。
+离线（每日/每周）：CWMGuard 更新 τ* 标定；OSEGuard 审计记忆库分布；MLCGuard 重校准 prompt。
+```
 
-| 新增工具卡 | 运行频率 | P99 预算 | 说明 |
+## 1. 集合与模型规格（第 19 轮增量）
+
+**碰撞接触前瞻世界模型规格（CCWM）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 输入 | 历史帧 3×{2 高位 240×320 + 1 腕部 128×128} + 候选 chunk（T_a=8） | obs_delta_indices 免费时序堆叠 [-3,-2,0] |
+| 骨干 | 点云编码（256 采样点）+ 3 层 point transformer | 参数量 0.1B，INT8 |
+| 输出 | 每步每臂接触场 Φ_c(x)、接触力 F_c、后果三分类 y_c | {碰倒, 滑落, 脱位} |
+| 否决阈值 | τ* = c_hes/(c_col·p̄)，在线标定 | 命题 122 |
+| 残差确认 | r_τ > τ_r（τ_r ≈ 3σ(正常跟踪误差)） | 100 Hz，与 PEEC 同频 |
+| 训练数据 | 官方 unitree_sim_isaaclab_usds + G1_Dex1_*_Sim 扰动 chunk 穷举 + 真实力矩残差自动标注 | 零人工标注 |
+| 部署格式 | TensorRT INT8 | 单次前瞻 ≈ 1.2 ms @ A100 |
+
+**在线自进化规格（OSE）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 记忆库 | 每端口独立 M_i ≤ 50k 条，FAISS IVF | 检索 <0.4 ms；键 φ(s_t)∈R^256 |
+| 重打分 | β ∈ [0, 0.5]，自证循环时 β 衰减 ×0.8/次 | 免梯度，reset 边界内 |
+| TTA | 归一化统计 + 熵最小化，‖θ_tta−θ_0‖ ≤ ε_tta | 仅感知编码器 |
+| 测试间 LoRA | rank=16，λ_kl=0.05，KL ≤ δ=0.03 | rules_mode='inter_test'，合法性待规则核实 |
+| 合规开关 | ose_guard.rules_mode：conservative（默认）/ inter_test | 保守模式零梯度更新 |
+
+**多模态大模型反思器规格（MCR）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 模型 | 冻结 7B 级 VLM（Qwen2.5-VL 级开源权重） | 选手侧单卡 24G，不计入主栈参数 |
+| 频率 | 0.5–1 Hz 异步旁路，Future 超时弃权 | 不阻塞 get_action 关键路径 |
+| 语言缓存 | observation.language 回合内恒定 → LRU | 语义解析命中率 ≥ 99% |
+| 三职责 | 验证 v / 干扰 h_int / 归因 y_fail | prompt 版本化入 SBOM |
+| 部署格式 | 独立推理服务 + 队列深度 ≤ 2 | 队列溢出丢帧弃权 |
+
+**FRE 接口工程规格（含 C47 收缩版 IE-SI）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| chunk 策略 | T_a=8–16；块内置信度低时以「最后安全动作重复」填充至固定形状 | 形状必须恒定（接口要求），截断不减步数 |
+| 观测声明 | obs_delta_indices 最小化 + image_resize 240×320 / 128×128 | 带宽↓ → 每步延迟稳（官方 §6 可信度评估） |
+| 恒定延迟服务 | 固定速率令牌桶 + chunk 预取 + msgpack 批序列化 | 延迟方差进入 SBOM 审计 |
+| N 端口部署 | Approach 1：每端口独立进程 + 独立 M_i；模型权重 mmap 只读共享 | 满足官方「状态隔离，永不共享」原文 |
+| 三段隔离 | episode reset / 端口进程 / KV 缓存键含 port_id | C47 收缩版 |
+
+## 2. 符号表（第 19 轮新增）
+
+| 符号 | 定义 | 取值范围 |
+|---|---|---|
+| $\Phi_c(x)$ | 候选 chunk 的接触风险场 | $[0,1]$ |
+| $\rho_c$ | 非目标区峰值碰撞风险 | $[0,1]$ |
+| $y_c$ | 接触后果三分类 | {碰倒, 滑落, 脱位} |
+| $r_\tau = \|\tau_{meas} - \tau_{pred}\|_2$ | 力矩残差 | $\mathbb{R}_{\ge 0}$ |
+| $\tau^* = c_{hes}/(c_{col}\bar{p})$ | 代价敏感否决阈值 | $[0,1]$ |
+| $\mathcal{M}_i$ | 端口 i 内经验记忆库 | $\{(k,v,y)\}$，$\le 50$k |
+| $s_{mem}(c)$ | 检索重打分 | $[-1,1]$ |
+| $\beta$ | 记忆打分权重（自证循环时衰减） | $[0, 0.5]$ |
+| $\theta_{tta}$ | TTA 参数（球域约束） | $\|\cdot - \theta_0\| \le \epsilon_{tta}$ |
+| $\lambda_{kl}$ | LoRA KL 锚定权重 | 0.05 |
+| $v = \mathrm{MCR}(I_t, \hat{I}_{t+K}, g_{sub})$ | 语义验证分 | $[0,1] \cup \{abstain\}$ |
+| $h_{int}$ | MCR 干扰检测输出 | $[0,1]$ |
+| $y_{fail}$ | 失败归因五分类 | $\mathcal{Y}$ |
+| $c^*$ | FRE 固定点选中 chunk | $\mathcal{A}^K$ |
+| $\mathrm{rules\_mode}$ | OSE 合规模式 | {conservative, inter_test} |
+| $\mathrm{trip}_{cwm}, \mathrm{trip}_{ose}, \mathrm{trip}_{mlc}$ | 三枚新保险丝熔断 | {0,1} |
+
+## 3. 复杂度分析（修剪后账本）
+
+| 模块 | 时间 | 空间 | 部署频率 |
 |---|---|---|---|
-| ROLE_AUDIT（C35） | 每 2–3 步（首帧全量） | <30 ms/次（摊薄 <15 ms） | 下采样高视角嵌入 + 余弦/间隔；不每步 VLM |
-| ROUTER（C36） | 每步/每 chunk | <5 ms | 语言+视觉摘要+相位 → top-1；缓存语言嵌入 |
-| CONTACT（C37） | 每步 | <10 ms | 小型 TCN/GRU + 复用策略视觉特征；可每 chunk 更新 |
-| 合计新增（串行最坏） | — | <45 ms | 纳入 C33 B_total 与 C22 滚动统计；与 C34 量化叠加后 l_call 目标保持 ≤0.65 s（保守）/≤0.5 s（激进） |
+| CCWM 前瞻 A51 | ≈ 1.2 ms（INT8，256 点） | 0.1B ≈ 0.1 GB（INT8） | 每 chunk 决策步 × n_cand=3 |
+| 力矩残差确认 A51 | ≈ 0.02 ms | — | 100 Hz |
+| OSE 检索 A52 | ≈ 0.4 ms（FAISS，k=8） | 50k × 256d ≈ 50 MB/端口 | 每 chunk 决策步 |
+| MCR 反思 A53 | 旁路，关键路径 0；均摊 ≈ 0.3 ms | 冻结 7B ≈ 16 GB（独立卡） | 0.5–1 Hz 异步 |
+| FRE 调度 A54 | ≈ 0.05 ms | — | 每 chunk 决策步 |
+| R19 新增均摊 | ≈ +1.9 ms | — | — |
+| R19 修剪收益 | ≈ −0.5 ms（geo_guard 并入 CCWM −0.3、演示缓存去重 −0.2） | — | — |
+| **全链路总延迟** | **≈ 10.8 ms < 12 ms（100 Hz 的 25% 截止）** | 主栈 ≈ 1.5B + 外挂 7B 冻结 | 恒定延迟服务保障方差 |
 
-- **§6 关注点**：角色/接触分支按固定周期运行、避免按内容触发的抖动；首帧角色解析的额外延迟需计入首个 `get_action` 并在 C22 预算中摊薄（首帧可用轻量模板解析，VLM 复核放到相位边界/离线缓存）；所有工具超预算走回退，保证每步必有合法返回。
-- **端口隔离**：F63 §5 明确要求状态隔离——C35 台账、C37 历史、C36 路由缓存均**按端口独立**，禁止跨端口统计/状态共享；每端口独立实例（拓扑 1）优先（C34 显存红利）。
-- **单位置单模型合规**：C36 输出一个 policy 类、一个 metadata、一份权重包；路由与专家在包内；无 task id 输入。
+## 4. 正确性论证（命题 121–126）
 
-### 2.3 数据、标签与许可
+**命题 122（代价敏感否决的 Bayes 最优性）**：设单次碰撞损失 $c_{col}$、单次误否决（含步骤分惩罚）损失 $c_{hes}$，预测器给出校准概率 $P(\mathrm{damage} \mid \rho_c) = \bar{p} \cdot \rho_c$。期望损失 $L(\tau) = c_{col} \bar{p} \int_\tau^1 \rho f(\rho) d\rho + c_{hes} \int_0^\tau f(\rho) d\rho$ 对 $\tau$ 求导置零得 $\tau^* = c_{hes}/(c_{col} \bar{p})$，且 $L(\tau^*) \le L(\tau)\ \forall \tau$。校准误差 $\epsilon_{cal}$ 下次优性 $\le c_{col} \epsilon_{cal}$。**阈值闭式最优、校准误差次优性有界、在线标定闭环。**
 
-- **基础数据**：32 个 `G1_Dex1_*` repo 直取并离线快照（F64；HangCup apache-2.0，ungated；单任务约 0.97k–1.53k eps；~32,000 eps/169 h 官网口径）；F60 的 WBT/pingpong 数据族继续**不纳入**（域漂移/许可）。
-- **C35 标签**：首帧 VLM 接地 + SAM3 式跟踪伪标签 + 10% 人工抽检（或规则校验）；角色硬负例（同类别互换/左右手互换）；C28 相位标签；可选 RoboVIP 身份提示多视角增广（仅训练集，保持角色一致）。
-- **C36 划分**：客户端 = 32 任务/8 技能簇；用任务划分做 LOTO 反泄漏；每客户端数据不跨客户端共享（模拟联邦）；评估用留出 episode/任务。
-- **C37 标签**：仿真接触/触觉特权标签（C27 Isaac）；真实 demo 的 C28 相位/接触弱标签、夹爪停滞/开度漂移签名、抬升结果；外部触觉数据仅作腕部编码器可选辅助（TacV5/Digit 等与 G1 域差大，需单独验证，不作为主训练依赖）。
-- **Provenance**：角色标签版本、专家库版本、接触编码器版本、量化版本（q_v1）与 C31/C29/C32 配置联动；所有审计字段落盘。
+**命题 123（检索增强动作的改进界）**：设记忆库中存在近邻成功上下文 $k^+$ 与当前状态满足 $\|\phi(s_t) - k^+\| \le r$，策略在嵌入空间的 Lipschitz 常数为 $L_\phi$，则重打分后期望价值改进满足 $\mathbb{E}[Q(s_t, a^*)] - \mathbb{E}[Q(s_t, a_{VLA})] \ge \beta \Delta y_{k^+} - \beta L_\phi r - \lambda_{kl} \mathrm{KL}$ 权衡项；当 $r \to 0$ 且 $\Delta y_{k^+} > 0$ 时改进严格为正。**近邻质量换改进幅度、Lipschitz 给出误差传播、自证循环由否定率监控截断。**
 
-### 2.4 训练/推理资源
+**命题 124（KL 锚定 LoRA 的单调改进界）**：沿用 PPO-KL 框架（命题 120 同型），测试间更新满足 $\mathbb{E}[\mathrm{KL}(\pi_{new} \| \pi_{frozen})] \le \delta$ 时，$J(\pi_{new}) \ge J(\pi_{frozen}) - \frac{2\gamma\epsilon}{(1-\gamma)^2}\sqrt{2\delta}$；又失败归因 $y_{fail}$ 若与真实失败原因一致率 $\ge p_{attr}$，则 DPO 项的偏好方向正确概率 $\ge p_{attr}$，成功配对下期望改进方向为正。**KL 界防灾难遗忘、归因准确率决定改进方向、回滚机制提供下界保护。**
 
-| 项目 | 计算（A100-day） | 存储/部署增量 | 备注 |
+**命题 125（MLLM 弃权级联的精度下界）**：设 MLLM 验证准确率 $p > 0.5$，与接触证据一致率 $\gamma$，不一致时弃权。则弃权后参与仲裁的验证假阳性率 $\le \frac{(1-p)(1-\gamma)}{p + (1-p)\gamma} \le 1 - p$，即弃权机制单调不增假阳性率；当 MLLM 与几何证据相关失效（共同把布料判为刚体）时，上界失效——故 mlc_guard 额外监控「同类误判聚类」，检测到相关失效簇即整簇降权。**弃权单调降低假阳性、相关失效须按簇监控而非假设独立。**
+
+**命题 126（三十一闸正交单调性，更新）**：$U_{exec} = \bigcap_{i=1}^{31} U_{guard_i}$。R19 增量：CWMGuard 门控（误否决标定/残差一致性/量化漂移/步骤分联合损失）、OSEGuard 门控（自证循环/记忆质量/TTA 漂移界/KL 界/合规模式）、MLCGuard 门控（弃权率窗口/交叉一致率/队列深度/相关失效簇）；R18 计划 4 枚回收。各闸触发条件互不包含、触发动作均为 $U_{exec}$ 收缩或回滚（单调）、降级路径预定义（cwm→纯几何、ose→β=0、mlc→先验 v）。**三十一闸正交单调，降级路径完备，无共谋失效单点。**
+
+## 5. 实验设计
+
+**平台**：继承 R17 全部 + 官方 IsaacLab 仿真数据管线（unitree_sim_isaaclab_usds）、每端口独立评测容器（N=3 起步，8765–8767）、MCR 独立推理卡、步骤分模拟器（按官网「得分点满分 100」规则复刻）。
+
+**任务**：
+- T1–T45：继承 R16/R17；
+- T46（新增碰撞前瞻）：CCWM 否决精确率/召回率、误否决率、碰撞致败回合占比、力矩残差确认延迟、sim2real 校准差；
+- T47（新增在线自进化）：记忆命中率与增益、kNN 重打分 A/B、TTA 对背景/光照轴提升、测试间 LoRA 提升曲线、遗忘度量；
+- T48（新增 MLLM 反思）：v_sem 与人工标注相关性、干扰检测 P/R（人为干扰轴）、归因五分类准确率、弃权率窗口合规性；
+- T49（新增 FRE 闭环 + 接口工程）：总 SR 与步骤分联合提升、每步延迟 P50/P99 与方差（官方 §6 可信度指标）、N 端口并发一致性。
+
+**K-shot/规模曲线**：继承维度 + 新增 **CCWM 训练扰动密度 {1e3, 1e4, 1e5} chunk/任务**、**记忆库规模 {1k, 5k, 50k}**、**β ∈ {0.1, 0.2, 0.3, 0.5}**、**MCR 频率 {0.5, 1, 2} Hz**、**T_a ∈ {8, 12, 16}**、**LoRA 偏好对 {1k, 5k, 20k}**。
+
+**基线**：
+- B0–B65：继承 R17；
+- B66 = 关闭 CCWM（回退纯几何 geo 检查）；
+- B67 = 关闭 OSE（静态冻结模型）；
+- B68 = 关闭 MCR（v_sem 置常数）；
+- B69 = B65 + 仅 CCWM；
+- B70 = R19 完整（B65 + CCWM + OSE + MCR + FRE）。
+
+**指标**：继承全部 + 新增：**否决 P/R 与误否决率 (%)**、**碰撞致败占比 (pp)**、**记忆增益 (ΔSR@kNN)**、**TTA 域增益**、**归因准确率 (5 类 macro-F1)**、**干扰轴 SR (pp)**、**延迟 P99 与方差 (ms)**、**步骤分损失 ≤ 2% 约束达成**。
+
+**消融**：C51（去否决/去修复/去残差确认/去后果预测）、C52（去记忆/去 TTA/去 LoRA/去自证循环防护）、C53（去验证/去干扰/去归因/去弃权机制）、C54（去固定点联合项，逐项贪心）逐项关闭；τ*、β、ε_tta、MCR 频率、T_a 扫描。
+
+**预注册假设（R19 新增）**：
+- H19：T46 下 B70 否决精确率 ≥ 85%、误否决率 ≤ 3%、碰撞致败回合占比相对 B66 下降 ≥ 40%；
+- H20：T47 下 B70 记忆增益 ΔSR ≥ +2 pp（保守模式）、测试间 LoRA 累计提升 ≥ +4 pp（inter_test 模式，若规则允许）、遗忘度量 ≤ 0.05；
+- H21：T48 下 B70 干扰轴 SR ≥ B67 + 8 pp、归因 macro-F1 ≥ 0.75、弃权率 ∈ [10%, 60%]；
+- H22：T49 下 B70 总 SR 相对 B65 提升 ≥ +5 pp、步骤分损失 ≤ 2%、每步延迟 P99 ≤ 12 ms 且方差 CV ≤ 10%、三十一闸并发触发下安全违规 = 0。
+
+## 6. 风险表（R19 新增项）
+
+| 风险 | 触发条件 | 监控指标 | 缓解 |
 |---|---|---|---|
-| C35 RAC | ~3.5–4.5（标注 1.5–2 + 训练 2–2.5） | 锚/台账 KB/episode；推理摊薄 <15 ms | 可先只做 ROLE_AUDIT 记录式基线，无训练即可评估失败归因 |
-| C36 FAM | ~3–5（32 客户端 LoRA + 路由 + 聚合 + LOTO） | 专家库 0.2–0.8 GB FP16；路由 <5 ms | 可与 C35 共享适配器基建；单 checkpoint |
-| C37 VTP | ~3.5–5（仿真教师 1.5–2 + 学生 1.5–2 + 审计/标签 0.5–1） | 接触编码器 <50 MB；推理 <10 ms | R0 门禁不过则跳过，不计入后续 |
-| 合计新增 | ~10–14 A100-day（分阶段：C35→C36→C37） | — | 沿用 2×8 A100 + 2×H20 估计；C34 量化显存红利继续 |
+| CCWM sim2real 接触域差 | 仿真标定 τ* 在真机过保守/过激进 | 误否决率、残差-真值一致性、量化漂移 KL | 每 episode 在线标定 τ*、力矩残差自动标注补充真机域、INT8 前后 KL 审计 |
+| 误否决吃步骤分 | 高碰撞风险但实际安全的关键操作被拦 | 周均步骤分、否决-成功反事实率 | 步骤分联合损失监控 → τ* 自动上调（命题 122 次优性界内） |
+| 记忆自证循环 | 未见物品检索近邻全为否定样本 → 越检索越不敢抓 | 近邻否定率、β 衰减轨迹、新物品首次尝试率 | 否定率 > 0.9 → β 衰减 ×0.8、探索配额（每 episode 强制 ≥ 1 次零记忆先验尝试） |
+| 测试间更新违规风险 | 规则文档未核实，inter_test 模式可能被判定违规 | rules_mode 合规检查、规则文档人工复核记录 | 默认 conservative（零梯度）；每轮预约前人工核对飞书规则最新版；ose_guard 硬编码合规开关 |
+| MLLM 相关性幻觉 | MLLM 与几何证据同向错误（布料判刚体） | 交叉一致率、同类误判聚类、弃权率窗口 | 弃权机制（命题 125）、相关失效按簇降权、prompt 版本化回滚 |
+| MCR 反压主循环 | VLM 推理抖动拖慢 get_action | 队列深度、Future 超时率、每步延迟 P99 | 旁路 + 队列深度 ≤ 2 丢帧弃权 + 恒定延迟令牌桶 |
+| 端口隔离破坏 | 共享后端下跨端口状态泄漏（违反官方规范原文） | IE-SI 自检日志、跨端口缓存键审计、reset 覆盖率 | 每端口独立 M_i + KV 键含 port_id + reset() 全量清空断言 |
+| 榜单基线未知 | 榜单「即将发布」，<30% 说法无法核实，目标设定可能失准 | 官网榜单页轮询、Runs 页运行记录 | 目标全部以「相对内部基线 B65/B67」表述；榜单公布后 48h 内重标定 H19–H22 数值 |
 
-**不需要**：触觉/力传感器、相机标定外参新接口、在线 VLM 多轮、跨端口共享、每任务独立模型、外部网络调用。
+## 7. 当前最大风险
 
-## 3. 正确性证明（命题 103–105）
+**CCWM 的误否决-步骤分权衡是本方案的「阿喀琉斯之踵」：六成任务为接触丰富型，否决阈值 τ* 每保守一分就损失一分步骤分，而 sim2real 接触域差使仿真标定系统性偏保守；若在线标定闭环（每 episode 反事实回放）收敛慢于评测节奏，FRE 固定点将退化为「永远选最安全 chunk」的怯懦策略——因此第一优先实验不是提升碰撞检测精度，而是误否决率 ≤ 3% 的标定收敛速度。**
 
-### 命题 103：角色锚定与身份绑定误差界
+---
 
-设角色集合为 R，角色 r 的不可变内容锚为 a_r（单位化），时刻 t 的候选证据嵌入为 e_t(r)，定义一致性分数 c_t(r) = cos(a_r, e_t(r))，对称/同类干扰物间隔 m_t = min_{r∈R}(c_t(r) − max_{r'≠r} c_t(r'))。假设嵌入噪声次高斯（尺度 σ），则在给定真实角色 r* 与间隔 m_t 下，将角色误绑到其他候选的概率满足 P(err) ≤ (|R|−1)·exp(−m_t²/(2σ²))（对候选做 union bound）。台账中**内容锚不更新**，在线状态仅在 c_t ≥ τ_u 且 m_t ≥ τ_Δ 时以门控更新：一旦观测被干扰污染（通常 c 下降、m 变小），更新门关闭，状态冻结，故锚/状态不随污染累积漂移；遮挡或人为移动期间台账保持最后可靠状态与可见性标志。审计在 c_role = min_r c_t(r) < τ_g 或 m_t < τ_Δ 时触发重接地：检索精度为 p_reg 时，重接地后角色交换概率 ≤ (1−p_reg)；整个 episode 的角色错配失败概率上界为 P(锚丢失)·(1−p_reg)·η（η 为审计漏检率）。跨视角一致性约束只作用于任务相关几何/角色嵌入（配对 high 视角 + 腕部辅助），不施加外观不变性——与 F68 控制研究一致（几何反耦合代价显著，外观耦合代价小）。当审计低置信时，角色 token 被置零/关闭角色条件并回退原策略；若门控与回退按条件触发，则最坏成功率不低于基线 B64；若角色绑定正确，策略获得角色条件信息（角色条件策略包含原策略为 c_role 门控的混合），在执行正确时其角色相关失败率下降。证毕（在噪声次高斯、锚初始化多视角一致、回退可执行的条件下）。
+## 附：创新点清单（第 19 轮迭代版：深化 + 修剪）
 
-### 命题 104：适配器专家混合 vs 共享适配器与单模型约束
-
-设 K 个客户端分布 D_k（32 任务/技能簇），共享主干 φ，客户端低秩适配器 θ_k ∈ Θ（秩 r），路由器 g_ψ(z) 输出 top-1 专家。模型 p(a|o,l) = p_{φ,θ_{g_ψ(z)}}(a|o,l)。(i) **表达与误差**：若对每个客户端存在局部最优 θ_k*，当路由正确率 ≥1−ε_route 时，整体期望负对数似然满足 E[NLL] ≤ Σ_k w_k NLL_k(θ_k*) + ε_route·B + L_g·ε_gen，其中 B 为有界损失上界，L_g 为专家间泛化间隙，ε_gen 为未见物品/背景泛化误差。与单一共享适配器 θ_shared 对比：对两客户端梯度冲突（⟨g_1,g_2⟩<0）的情形，共享适配器的驻点残差下界为 δ，而专家路由在 ε_route=0 时残差为 0；一般地，共享适配器的跨客户端干扰项为 Σ_{k≠j}w_k w_j⟨g_k,g_j⟩，专家路由将其替换为仅经由路由错误的耦合项 O(ε_route)。(ii) **通信/存储**：每轮仅交换低秩 Δθ_k（参数量 ∝ r·d），不交换主干，通信量远小于全模型联邦；专家库仅 0.2–0.8 GB（rank 8–16，attention/action-expert）。(iii) **单模型与延迟**：交付物是一个 checkpoint（φ + {θ_k} + ψ）与一个 policy 类/metadata；推理只激活 top-1 专家，FLOPs ≈ 主干 + 单 LoRA，路由开销 c_route <5 ms。若路由坍缩（所有输入同一专家），系统退化为共享适配器（该专家），不劣于共享适配器基线；负载均衡/熵正则与回退开关保证最坏有界。**(iv) 条件与限制**：上述界假设各客户端有足够数据训练本地适配器、路由条件（语言+视觉摘要+相位）不含 task id 且不泄漏测试身份；DecentVLA（F65）提示真机跨站点异质性下朴素联邦可能落后集中式 16–25 pp，故本方案只做**离线客户端划分与专家组装**，不做跨站点/跨端口在线联邦。证毕（在局部适配器可训练、路由误差有界、无 task id 泄漏的假设下）。
-
-### 命题 105：虚拟触觉可观测性与安全界
-
-设接触隐变量 z*_t（接触/滑移/稳定性/相对压缩目标），接口观测 o_t 不含触觉/力/力矩/电流。定义指令—实测残差 ρ_t = h(a_{t-Δ:t}, s_{t-Δ:t})（夹爪开度残差、手臂关节/ee 残差），其自由运动成分为 ρ_free,t，接触成分为 ρ_contact,t = G_θ f_t（G_θ 为控制器/机构映射，f_t 为接触力/扰动，θ 由 C31 辨识）。用无接触运动数据学习自由运动预测器 ρ̂_free,t（CoPRE 思想），得接触分数 s_t = ||ρ_t − ρ̂_free,t||。**可观测性条件**：若在接触段 ||G_θ f_t|| ≥ γ·σ_η（σ_η 为残余噪声尺度，γ>0），则检测错误概率随 γ 指数下降（次高斯尾界），且滑移可由夹爪开度在持物时的漂移率检出；若控制器刚硬导致 G_θ→0（或接触只发生在视觉盲区且无力矩/电流），则 z*_t 在接口信息论上不可分——VTP 必须退化为腕部视觉/相位时序先验，命题不宣称优于视觉基线。**蒸馏误差**：仿真特权教师提供 z* 标签/动作；学生从 o 估计 ẑ，误差 ≤ ε_obs + ε_distill；TacitTouch 式动作/特征蒸馏（不重建稠密触觉）使下游动作误差 ≤ L_π(ε_obs+ε_distill)，避免重建误差传播（F67）。**安全界**：门控只做有界修正——夹爪指令裁剪到 [g_min,g_max]；释放需连续 k 步确认（迟滞）避免抖动误放；滑移风险高且置信足时才小幅增夹持/重抓，且仍经 C9 安全裁剪；接触不确定时保持保守。若误报，动作最多变慢/保守而不破坏；若 R0 审计 AUC < τ_auc，C37 关闭，系统回退到基线 B64（最坏不劣）。证毕（在可观测条件成立、学生误差有界、门控有界与回退可执行的条件下）。
-
-## 4. 实验设计
-
-### 4.1 基线与消融（编号接续 B80）
-
-- **B81**：B64 + C35 RAC（角色台账 + 角色 token/对比损失 + ROLE_AUDIT + 重接地；先不做 C2 增广）——测身份一致性增益与角色错配下降。
-- **B82**：B64 + C36 FAM（32 任务客户端 → MoSAIC 式专家 + 路由；FedAvg 为内部消融）——测多任务/长尾增益与单模型合规。
-- **B83**：B64 + C37 VTP（R0 审计通过后：仿真特权蒸馏 + 真实弱标签 + 接触 token + 安全门控）——测接触密集任务与滑移/释放。
-- **B84**：B81 + B82 + B83 = **IFT 部署候选（on B64）**。
-- **B85**：B80 + B84 = **SERVO × ROQ × IFT 最终合并候选**（待各模块验收）。
-- **B86（消融组）**：C35：无台账原始历史 vs 台账；外观耦合一致 vs 仅几何/角色一致；角色损失关；ROLE_AUDIT 关。C36：共享 LoRA vs FedAvg vs MoSAIC/PCEA；路由语言-only vs +视觉+相位；LOTO。C37：仅夹爪残差 vs +手臂残差 vs +腕部视觉；动作/特征蒸馏 vs 触觉重建（复现 TacitTouch 对比）；仿真特权教师 vs 仅真实弱标签；门控关。
-- **B87（负对照/压力组）**：C35 角色交换/人为遮挡压力集（含「杯子互换」类歧义，预期不根治但可审计）；C37 不可观测/刚性控制器条件（验证 R0 门禁与回退）；跨端口交错 reset 测试（验证无状态泄漏）；§6 异常对照（故意开启/关闭审计看延迟变异性）。
-
-### 4.2 假设
-
-- **H59（C35 身份一致性）**：B81 在干扰物/背景/未见物品/人为干扰四轴子集平均成功率相对 B64 **+≥2.5 pp**；错误物体/错误手失败率 **−≥30%**；双手任务左右手角色错误 **−≥25%**；ROLE_AUDIT P99 <30 ms；当 c_role 低触发回退时，回退路径成功率不低于 B64 −0.5 pp；角色标注 QA 一致率 ≥95%。
-- **H60（C36 多任务骨架）**：B82 32 任务平均成功率相对 B64 **+≥2 pp**；最差四分位任务 **+≥3 pp**；任务间成功率方差 **−≥15%**；路由与任务/技能簇对齐率 ≥80%（或路由熵在健康区间）、无 task id 泄漏；LOTO 任务差距 ≤2 pp；路由开销 P99 ≤5 ms；单模型合规检查全部通过。
-- **H61（C37 虚拟触觉）**：R0 接触代理 AUC ≥0.8（否则停止）；B83 接触密集任务子集成功率 **+≥2 pp**；滑移/掉落类失败 **−≥20%**；释放判定失误率下降；误报不导致成功率下降（≥B64 −0.5 pp）；接触 token 在 C27 重放上的接触 F1 ≥0.75。
-- **H62（IFT 组合与延迟）**：B84 ≥ B81/B82/B83 任一单点的均值增益；B85 相对 B80 成功率 **+≥2 pp** 或步骤分 **+≥5%**；C34 保守档 l_call 中位数 ≤0.65 s 且 P99 变异系数不升；所有新增工具超预算事件 100% 可审计。
-- **H63（分轴归因）**：C35 增益集中在干扰物/背景/未见物品/人为干扰；C36 增益集中在长尾/低数据任务与任务间平衡；C37 增益集中在接触密集/插拔/抓取保持任务；三者叠加近似可加（交互项 <1 pp 或可解释）。
-- **H64（可信度与隔离）**：§6 统计（每步时延 P50/P95/P99、动作统计异常率）不劣于 B64；跨端口 reset 交错测试无状态串扰；无非法 token/动作形状；所有回退/重接地/路由决策可审计。
-
-### 4.3 评估流程与数据
-
-1. **阶段 0（审计与门禁）**：B64 影子跑 3–5 个任务；建 C35 角色标签 QA（抽检 10%）；C37 R0 可观测性审计（真实 demo + C31 仿真扫刚度，AUC 决策）；C36 客户端统计（每任务 eps/难度/语言分布）。
-2. **阶段 1（C35）**：记录式 ROLE_AUDIT 基线 → B81 → 消融（台账/几何/损失/审计）→ C2 增广 → C27 角色交换/遮挡压力。若 H59 角色标注/审计不达标，先修标签再上线；不加训练也能先用审计输出做失败归因。
-3. **阶段 2（C36）**：共享 LoRA 基线 → B82（MoSAIC/PCEA）→ 聚合策略消融（FedAvg/FedDRMan 式）→ LOTO → 单 checkpoint 合规与 C34 量化兼容 → §6 延迟。
-4. **阶段 3（C37）**：仅在 R0 AUC 达标时进行：仿真特权教师 → 学生 → B83 → 动作蒸馏 vs 重建消融 → 安全门控/迟滞 → C27 接触密集 replay。
-5. **阶段 4（组合）**：B84 → B85；全任务真实评测 ≥30 次/配置（按可用评测时段；bootstrap 95% CI）；5 类泛化场景按官方口径；分轴报告；失败回灌 C18。
-6. **阶段 5（验收与合并）**：优先 C35+C36（低风险），C37 按门禁决定是否进 B85；与 B80（SERVO×ROQ）按第 14 轮流程组合；C34 量化后重跑角色/接触/路由审计；确认跨端口隔离与 §6 稳定性。
-
-**防泄漏**：角色标签/接触弱标签只在训练折生成；LOTO 任务不参与任何客户端训练/路由阈值调参；C27 replay 场景与真实评估分离；增广仅用于训练；所有超参（τ_g/τ_u/τ_Δ/k、γ、门控阈值）在验证折选择后再冻结。
-
-## 5. 风险登记（新增/更新）
-
-| 风险 | 触发 | 影响 | 概率 | 缓解 |
-|---|---|---|---|---|
-| 角色初始锚接错 | 语言歧义/首帧遮挡/VLM 误检 | 整条轨迹错配 | 中 | 多视角一致性检查；语言模板+检索先验；低置信不启用角色条件；VLM 限相位边界复核 |
-| 跟踪漂移/人为遮挡 | 干扰物遮挡、操作员移动物体、相机视角变化 | 角色丢失/错绑 | 中高 | 不可变内容锚；置信门控更新；遮挡冻结；ROLE_AUDIT margin 门控；C32 重接地；回退原策略 |
-| 同类别对称物体歧义 | 杯子互换、相同方块、左右镜像 | 无法根治错配 | 中 | 硬负例训练；歧义标记与保守重接地；只承诺减少+可审计，不宣称解决（F68） |
-| 路由坍缩/过拟合 | 负载不均、语言模板单一、LOTO 分布差 | 退化为单专家或错路由 | 中 | 负载均衡/熵下限/语言 dropout；视觉+相位条件；LOTO；回退共享适配器 |
-| 单模型合规争议 | 专家库被视为多模型 | 规则风险 | 低 | 单 checkpoint/单 policy/单 metadata；无 task id；推理 top-1；规则自检 |
-| 接触不可观测 | 控制器刚硬、无力矩/电流、接触在视觉盲区 | VTP 无效/误报 | 中高 | R0 AUC 门禁；降级为腕部视觉/夹爪残差先验；不达标关闭；不输出绝对力 |
-| 接触代理误报 | 惯性/跟踪滞后/摩擦被当成接触 | 过早增力/误释放 | 中 | 自由运动预测器扣残差；迟滞+有界夹持；C9 裁剪；不确定保守 |
-| Sim-real 触觉域差 | 仿真触觉/接触标签与真机不一致 | 蒸馏收益缩水 | 中高 | 动作/潜变量蒸馏而非重建；C27 重放；真实弱标签校准；持续监控 |
-| 量化×角色/接触特征错位 | 低比特改变嵌入/路由 | 审计失效/误路由 | 中 | 角色/接触/路由/专家全 FP16 保护；统一编码器；C34 双侧验收重跑 C35/C37 审计 |
-| 延迟预算超支 | 角色追踪+接触+路由叠加 | §6 变异性恶化/步骤分降 | 中 | 每 k 步运行、缓存、P99 预算、C22/C33 尾部保证；实测校准 |
-| 跨端口状态泄漏 | 共享缓存/统计误用 | 违反 §5/行为异常 | 低 | 端口级状态隔离；交错 reset 测试；拓扑 1 独立实例 |
-| 旧风险（沿用） | 标签假精确、sim-real 红线、带宽/P99、811 GB 成本、数据泄漏、规则门禁、执行层-策略相互作用、奖励 hack、检索幻觉、闭环保真 | 同前 | — | 同前缓解，全部保留 |
-
-## 6. 当前最大风险与本轮押注
-
-**最大风险：角色身份绑定在遮挡/人为干扰下失效并被策略当作确定输入放大。** 错误物体/错误手/错误容器在长程任务前段发生会让后续步骤分全部失效；RAC 的防御是「不可变内容锚 + 置信门控状态 + 对称/同类别硬负例 + ROLE_AUDIT 间隔门控 + 低置信重接地/回退」。对「杯子互换」等本质歧义只做保守重接地与可审计，不宣称根治（F68 明确未解决）。**次风险**：C36 路由坍缩/过拟合（回退共享适配器 + LOTO）、C37 接触物理不可观测（R0 AUC 门禁，接口无 motor effort/力矩/触觉，F63/F67）、C35/C37 与 C34 量化特征错位（编码器/路由/专家 FP16 + 重跑审计）。
-
-**本轮押注：C35 RAC。** ①榜单头部 29.7%/31.6% 的共享失败面里，干扰物/背景/未见物品/人为干扰四条轴都先打击「角色是谁」；OCC4M（88.9% vs 57.7%）、Ledger（64.3% vs 45.9%）、TAG（真机 +22.5%）、OBEYED（强干扰不崩）与 RoboVIP（Put +11.9 pp）构成完整证据链；②接口零改动、可用现成 4 相机与 32 任务 demo，一次性标签 1.5–2 A-day、推理摊薄 <15 ms；③与 C21/C26/C32/C33 叠加而非替代，失败有明确回退；④相对 C36（训练范式收益依赖任务不均衡）与 C37（物理可观测性硬上限）风险更低、归因更清晰。C36 作为 32 任务非 IID 训练骨架同步推进，C37 在 R0 门禁通过后作为接触密集任务的高风险高回报副线。
-
-**最佳押注一句话**：优先把 **C35 RAC** 做成「不可变内容锚 + 角色台账（目标/容器/工具/左右手）+ 选择性几何一致 + 角色交换硬负例 + ROLE_AUDIT 门控 + 低置信重接地/回退」的身份一致性层——最低接口与算力成本直接攻击干扰物、背景、未见物品、人为干扰四条泛化轴，把「错误物体/错误手」的灾难性失败变成可审计、可回退的普通失败；C36 联邦适配器做 32 任务非 IID 训练骨架，C37 虚拟触觉作为接触密集型任务的受限先验。
+| 编号 | 名称 | 动机 | 与现有方案差异 | 可行性 | 所需资源 | 落地步骤 | 风险 | 状态 |
+|---|---|---|---|---|---|---|---|---|
+| C51 | CCWM 碰撞接触前瞻世界模型 | 块内开环 8 步不可回收，六成任务接触丰富 | geo_guard 事后几何 → 学习型前瞻+后果预测+残差确认闭环 | 高（官方仿真数据现成） | 8×A100 训练、仿真集群、1.2 ms 推理 | 标签流水线→训练→否决 A/B→榜单 | sim2real 域差、误否决吃步骤分 | **本轮落地（算法 A51）** |
+| C52 | OSE 在线自进化 | 失败回合学费不能白付 | UDPO 离线 RLHF → 记忆检索+TTA+测试间 LoRA 三层 | 高（FAISS/LoRA 标准件） | 回合日志、测试间隙训练窗口 | 记忆库→检索 A/B→TTA→LoRA | 规则合法性未核实、记忆自毒化 | **本轮落地（算法 A52，双模式）** |
+| C53 | MCR 多模态大模型反思器 | 语义层失败需语义层裁判 | ARP 策略内 CoT → 外挂冻结 VLM 显式验证/干扰/归因 | 高（开源 7B VLM） | 选手侧单卡 24G | prompt 工程→IRTD 融合→归因→异步服务化 | 相关性幻觉、反压主循环 | **本轮落地（算法 A53）** |
+| C54 | FRE 前瞻-反思-进化闭环 | 三灵感词首尾相接成时间闭环 | 单点 guard → 三器固定点联合调度 | 中（联合项调参敏感） | 复用 C51–C53 | 固定点联合项→消融→联调 | 联合权重互锁退化 | **本轮落地（算法 A54）** |
+| C47 | SICF 状态隔离 | 官方规范强制端口隔离 | 四模态大网络 → 三段工程隔离 IE-SI | 高 | 复用 | reset/端口/缓存三段自检 | — | **收缩落地（并入接口工程）** |
+| C49 | USE 场景语义嵌入 | 未见场景需语义先验 | — | — | — | — | — | **并入 C53** |
+| C48/C50 | 多机器人协同/基准 | — | 与单机单端口赛制冲突 | — | — | — | — | **赛后冰柜（冻结）** |
+| C43–C46 | UATP/MDHRIQE/UBL/UDPO | R17 主线 | — | — | — | — | — | 保留（A43–A46） |
+| C1–C42 | 历代栈 | — | — | — | — | — | — | 保留（A1–A42） |
 <!-- ARTIFACT:END -->
