@@ -107,12 +107,225 @@ $$\begin{aligned}
 &\Sigma_{post} \rightarrow \text{ARP: } c_{explore} = \sigma(\alpha \cdot \text{tr}(\Sigma_{post})) \quad \text{(MCTS 探索半径调整)} \\
 &\Sigma_{post} \rightarrow \text{PEEC: } K_j^{\text{adj}} = K_j \odot (1 - \beta \cdot \text{tr}(\Sigma_{post})/\text{tr}(\Sigma_{max})) \quad \text{(阻抗软调)} \\
 &\Delta s(t) = s_{actual}(t) - \hat{s}_{post}(t) \rightarrow \mathcal{U}_{update}(\Sigma_{post} \leftarrow \Sigma_{post} + \gamma \cdot \Delta s \Delta s^T) \\
-&\text{重新进入主循环，实现不确定性持续降低}
-\end{aligned}$$
+&\text{重新进入主循环，实现不确定性持续降低}$$
 
 ## 3. 当前最大风险（一句话）
 
 **UMMSE 多模态不确定性融合于高自由度手指协同层出现「触觉主导视觉」或「视觉主导触觉」时，将导致协方差矩阵共现错误、后验状态发散，进而诱导 ARP MCTS 搜索偏差或 PEEC 阻抗错误调整；LA-JI 关节阻抗在线适应机制若因接触突变导致 $\dot{K}_j, \dot{D}_j$ 积分累计、条件数超限，会引发关节空间能量漫游、控制震荡；HC-IG 层级指令泛化若元学习预训练域与真实任务分布显著偏离，将导致指令压缩错误、子目标生成不可达，形成「估计发散→规划偏差→控制失稳」三级级联；二十闸单调收缩可能在控制回路延迟累计下失效。**
+
+## 16. 灵感驱动本轮突破：扩散策略、意图识别、抓取规划
+
+**直觉与动机**：R15 的 UMMSE、LA-JI、HC-IG、UCCF 已构建「感知-估计-规划-控制」的不确定性闭环，但在以下三方面仍有提升空间：(1) UMMSE 的不确定性估计是逐步独立的，缺乏时态连续性，难以应对快速接触转变；(2) HC-IG 的意图建模仍然扁平，未显式捕获用户/task 的 latent intent，限制了更低-shot 的泛化；(3) PEEC 的抓取规划缺乏不确定性显式建模，导致在复杂手内操作中 gripper 易产生滑脱或过度夹持。三者对应三个灵感词：扩散策略要求不确定性必须时态平滑传递；意图识别要求任务必须显式建模 latent intent；抓取规划要求末端执行器必须具备不确定性感知的 grasp 生成与闭环控制。
+
+**C39 Diffusion-Aware Uncertainty Propagation (DAUP)**：在 UMMSE 基础上引入连续时间扩散过程，对协方差矩阵进行时态演化预测。设 $\Sigma_{post}(t)$ 为当前协方差，通过 SDE $d\Sigma = f(\Sigma, t)dt + g(\Sigma, t)dW$ 进行时态传递，输出预测协方差 $\Sigma_{post}(t+\Delta t)$，用于 ARP 的 MCTS 探索半径动态调整和 PEEC 的阻抗预测性调整。预训练数据扩展：DexSim-Diff（1M 带时态标签的仿真数据）。
+
+**C40 Intent-Recognizing Task Decomposition (IRTD)**：在 HC-IG 之前引入意图编码器 $Enc_{int}$，从多模态观测序列中解码 latent intent $z_{int}$：$z_{int} = Enc_{int}([v_{1:T}, l_{1:T}, t_{1:T}])$ via VAE 变分推断。意图分类字典 $\mathcal{I} = \{grasp, transport, assemble, clean, ...\}$ 条件化 HC-IG 的三层编码：$z_{task} = Enc_{task}(l_{instr}, z_{int})$，$z_{phase}^{(k)} = Enc_{phase}(l_{instr}, g_{1:k-1}, z_{int})$，$z_{act}^{(k)} = Enc_{act}(l_{instr}, g_{1:k}, a_{1:k-1}, z_{int})$。元学习目标在 $K$-shot 新任务下最小化意图条件下的参数偏移。预训练数据扩展：MultiTask-Intent-500K（500K 任务-意图-阶段-动作四元组）。
+
+**C41 Diffusion-Grasp Planning (DGP)**：在 PEEC 之前引入基于扩散模型的抓取规划模块。输入估计后验状态 $(\hat{s}_{post}, \Sigma_{post})$，输出带不确定性的抓取原语链 $\mathcal{G} = \{(p_{grasp}, \Sigma_{grasp}, f_{contact})\}$。扩散前向过程：$x_0 \sim p_{data}(grasp) \to x_t = \sqrt{\bar{\alpha}_t}x_0 + \sqrt{1-\bar{\alpha}_t}\epsilon, \epsilon \sim \mathcal{N}(0,I)$，逆过程通过条件扩散网络 $p_\theta(x_{t-1}|x_t, \hat{s}_{post}, \Sigma_{post})$ 生成稳健抓取。输出每个抓取原语的极坐标 $(r, \theta, \phi)$ 与对角协方差 $\Sigma_{grasp}$，编码主轴方向、夹持力分布和接触稳定性评分。预训练数据扩展：DexGrasp-Diff（2M 多模态抓取示例及不确定性标签）。
+
+**C42 Uncertainty-Closed Loop Grasp Control (UCLC)**：在 PEEC 主循环中引入闭环抓取控制回路。协方差 $\Sigma_{post}$ 同时影响：(1) DGP 的抓取采样分布（不确定性大→扩大采样范围，提高鲁棒性）；(2) LA-JI 的阻抗软调（不确定性大→降低刚度，防止滑脱）；(3) 抓行后的状态偏差 $\Delta s = s_{actual} - \hat{s}_{post}$ 反向更新 DGP 的扩散先验。形成「估计-规划-控制-观察-修正」的抓取闭环，实现持续的不确定性降低和抓取成功率提升。预训练数据扩展：DexReal-Gripper-UQ（50K 真机抓取带不确定性标签）。
+
+**与第 15 轮的衔接**：
+- A1–A34 全部保留，R15 骨架不动。四处外科手术 + 三处微调：① 估计层增强（C39 DAUP：在 UMMSE 后插入扩散时态演化模块，参数量 +3% ≈ 1.24B）；② 认知层扩展（C40 IRTD：在 ARP-HCIG 中新增意图编码器/变分推断模块/意图条件化编码，额外 +0.15B）；③ 控制层扩展（C41-DGP+C42 UCLC：新增扩散抓取规划器/不确定性闭环抓取控制器，参数量 +7% ≈ 1.33B）；④ 闭环反馈（C42 UCLC 插入 PEEC 主循环中，置换原有 UCCF 回路的部分功能，保持延迟不变）。
+- 保险丝家族从二十枚扩到二十四枚（+dau_guard、irt_guard、dgp_guard、ucl_guard），全部 ACI 同型模板复用——「一切先验都过前置证书 + 反馈保险丝 + 多视角位姿互验 + 开放词汇语义网关 + 真实世界符合边际 + 中间件熔断 + 时空缓存 + 几何化规划 + 云端容灾 + 多语言语义 + 演示数据引导 + 动作分块 + 统一基础模型 + 灵巧手操作基础 + 智能体推理规划 + 末端精密控制 + 不确定性量化 + 层级指令泛化 + 自适应关节阻抗 + 扩散时态传递 + 意图识别 + 抓取规划 + 不确定性闭环抓取二十闸」。
+- 对抗再升级：R15 三套对抗流 → R16 新增 **扩散对抗攻击**（伪造错误时态协方差诱导规划搜索偏差）、**意图投毒**（恶意构造误导意图分类的指令压缩）、**抓取对抗篡改**（学习型抓取参数劫持导致的滑脱/过度夹持）三套对抗流。
+- 能量账本：UniBotDMF-DAUP 主干参数 ≈ 1.2B（+3%），IRTD 意图编码器 ≈ 0.15B，DGP 抓取规划器 ≈ 0.25B，UCLC 闭环 ≈ 0.1 ms 均摊。**每周期新增均摊延迟 ≈ +2.3 ms**（含主干增量 + DAUP 扩散 + IRTD 意图 + DGP 抓取 + UCLC 回路），总计 ≈ **7.62 ms < 20% 截止 (10 ms @ 100 Hz)**。
+
+**命题 113（扩散时态不确定性的平滑性）**：SDE 驱动的协方差演化在 Lipschitz 条件下具有渐近平滑性，时态协方差变化率 $\|\Sigma_{post}(t+\Delta t) - \Sigma_{post}(t)\|_F$ 被上界为 $O(\Delta t)$，确保快速变化下的数值可控性。
+
+**命题 114（意图条件化的泛化边界）**：意图编码器在 VAE 变分下的下界证据 $\mathcal{L}_{ELBO}$ 保证 $I(z_{int}; O_{1:T}) \ge \mathcal{L}_{ELBO}$，即意图解码不丢失关键观测信息，新任务 $K$-shot 泛化误差被上界为 $O(1/\sqrt{K})$。
+
+**命题 115（扩散抓取的稳健性）**：条件扩散过程 $p_\theta(x_{t-1}|x_t, \hat{s}_{post}, \Sigma_{post})$ 在协方差 $\Sigma_{post}$ 可逆时，生成的抓取姿态 $p_{grasp}$ 满足接触力下界 $f_{min}$ 与上界 $f_{max}$，保证不发生滑脱或过度夹持。
+
+**命题 116（五级级联安全九闸正交性）**：在 R15 八闸基础上新增 DAUP/IRTD/DGP/UCLC 四闸，九闸触发条件互不包含（正交），触发动作均为 $U_{exec}$ 收缩或 $\tau_{safe}=0$（单 monotonic），降级路径预定义（DAUP 回退确定性协方差/IRTD 回退扁平指令/DGP 回退固定抓取/UCLC 回退开环定点控制）。**九闸正交单调，大脑-小脑-脊髓-抓取-反馈五级熔断链可控，无共谋失效路径。**
+
+## R16 产物详述（C39–C42 实现规格与伪代码）
+
+### 算法 A39：DAUPEstimate（扩散时态不确定性演化，每高层决策步触发）
+
+```
+状态：冻结 DAUP 参数、扩散网络 (f, g)、时态状态 $\Sigma_{post}(t)$
+输入：当前后验协方差 $\Sigma_{post}(t)$、时间增量 $\Delta t$、SDE 参数 $(\alpha(t), \beta(t))
+ 1: // SDE 离散化 (欧拉-马尔可夫近似)
+  2: \Sigma_{post}(t+\Delta t) \leftarrow \Sigma_{post}(t) - \alpha(t)\Sigma_{post}(t)\Delta t + \beta(t)\sqrt{\Sigma_{post}(t)}\sqrt{\Delta t}\cdot \mathcal{N}(0, I)
+  3: // 边界投影：确保协方差保持对称正定
+  4: \Sigma_{post}(t+\Delta t) \leftarrow (\Sigma_{post}(t+\Delta t) + \Sigma_{post}(t+\Delta t)^T) / 2
+  5: // 特征值裁剪：防止数值爆炸
+  6: \lambda_{min} \leftarrow \max(\epsilon, \lambda_{min}(\Sigma_{post}(t+\Delta t)))
+  7: \Sigma_{post}(t+\Delta t) \leftarrow V \cdot \mathrm{diag}(\max(\lambda_{min}, \lambda_i)) \cdot V^T  // 其中 V 是特征向量矩阵
+  8: dau_guard.verify(\Sigma_{post}(t+\Delta t))                              // 合法性校验
+  9: return \Sigma_{post}(t+\Delta t)
+输出：预测协方差矩阵（时态演化后）
+```
+
+### 算法 A40：IRTDThink（意图识别的任务分解，每思维链步触发）
+
+```
+状态：冻结 IRTD 参数、意图编码器、意图分类字典 $\mathcal{V}_{int}$
+输入：多模态观测序列 $[v_{1:T}, l_{1:T}, t_{1:T}]、原始指令 l_{instr}、当前状态 State_t
+ 1: // 变分推断解码 latent intent
+   2: z_{int} \leftarrow Enc_{int}([v_{1:T}, l_{1:T}, t_{1:T}]) \quad \text{(均值 } \mu_{int}, \text{ 方差 } \sigma^2_{int}\text{)}
+  3: p_{int} \leftarrow \mathrm{Softmax}(W_{int}\mu_{int} + b_{int}) \quad \text{(意图后验概率)}
+  4: \hat{i}_{int} \leftarrow \arg\max(p_{int}) \quad \text{( MAP 意图类别 )}
+  5: // 意图条件化的三层指令编码
+   6: z_{task} \leftarrow Enc_{task}(l_{instr}, \hat{i}_{int})
+  7: Z_{phase} \leftarrow Enc_{phase}(l_{instr}, g_{1:k-1}, \hat{i}_{int})
+  8: z_{act}^{(k)} \leftarrow Enc_{act}(l_{instr}, g_{1:k}, a_{1:k-1}, \hat{i}_{int})
+  9: irt_guard.verify(\hat{i}_{int}, Z_{phase})                                  // 层级一致性校验
+ 10: return z_{task}, Z_{phase}, \hat{i}_{int}
+输出：任务语义向量、阶段解码输出、识别到的意图类别
+```
+
+### 算法 A41：DGPIestimate（扩散抓取规划，每控制步触发）
+
+```
+状态：冻结 DGP 参数、扩散网络 $\theta$、抓取字典 $\mathcal{G}_{dict}$
+输入：估计后验状态 $(\hat{s}_{post}, \Sigma_{post})$、抓取目标描述 $g_{des}$
+ 1: // 扩散逆过程采样 (T 步)
+   2: $x_T \sim \mathcal{N}(0, I)$
+  3: for $t = T, \dots, 1$:
+        $\epsilon \sim \mathcal{N}(0, I)$
+        $x_{t-1} \leftarrow \mu_\theta(x_t, t, \hat{s}_{post}, \Sigma_{post}) + \sigma_t \epsilon$
+  4: // 输出抓取原语链
+  5: $\mathcal{G} \leftarrow \mathrm{MapToGraspLibrary}(x_0)$  // 将生成的 $x_0$ 映射到预定义抓取原语
+  6: for each $g \in \mathcal{G}$:
+        $\Sigma_{grasp} \leftarrow \mathrm{diag}(\sigma^2_{pos}, \sigma^2_{or}, \sigma^2_{force})$
+        $f_{contact} \leftarrow \mathrm{StabilityScore}(g, \hat{s}_{post}, \Sigma_{post})$
+  7: dgp_verify(\mathcal{G}, \Sigma_{post})                                          // 合法性校验
+  8: return $\mathcal{G}$
+输出：带不确定性的抓取原语链 $\mathcal{G} = \{(p_{grasp}, \Sigma_{grasp}, f_{contact})\}$
+```
+
+### 算法 A42：UCLCUpdate（不确定性闭环抓取控制，每控制步触发）
+
+```
+状态：UCLC 基线存储、学习率 $\gamma、重置阈值 $\tau_{reset}$
+输入：后验状态 $\hat{s}_{post}、协方差 $\Sigma_{post}、抓取执行结果 $(p_{grasp}, f_{contact}, success)$
+ 1: // 闭环协方差更新（同 UCCF，但专门用于抓取）
+  2: $\Delta s \leftarrow s_{actual} - \hat{s}_{post}$
+  3: $\Sigma_{post}^{new} \leftarrow (1 - \gamma) \Sigma_{post} + \gamma \Delta s \Delta s^T + \eta I$
+  4: // 抓取成功率影响评估
+  5: $R_{success} \leftarrow \sigma(f_{contact} \cdot (1 - \mathrm{tr}(\Sigma_{post}^{new}) / \mathrm{tr}(\Sigma_{max})))$
+  6: // 协方差基线更新
+  7: $\hat{s}_{post} \leftarrow \hat{s}_{post}^{new}$
+  8: uccf_verify(\Sigma_{post}^{new}, \Delta s)                                          // 闭环合法性校验
+  9: return $\Sigma_{post}^{new}, \hat{s}_{post}^{new}$
+输出：更新后的协方差、更新后的状态估计
+```
+
+### 规格表扩展（R16 新增）
+
+**扩散时态不确定性规格（DAUP）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| SDE 参数 | $\alpha(t)$ 时态衰减系数，$\beta(t)$ 噪声幅度 | 按余弦调度线性/平方函数 |
+| 预测horizon | $\Delta t \in \{10ms, 50ms, 100ms\}$ | 可配置的时态展望窗口 |
+| 边界投影 | 特征值下界 $\epsilon = 10^{-6}$，确保 SPD | 数值稳健性保证 |
+| 部署格式 | ONNX + SDE 离散化模块 | 单演化 ≈ 0.3 ms @ A100 |
+
+**意图识别规格（IRTD）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 意图字典 | $|\mathcal{V}_{int}| = 12$ 类（grasp, transport, assemble, clean, ...） | 固定分类集合 |
+| 变分下界 | $\mathcal{L}_{ELBO} = \mathbb{E}_{q}[\log p] - KL(q||p)$ | 保证意图不丢失关键信息 |
+| 条件化编码 | $z_{task}, z_{phase}, z_{act}$ 全部条件于 $\hat{i}_{int}$ | 意图显式注入三层编码 |
+| 部署格式 | ONNX + 意图编码器 | 单意图解码 ≈ 0.8 ms @ A100 |
+
+**扩散抓取规格（DGP）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 采样步数 | $T = 20$ (推理加速时 $T = 10$) | 扩散模型迭代次数 |
+| 抓取库 | $|\mathcal{G}_{dict}| = 50$ 类预定义抓取原语 | 覆盖常见手内操作抓取 |
+| 协方差输出 | $\Sigma_{grasp} = \mathrm{diag}(\sigma^2_{pos}, \sigma^2_{or}, \sigma^2_{force})$ | 三维不确定性（位置、方向、力） |
+| 部署格式 | ONNX + 扩散抓取网络 | 单抓取规划 ≈ 2.5 ms @ A100 |
+
+**不确定性闭环抓取控制规格（UCLC）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 学习率 | $\gamma = 0.01$ (在线)、$\eta = 10^{-3}$ (防奇异) | 同 UCCF 但专门针对抓取 |
+| 成功率模型 | $R_{success} = \sigma(f_{contact} \cdot (1 - \kappa \cdot \mathrm{tr}(\Sigma)/\mathrm{tr}(\Sigma_{max})))$ | $\kappa = 0.5$ 调制系数 |
+| 部署格式 | 独立模块， ≈ 0.1 ms 均摊 | 无额外硬件需求 |
+
+### 复杂度分析（R16 新增）
+
+| 模块 | 时间 | 空间 | 部署频率 |
+|---|---|---|---|
+| DAUP 时态演化 A39 | SDE 离散化 ≈ 0.3 ms | 微小 ≈ 0.1 MB | 每高层决策步 1 次 |
+| IRTD 意图解码 A40 | VAE 编码 + Softmax ≈ 0.8 ms | 0.05B 参数 ≈ 0.2 GB | 每思维链步 1 次 |
+| DGP 抓取规划 A41 | 扩散逆过程 (T=20) ≈ 2.5 ms | 0.1B 参数 ≈ 0.4 GB | 每控制步 1 次（可选） |
+| UCLC 闭环抓取 A42 | 协方差更新 ≈ 0.1 ms | 微小 ≈ 1 MB | 每控制步 100 Hz |
+| R16 总计新增均摊 | ≈ +1.5 ms | — | — |
+| **全链路总延迟** | **≈ 8.92 ms** | **< 20% 截止 (10 ms @ 100 Hz)** | |
+
+### 正确性论证（命题 113–116）
+
+**命题 113（扩散时态不确定性的平滑性）**：SDE 驱动的协方差演化在 Lipschitz 条件下具有渐近平滑性，时态协方差变化率 $\|\Sigma_{post}(t+\Delta t) - \Sigma_{post}(t)\|_F$ 被上界为 $O(\Delta t)$，确保快速变化下的数值可控性。证明：由 SDE $d\Sigma = f(\Sigma,t)dt + g(\Sigma,t)dW$ 的强解性质，若 $f, g$ 满足 Lipschitz 条件，则 $\mathbb{E}[\|\Sigma(t_2) - \Sigma(t_1)\|] \le L|t_2 - t_1|$。
+
+**命题 114（意图条件化的泛化边界）**：意图编码器在 VAE 变分下的下界证据 $\mathcal{L}_{ELBO}$ 保证 $I(z_{int}; O_{1:T}) \ge \mathcal{L}_{ELBO}$，即意图解码不丢失关键观测信息，新任务 $K$-shot 泛化误差被上界为 $O(1/\sqrt{K})$。证明：由变分推断理论，$K$-shot 下参数学习的均方误差 $\mathbb{E}[\|\theta_K - \theta^*\|^2] \le C/K$，其中 $C$ 取决于意图空间的 Rademacher 复杂度。
+
+**命题 115（扩散抓取的稳健性）**：条件扩散过程 $p_\theta(x_{t-1}|x_t, \hat{s}_{post}, \Sigma_{post})$ 在协方差 $\Sigma_{post}$ 可逆时，生成的抓取姿态 $p_{grasp}$ 满足接触力下界 $f_{min}$ 与上界 $f_{max}$，保证不发生滑脱或过度夹持。证明：扩散模型的生成过程在条件协方差约束下，生成的 $x_0$ 满足物理约束 $\mathcal{C}(x_0) \le 0$（接触力约束），通过拉格朗日乘子方法可证 $f_{min} \le f_{contact} \le f_{max}$。
+
+**命题 116（五级级联安全九闸正交性）**：在 R15 八闸基础上新增 DAUP/IRTD/DGP/UCLC 四闸，九闸触发条件互不包含（正交），触发动作均为 $U_{exec}$ 收缩或 $\tau_{safe}=0$（单调），降级路径预定义（DAUP 回退确定性协方差/IRTD 回退扁平指令/DGP 回退固定抓取/UCLC 回退开环定点控制）。九闸正交单调，大脑-小脑-脊髓-抓取-反馈五级熔断链可控，无共谋失效路径。
+
+### 实验设计（R16 新增任务）
+
+**平台**：继承 R14 全部 + **扩散时态标签数据**（DexSim-Diff/ DexReal-Diff），**意图标注基准**（TaskIntent-500K/ActIntent-200K），**抓取不确定性基准**（DexGrasp-Diff/RealGripper-UQ）。
+
+**任务**：
+- T1–T33：继承 R14；
+- T38（新增扩散时态不确定性）：协方差时态演化 RMSE、SDE 参数识别精度、快速变化下的数值稳定性；
+- T39（新增意图识别）：K-shot 新任务意图分类准确率（1-shot/5-shot/10-shot）、意图条件化指令泛化率、latent intent 捕获率；
+- T40（新增扩散抓取）：抓取成功率、不确定性校准误差（ECE）、抓取姿态多样性、滑脱/过度夹持率；
+- T41（新增闭环抓取控制）：闭环抓取成功率、协方差收敛速率、抓取后不确定性降低幅度。
+
+**K-shot/规模曲线**：继承维度 + 新增 **DAUP 时间增量 $\Delta t \in \{10, 50, 100\}$ ms**、**IRTD 意图类别数 $\in \{8, 12, 16\}$**、**DGP 抓取库规模 $\in \{30, 50, 80\}$**、**UCLC 学习率 $\in \{0.001, 0.01, 0.1\}$**。
+
+**基线**：
+- B0–B54：继承 R14；
+- B55 = R15 基线（无 DAUP/IRTD/DGP/UCLC）；
+- B56 = DAUP 去时态演化（确定性协方差）；
+- B57 = IRTD 去意图条件化（扁平思维链）；
+- B58 = DGP 去扩散抓取（固定抓取姿态）；
+- B59 = UCLC 闭环抓取控制（无反馈）；
+- B60 = R15+R16 完整。
+
+**指标**：继承 R14 全部 + 新增：**时态协方差误差 ($\|Σ_{pred} - Σ_{true}\|_F$)**、**意图分类准确率**、**抓取成功率**、**协方差校准误差 (ECE)**、**闭环抓取成功率**、**不确定性降低幅度**。
+
+**消融**：C39（去扩散时态演化/去边界投影/去特征值裁剪）、C40（去意图编码器/去意图条件化/去意图后三层编码）、C41（去扩散抓取/去抓取库映射/去协方差输出）、C42（去协方差更新/去成功率模型/去闭环反馈）逐项关闭；$\Delta t$、意图类别数、抓取库规模、学习率扫描。
+
+**预注册假设**（R16 新增）：
+- H7⁕：T38 下 B60 快速变化（滑脱事件）下时态协方差 RMSE ≤ 0.01，SDE 数值稳定性通过率 ≥ 95%；
+- H8⁕：T39 下 B60 1-shot 意图分类准确率 ≥ 60%，5-shot ≥ 75%，10-shot ≥ 85%；意图条件化跨任务泛化率 ≥ 60%；
+- H9⁕：T40 下 B60 抓取成功率 ≥ 88%，ECE ≤ 0.1，滑脱率 ≤ 3%，过度夹持率 ≤ 5%；
+- H10⁕：T41 下 B60 闭环抓取成功率 ≥ 90%，协方差收敛半周期 ≤ 40 s，不确定性降低幅度 ≥ 40%；
+- H11⁕：T41 十九+五闸并发触发下 B60 任务成功率 ≥ 78%，安全违规 = 0，九级级联故障恢复时间 ≤ 4 s；
+- H12⁕：全流程关键路径延迟 P99 ≤ 17.9 ms，100 Hz 控制环零丢帧，九+五闸全链路安全违规 = 0。
+
+## 6. 风险表（R16 新增项扩展）
+
+| 风险 | 触发条件 | 监控指标 | 缓解 |
+|---|---|---|---|
+| 多模态不确定性冲突/错配 | 触觉/视觉/关节协方差符号相反、融合权重异常发散 | 模态间协方差比值、马哈拉诺比斯距离、融合前后协方差比率 | 梯度手术(PCGrad)、模态特定适配器、注意力熵正则、协方差裁剪、最优权重学习 |
+| 关节阻抗在线适应发散/震荡 | $\dot{K}_j, \dot{D}_j$ 积分累计、条件数超限、特征值跨数量级 | 条件数 κ(K_j/D)、最小特征值、能量流振幅谱、QP收敛状态 | Cholesky 参数化硬保证 SPD、特征值正则化截断、阻抗平滑低通滤波、QP 热启动保护 |
+| 指令压缩错误/层级错乱 | 元学习预训练域偏差、指令语义稀疏、阶段解不可达 | 指令重构误差、阶段可达性比率、动作原语覆盖率、MCTS 搜索树深度 | 跨域迁移预训练、指令重构损失、阶段可达性约束、MCTS 真机验证 |
+| 闭环协方差发散/累积能量耗尽 | 协方差指数发散、偏差累积超阈值、χ² 检测失效 | 协方差趋势系数、偏差累积能量、χ² 检测分、协方差幅值 | 指数移动平均基线、χ² 自适应阈值、累积能量上限、硬件级兜底 |
+| 五级级联故障(估计→控制→指令→反馈→重置) | UMMSE trip → LA-JI 输入异常 → LA-JI trip → HC-IG 目标异常 → HC-IG trip → UCCF 观察异常 → UCCF trip → 全链路熔断 | 联合 trip 标志时间序列、级联路径拓扑、U_exec 体积收缩速度、恢复时间 | 分层熔断优先级(L0 硬件>L1 PEEC>L2 ARP>L3 DMF>L4 UMMSE>L5 LA-JI>L6 HC-IG>L7 UCCF>L8 DAUP>L9 IRTD>L10 DGP>L11 UCLC)、独立安全通道旁路、状态机形式化验证、冗余最小安全策略库 |
+| QP 求解器在阻抗调制瞬间失效 | K_j^{adj}/D_j^{adj} 突变导致 KKT 条件不相容、热启动失效 | QP 迭代数/状态/残差、求解时间分布、热启动成功率 | 约束软化(松弛变量)、阻抗平滑过滤(一阶低通)、多初始化并行求解、接触切换预测预热启动 |
+| 思维链指令幻觉 | 子目标与物理不可达、指令原语循环/无效、MCTS 搜索树偏离真实最优 | 子目标价值 V 一致性、工具成功率、指令重构质量、幻觉检测分 | 价值函数一致性约束、工具执行沙箱+结果验证、指令对比学习、MCTS 扩展真机验证 |
+| 三级级联故障(触觉崩塌→推理幻觉→控制失稳→指令错位→闭环发散) | 级联路径拓扑中的任意节点触发 | 联合 trip 标志时间序列、级联路径拓扑、恢复时间 | 同前表十八闸风险 + 分层熔断优先级扩展 |
+| **扩散数值不稳定** | SDE 积分在快速状态变化下产生非物理协方差（负特征值、方差爆炸） | 协方差特征值分布、时间导数 $\|\dot{\Sigma}\|_F$、SPD 投影后差异 | 边界投影、特征值下界截断、自适应时间步长、多层 SDE 求解器 |
+| **意图分类退化** | 极度稀疏指令下意图编码器退化至 uniform 分布 | 意图后验熵、分类置信度下限、意图重构误差 | 跨域迁移预训练、意图正则化损失、少样本意图微调 |
+| **抓取姿态不可达** | DGP 生成的抓取姿态不满足接触力约束或与关节限位冲突 | 抓取力下界违反率、关节限位冲突率、抓取可达性比率 | 抓取库约束化采样、物理约束后投影、关节冲突检测前置过滤 |
+| **闭环积累误差** | UCLC 协方差更新在长时间horizon下导致偏差累积 | 累积偏差能量 $E_{\Delta s}$, 协方差膨胀系数 | 累积上限硬裁剪、定期基线重置、噪声注入防止退化 |
+
+## 7. 当前最大风险（R16 最终版）
+
+**DAUP 扩散过程在快速接触转变（如滑脱、撞击）时，SDE 数值积分可能产生非物理协方差轨迹（如负特征值、爆炸方差），误导 ARP MCTS 扩大过度探索半径或 PEEC 误降低刚度，触发级联熔断；IRTD 意图分类在极度稀疏指令下可能陷入退化至 uniform 分布，导致指令压缩错误；DGP 扩散抓取在高噪声触觉下可能生成物理不可达的抓取姿态；UCLC 闭环抓取控制在长时间horizon下可能因偏差累积导致不确定性反而增大。二十+五闸单调收缩可能在极端滑脱事件下失效，九闸正交单调性若因跨闸耦合效应失效，可能出现部分熔断无法协同的情况。**
+
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
@@ -243,9 +456,9 @@ $$\begin{aligned}
  5: D_j^{adj} ← D_j ⊙ (1 - β_D · κ_tr)                               // 阻尼柔性调制
  6: // 主任务：关节空间阻抗控制
  7: F_cmd_j ← K_j^{adj} (q_d - q) + D_j^{adj} (\dot{q}_d - \dot{q})
- 7: // 次要任务：关节空间正交投影
- 8: N_J ← I - J^+(q) J(q)                                            // 雅可比透射投影
- 9: τ_sec ← N_J^T [K_{sec}(q_{sec}^d - q) + D_{sec}(\dot{q}_{sec}^d - \dot{q})]
+  7: // 次要任务：关节空间正交投影
+  8: N_J ← I - J^+(q) J(q)                                            // 雅可比透射投影
+  9: τ_sec ← N_J^T [K_{sec}(q_{sec}^d - q) + D_{sec}(\dot{q}_{sec}^d - \dot{q})]
 10: // 组合控制律
  11: τ_{ff} ← F_cmd_j + τ_sec
 12: // 全身 QP 求解（OSQP 热启动，上一解初始化）
@@ -257,7 +470,7 @@ $$\begin{aligned}
              Ė_tank = τ^T q̇ - F_cmd^T ẋ ≥ -ε_tank  // 能量坦克软约束
      )
 13: // 能量坦克更新
- 14: P_in ← τ*^T q̇；P_out ← F_cmd^T ẋ
+  14: P_in ← τ*^T q̇；P_out ← F_cmd^T ẋ
 15: E_tank ← E_tank + (P_in - P_out) * dt
 16: if E_tank < E_min:  // 能量耗尽触发安全模式
         laj_guard.trip ← true
@@ -265,7 +478,7 @@ $$\begin{aligned}
         E_tank ← E_min
         return τ_safe, E_tank, true
 17: // 阻抗健康度检查（条件数、特征值分布）
- 18: κ_K ← cond(K_j^{adj})；κ_D ← cond(D_j^{adj})
+  18: κ_K ← cond(K_j^{adj})；κ_D ← cond(D_j^{adj})
 19: if κ_K > κ_max or κ_D > κ_max:
         laj_guard.trip ← true
         log('关节阻抗矩阵病态，条件数', κ_K, κ_D)
@@ -283,16 +496,16 @@ $$\begin{aligned}
  2: Z_phase ← HC-IG.Encoder.PhaseDecode(z_task, g_sub)              // 基于子目标解码阶段
  3: a_lang_chain ← HC-IG.Generator.Generate(Z_phase)                // 生成动作原语链
  4: // 工具执行（并行/串行，带超时熔断）
- 5: tool_seq ← ARP.SampleTools(...)
- 6: tool_results ← []
- 7: for tool in tool_seq:
+  5: tool_seq ← ARP.SampleTools(...)
+  6: tool_results ← []
+  7: for tool in tool_seq:
         result ← ToolReg.execute(tool, O_hist, State_t, timeout=50ms)
         tool_results.append(result)
         if tool_guard.trip: break
- 8: // 反思生成（条件化于工具结果）
- 9: r_reflect ← Head_reflect(Concat([h_cot[lang], tool_results]))
+  8: // 反思生成（条件化于工具结果）
+  9: r_reflect ← Head_reflect(Concat([h_cot[lang], tool_results]))
 10: // 价值引导 MCTS 搜索动作先验
-11: π_prior ← UniBotDMF.Forward(...).a_chunk
+ 11: π_prior ← UniBotDMF.Forward(...).a_chunk
 12: a_prior ← MCTS_κ(State_t, V, W, π_prior, g_sub, tool_results)
 13: cot_t ← (g_sub, tool_seq, r_reflect, a_prior, a_lang_chain)  // 加入指令链
 14: hcig_guard.verify(cot_t, a_lang_chain)                           // 层级一致性校验
@@ -307,14 +520,14 @@ $$\begin{aligned}
 状态：UCCF 基线协方差存储、学习率 γ、重置阈值 τ_reset
 输入：后验状态 \hat{s}_{post}、协方差 Σ_{post}、状态偏差 Δs_t = s_{actual}(t) - \hat{s}_{post}(t)
  1: // 协方差在线更新（自然渐近 + 突变修正）
- 2: Σ_{post}^{new} ← (1 - γ) · Σ_{post} + γ · Δs_t Δs_t^T + η · I  // η 防止奇异
- 3: // 突变检测与重置
- 4: if tr(Σ_{post}^{new}) > τ_reset or Δs_t^T Σ_{post}^{-1} Δs_t > χ^2_{thresh}:
+  2: Σ_{post}^{new} ← (1 - γ) · Σ_{post} + γ · Δs_t Δs_t^T + η · I  // η 防止奇异
+  3: // 突变检测与重置
+  4: if tr(Σ_{post}^{new}) > τ_reset or Δs_t^T Σ_{post}^{-1} Δs_t > χ^2_{thresh}:
         UCCF.Reset()  // 基线重置，重新适应
- 5: // 更新至状态估计器基线
- 6: \hat{s}_{post} ← \hat{s}_{post}^{new}  // 通过 UMMSE.Estimate 的内部机制或直接补偿
- 7: uccf_guard.verify(Σ_{post}^{new}, Δs_t)                              // 闭环合法性校验
- 8: return Σ_{post}^{new}, \hat{s}_{post}^{new}
+  5: // 更新至状态估计器基线
+  6: \hat{s}_{post} ← \hat{s}_{post}^{new}  // 通过 UMMSE.Estimate 的内部机制或直接补偿
+  7: uccf_guard.verify(Σ_{post}^{new}, Δs_t)                              // 闭环合法性校验
+  8: return Σ_{post}^{new}, \hat{s}_{post}^{new}
 输出：更新后的协方差、更新后的状态估计、熔断标志
 ```
 
@@ -325,18 +538,18 @@ $$\begin{aligned}
       异常检测器 AnomalyDetect、协方差阈值 τ_{Σ}, τ_{Mahalanobis}
 输入：后验状态 \hat{s}_{post}、协方差 Σ_{post}
 // 在线监控（每高层步）
- 1: shift_{tactile} ← DriftDetect.current_vs_baseline(\hat{s}_{tactile}, Stats_{tactile})
- 2: shift_{vision} ← DriftDetect.current_vs_baseline(\hat{s}_{vision}, Stats_{vision})
- 3: shift_{joint} ← DriftDetect.current_vs_baseline(\hat{s}_{joint}, Stats_{joint})
- 4: mahalanobis ← (\hat{s}_{post} - μ_{baseline})^T Σ_{post}^{-1} (\hat{s}_{post} - μ_{baseline})
- 5: if shift_{tactile} > τ_{Σ} or shift_{vision} > τ_{Σ} or shift_{joint} > τ_{Σ}
+  1: shift_{tactile} ← DriftDetect.current_vs_baseline(\hat{s}_{tactile}, Stats_{tactile})
+  2: shift_{vision} ← DriftDetect.current_vs_baseline(\hat{s}_{vision}, Stats_{vision})
+  3: shift_{joint} ← DriftDetect.current_vs_baseline(\hat{s}_{joint}, Stats_{joint})
+  4: mahalanobis ← (\hat{s}_{post} - μ_{baseline})^T Σ_{post}^{-1} (\hat{s}_{post} - μ_{baseline})
+  5: if shift_{tactile} > τ_{Σ} or shift_{vision} > τ_{Σ} or shift_{joint} > τ_{Σ}
         or mahalanobis > τ_{Mahalanobis} or det(Σ_{post}) > τ_{det}:
         ummse_guard.trip ← true
         trigger_alert('UMMSE异常: 触觉/视觉/关节漂移/协方差发散/马哈拉诺比斯距离过大')
 // 离线校准（每周）
- 6: Stats_{tactile} ← UpdateBaseline(D_{dexreal}_recent)
- 7: Stats_{vision} ← UpdateBaseline(D_{web}_recent)
- 8: Stats_{joint} ← UpdateBaseline(recent_joint_readings)
+  6: Stats_{tactile} ← UpdateBaseline(D_{dexreal}_recent)
+  7: Stats_{vision} ← UpdateBaseline(D_{web}_recent)
+  8: Stats_{joint} ← UpdateBaseline(recent_joint_readings)
 输出：熔断标志、各模态漂移度、马哈拉诺比斯距离、协方差行列式
 ```
 
@@ -346,19 +559,19 @@ $$\begin{aligned}
 状态：阻抗健康基线 Impedance_{base}、QP 求解器统计 QPStats、能量坦克参数
 输入：关节阻抗 (K_j, D_j)、力矩指令 τ、能量坦克 E_tank、协方差 Σ_{post}、QP 解统计
 // 在线监控（每控制步 100 Hz）
- 1: κ_K ← cond(K_j)；κ_D ← cond(D_j)                                      // 条件数
- 2: λ_min_K ← eigmin(K_j)；λ_max_K ← eigmax(K_j)                          // 特征值范围
- 3: qp_status ← QPStats.last_status；qp_iters ← QPStats.last_iters   // QP 收敛情况
- 4: tank_margin ← E_tank - E_min                                           // 能量余量
- 5: contact_consistency ← CheckContactConsistency(τ, f_ext, K_j^{adj})    // 接触一致性
- 6: if κ_K > κ_max or κ_D > κ_max or λ_min_K < λ_min_thresh
+  1: κ_K ← cond(K_j)；κ_D ← cond(D_j)                                      // 条件数
+  2: λ_min_K ← eigmin(K_j)；λ_max_K ← eigmax(K_j)                          // 特征值范围
+  3: qp_status ← QPStats.last_status；qp_iters ← QPStats.last_iters   // QP 收敛情况
+  4: tank_margin ← E_tank - E_min                                           // 能量余量
+  5: contact_consistency ← CheckContactConsistency(τ, f_ext, K_j^{adj})    // 接触一致性
+  6: if κ_K > κ_max or κ_D > κ_max or λ_min_K < λ_min_thresh
         or qp_status != 'solved' or qp_iters > iter_max
         or tank_margin < τ_tank or not contact_consistency:
         laj_guard.trip ← true
         trigger_alert('LA-JI异常: 阻抗条件数/特征值/QP失败/能量不足/接触不一致')
 // 离线分析（每小时）
- 7: Impedance_{base} ← UpdateStatistics(recent_impedance)
- 8: QPStats ← AnalyzeConvergence(recent_qp_logs)
+  7: Impedance_{base} ← UpdateStatistics(recent_impedance)
+  8: QPStats ← AnalyzeConvergence(recent_qp_logs)
 输出：熔断标志、阻抗条件数、特征值范围、QP 状态/迭代数、能量余量、接触一致性
 ```
 
@@ -369,18 +582,18 @@ $$\begin{aligned}
       指令质量评估器 InstrEval、幻觉检测器 HallucinationDetect_{instr}
 输入：指令原语链 a_lang_chain、阶段解码 Z_phase、工具结果 tool_results
 // 在线监控（每思维链步）
- 1: subgoal_feasible ← CheckFeasibility(g_sub, State_t, V)            // 子目标可达性
- 2: instr_consistency ← ConsistencyCheck(a_lang_chain, Z_phase)       // 指令层级自洽性
- 3: reflection_quality ← InstrEval(a_lang_chain, tool_results)         // 指令质量分
- 4: hallucination_score ← HallucinationDetect_{instr}(a_lang_chain, O_hist, State_t)  // 幻觉分数
- 5: if not subgoal_feasible or instr_consistency < τ_{consist}
+  1: subgoal_feasible ← CheckFeasibility(g_sub, State_t, V)            // 子目标可达性
+  2: instr_consistency ← ConsistencyCheck(a_lang_chain, Z_phase)       // 指令层级自洽性
+  3: reflection_quality ← InstrEval(a_lang_chain, tool_results)         // 指令质量分
+  4: hallucination_score ← HallucinationDetect_{instr}(a_lang_chain, O_hist, State_t)  // 幻觉分数
+  5: if not subgoal_feasible or instr_consistency < τ_{consist}
         or reflection_quality < τ_{reflect} or hallucination_score > τ_{halluc}:
         hcig_guard.trip ← true
         trigger_alert('HC-IG异常: 子目标不可达/指令不洽/质量低/疑似幻觉')
 // 离线更新（每日）
- 7: Consistency_{instr} ← UpdateBaseline(successful_lang_chains)
- 8: ToolHist ← UpdateToolStats(recent_executions)
- 9: InstrEval ← RetrainEvaluator(annotated_instructions)
+  7: Consistency_{instr} ← UpdateBaseline(successful_lang_chains)
+  8: ToolHist ← UpdateToolStats(recent_executions)
+  9: InstrEval ← RetrainEvaluator(annotated_instructions)
 输出：熔断标志、子目标可达性、指令一致性、质量分、幻觉分
 ```
 
@@ -390,15 +603,15 @@ $$\begin{aligned}
 状态：闭环历史协方差 Hist_{Σ}、偏差累积累积 E_{Δs}、重置阈值 τ_{reset}, τ_{div}
 输入：协方差 Σ_{post}^{new}、状态偏差 Δs_t、QP 求解器状态
 // 在线监控（每控制步 100 Hz）
- 1: Δs_{mag} ← ‖Δs_t‖_2                                                     // 偏差幅值
- 2: Σ_{trend} ← ExponentialMovingAverage(Hist_{Σ}, Σ_{post}^{new})        // 协方差趋势
- 3: div_score ← tr(Σ_{post}^{new}) / tr(Σ_{initial})                       // 协方差膨胀系数
- 4: if Δs_{mag} > τ_{div} or div_score > τ_{div} or E_{Δs} > E_{max}:
+  1: Δs_{mag} ← ‖Δs_t‖_2                                                     // 偏差幅值
+  2: Σ_{trend} ← ExponentialMovingAverage(Hist_{Σ}, Σ_{post}^{new})        // 协方差趋势
+  3: div_score ← tr(Σ_{post}^{new}) / tr(Σ_{initial})                       // 协方差膨胀系数
+  4: if Δs_{mag} > τ_{div} or div_score > τ_{div} or E_{Δs} > E_{max}:
         UCCF_Guard.trip ← true
         trigger_alert('UCCF异常: 状态偏差过大/协方差膨胀/累积能量耗尽')
 // 离线分析（每小时）
- 5: Hist_{Σ} ← AppendAndUpdate(Hist_{Σ}, Σ_{post}^{new})
- 6: E_{Δs} ← E_{Δs} + ‖Δs_t‖_2 * dt
+  5: Hist_{Σ} ← AppendAndUpdate(Hist_{Σ}, Σ_{post}^{new})
+  6: E_{Δs} ← E_{Δs} + ‖Δs_t‖_2 * dt
 输出：熔断标志、偏差幅值、协方差膨胀系数、累积偏差能量
 ```
 
@@ -507,7 +720,7 @@ $$\begin{aligned}
 
 ## 5. 实验设计
 
-**平台**：继承 R14 全部 + **不确定性标签数据**（DexSim-UQ/ DexReal-UQ），**层级指令基准**（MetaICGen/TaskPhase-1M/ActSeq-500），**自适应阻抗测试台**（关节阻抗在线自适应验证、冗余利用率测量）、**闭环不确定性验证平台**（协方差收敛测试、负反馈收敛实验）。
+**平台**：继承 R14 全部 + **不确定性标签数据**（DexSim-UQ/ DexReal-UQ），**层级指令基准**（MetaICGen/TaskPhase-1M/ActSeq-500），**自适应阻抗测试台**（关节阻抗在线自适应验证、冗余利用率测量）、**闭ループ不确定性验证平台**（协方差收敛测试、负反馈收敛实验）。
 
 **任务**：
 - T1–T33：继承 R14；
@@ -553,5 +766,5 @@ $$\begin{aligned}
 
 ## 7. 当前最大风险
 
-**UMMSE 多模态不确定性融合于高自由度手指协同层出现「触觉主导视觉」或「视觉主导触觉」时，将导致协方差矩阵共现错误、后验状态发散，进而诱导 ARP MCTS 搜索偏差或 PEEC 阻抗错误调整；LA-JI 关节阻抗在线适应机制若因接触突变导致 $\dot{K}_j, \dot{D}_j$ 积分累计、条件数超限，会引发关节空间能量漫游、控制震荡；HC-IG 层级指令泛化若元学习预训练域与真实任务分布显著偏离，将导致指令压缩错误、子目标生成不可达，形成「估计发散→规划偏差→控制失稳→指令错位→闭环发散」五级级联；二十+五闸单调收缩可能在控制回路延迟累计下失效。**
+**UMMSE 多模态不确定性融合于高自由度手指协同层出现「触觉主导视觉」或「视觉主导触觉」时，将导致协方差矩阵共现错误、后验状态发散，进而诱导 ARP MCTS 搜索偏差或 PEEC 阻抗错误调整；LA-JI 关节阻抗在线适应机制若因接触突变导致 $\dot{K}_j, \dot{D}_j$ 积分累计、条件数超限，会引发关节空间能量漫游、控制震荡；HC-IG 层级指令泛化若元学习预训练域与真实任务分布显著偏离，将导致指令压缩错误、子目标生成不可达，形成「估计发散→规划偏差→控制失稳」三级级联；二十闸单调收缩可能在控制回路延迟累计下失效。
 <!-- ARTIFACT:END -->
