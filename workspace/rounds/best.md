@@ -2,332 +2,332 @@
 
 > 本文件由 xuen 维护：「想法区","产物区」跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 4 轮（灵感词：电池管理 / 视觉问答 / 行为克隆）
+# 灵感循环 · UniBot 世界挑战赛 · 第 5 轮（灵感词：任务分解 / SLAM / 多机协作）
 
-> 检索日期：2027-01-01。编号说明：指令称本轮为「第 1 轮」，但状态文件显示已有第 1–3 轮完整遗产（C1–C70：GRASP 粗到细配准 / LACAI 双模判别 / RLSC 调度 / VALC GateCol / UNKNOWN 兜底 / Δ_floor ≥ 0，及 IVAS C65–C70；C71–C73：SMD-IVAS 红队场景生成 / 多任务共享干骨 / AoI 延迟补偿；C74–C76：CERT-IVAS 三证书安全栈——时间碰撞证书 / VLA 语义脆弱度先验 / 预算包络）。按「每轮在前人基础上改进、不推倒重来」铁律，本轮定位为**总第 4 轮**，C 编号续 **C77–C79**，框架名 **CARE-IVAS：自我证书安全栈**（续航证书 / 主动问答证据协议 / 克隆行为信任证书）。Δ_floor ≥ 0 硬底线、100 Hz / 15 ms 快回路、LACAI 双模、RLSC、VALC、C65–C76 全部原样保留。
+> 检索日期：2027-01-01。本轮定位为**总第 5 轮**，C 编号续 **C80–C82**，框架名 **COOP-IVAS：协作证书安全栈**（地图一致证书 / 任务分解可验证证书 / 多机共识责任证书）。叠加 C1–C79（CARE-IVAS C77–C79：续航 / 主动问答 / 克隆行为 + CERT-IVAS C1–C76 世界三证书）。Δ_floor ≥ 0、100 Hz / 15 ms、LACAI/RLSC/VALC、C65–C76 全部原样保留；C77 续航证书成为多机责任准入的前置条件。
 
 ## 0. 一句话判断
 
-**在 CERT-IVAS 的「世界层三证书」（时间碰撞 / 语义脆弱 / 延迟预算）之上，本轮把证书栈从外向内下沉到系统自身：C77 用单调保守记账 + 双通道电量计 + 滞后闩锁给「兜底动作本身」发续航证书（不能证明够电回家 → 立即返航，堵住全体系唯一不可恢复的失效——滞留）；C78 用 VoI 配额 + 非对称证据门把 C75 的被动语义先验升级为主动问答补证（能让系统变激进的证据通道必须比让系统变保守的通道窄）；C79 用 DAgger 聚合 + 分歧预测 + 信任域把 C76 降级链的终点从「固定停」升级为「带证书的克隆专家行为」——三者复用第 3 轮确立的元规则「不能证明 X，就按 ¬X 处理」与工程模板「大模型异步、小模型在线、校准门控、失效回退」。**
+在 CARE-IVAS 的「自我三证书」（续航 / 知识缺口 / 技能后备）之上，本轮把证书栈从「单体自我」下沉到「多机协作层」：C80 用 SLAM 回环一致性 + 双视图地图取 min + 地图证据年龄给共享世界发一致性证书（不能证明地图一致 → 视为未知占据）；C81 用前后条件链 + 单调分解把复杂任务拆成可逐叶证书的子任务（不能证明子任务可行 → 保守原语或放弃子任务）；C82 用配额共识 + 责任边界握手 + 冲突保守化把「谁干什么」发成可证书责任（不能证明责任已归属 → 多机保守 / 空转）。三者复用元规则「不能证明 X，就按 ¬X 处理」与工程模板「大模型异步、小模型在线、校准门控、失效回退」。
 
-## 1.1 直觉与动机：从「证书世界」到「证书自我」
+## 1.1 直觉与动机：从「证书自我」到「证书协作」
 
-第 1–3 轮回答了「在哪儿保守、保守多少由谁说了算、证据多旧多保守、安全如何从实测变证书」，但三个隐含假设从未被证明，恰好对应本轮三个灵感词：
+第 4 轮回答了「单体能不能回家、知道什么、像专家怎么办」；三个隐含假设在多机场景下从未被证明，恰好对应本轮三个灵感词：
 
-1. **兜底动作本身没有证书（对应「电池管理」）**：现有体系的一切兜底——β=1 回退、UNKNOWN 兜底、C74 分级反应、C76 降级链——都隐含假设「系统还有电继续兜底」，但没有一张证书证明这件事。滞留（stranding）是全体系唯一**不可恢复**的失效：碰撞可以避免、延迟可以降级、语义可以置零，电量归零不能回滚；而降级链的终点「原地停」在动态环境里还会滞留耗电、并把自己变成障碍。电池管理的核心洞察与本体系既有原理逐一同构：(a) 库仑计 = **单调保守记账**——不确定度随时间线性增长、标定即重置，正是 C73 AoI 的能量版，于是定义能量证据年龄 AoI_E；(b) weakest cell = **min 聚合**——最弱电芯决定整包证书，与走廊预筛的 min_s TOI_lb 同构；(c) 能量保留 = **预算包络**——C76 把 15 ms 分解为 B_ccd+B_query+B_ctrl+B_slack，C77 把剩余电量分解为 E_RTB+E_rescue+ε_E。真正的新结构只有一条：**能量失效的兜底动作本身耗能**（返航不是「停」，是「继续动」），所以证书必须配不可逆目标的滞后闩锁 + 返航途中每秒滚动重证 + ε_E 分级应急——这是 C76 降级链没有的构造。
+1. **共享世界没有一致证书（对应「SLAM」）**：多机协作的前提是「大家看到的世界是同一个」。但单机 SLAM 的回环漂移、回环检测误关联、跨机地图拼接的相对姿态不确定，从未被证书化。两机在同一走廊若各自地图自洽却互不一致，会产生「幻影障碍」（机器 A 认为通行、机器 B 认为占据）或「幽灵自由」（两机都认为自由、实际被占据）——前者引起不必要保守、后者引起碰撞。SLAM 的核心洞察与本体系同构：(a) 回环约束 = **单调保守合并**——只合并经过校验的重叠区，取 min 置信度 / max 不确定度，与 C77 最弱电芯 min 聚合、C74 走廊预筛 min_s TOI 同构；(b) 地图证据年龄 = **AoI_M**——未刷新的地图区域单调退化为未知，与 C73 AoI、C77 AoI_E 同构；(c) 回环闭合 = **证据重置**——回环校验通过即重置该区域 AoI，与标定重置 SoC 同构。真正的新结构：地图是**跨机共享的可变状态**，故证书必须配跨机一致性门 + 冲突区域保守化 + AoI_M 强制刷新——这是单机 SLAM 没有的构造。
 
-2. **被动语义先验不会追问（对应「视觉问答」）**：C75 的 VLA 先验是「被动等关键帧」——看到什么说什么，对高不确定对象（半开的门后是玻璃还是木门？推车上是不是热汤？气球在谁手里？）没有追问能力，只能靠 α4 膨胀硬扛。VQA 的洞察：语义获取可以闭环——**不确定什么就问什么**，而问题本身是可预算的资源（问答与 VLA 校准共享异步线程，需要 VoI 配额 + 反饥饿规则）。但答案是一把双刃剑：回答「安全」会让系统更激进，这正是全体系最忌讳的方向，也是 C74 教训（模型信任型证书是唯一可能错标安全的路径）的直接延伸。设计原则：**非对称证据**——上调（更保守）单门即入；下调（更激进）需七重门（高置信 p_hi、被动 VLA 低值一致、答案新鲜、模板 ECE 合格、双视图不同源、扰动一致性通过、被动低值前提），且下调后仍取双源低值的 max、绝不归零。门失效 → 回退 σ_passive（C75 逐位一致）；C75 门也失效 → 置零（C1–C76 基线）。降级阶梯：C78 主动 → C75 被动 → 0，每一级的失效都恰好落到上一轮的行为。
+2. **复杂任务无法逐叶证书（对应「任务分解」）**：C76/C79 的降级链最终以「固定停」或「克隆代打」收尾，但对「穿过人群送茶水 → 绕行障碍 → 交付 → 返回」这种多阶段任务，缺乏中间里程碑证书：能不能证明「已到达交付点且物品已交出」？不能。任务分解的洞察：把任务拆成子任务 τ_i，每个子任务带前置条件证书 pre_i（入口可行）与后置条件证书 post_i（出口已达成），任务证书 = ∧ post_i；任意子任务 pre_i 不可证 → 按 ¬τ_i 处理（保守原语回退或放弃该子任务并重新规划）。单调分解：子任务只能细化不能合并，深度有上限，叶子为可执行原语（附 C79 克隆证书或 C77 能量证书）。防止「任务展开后越来越不保守」的复合误差。
 
-3. **降级链终点「固定停」在僵局里不够用（对应「行为克隆」）**：C76 的降级链终于「cached 证书 + 强制减速」，最终手段是停。但门口对峙、人群围滞、独木桥场景里，停住本身制造僵局（且滞留耗电，C77 会来敲门）。行为克隆提供第三种终点：从专家（CERT-IVAS 完整栈的轨迹决策）蒸馏的轻量策略 π_BC（紧凑状态输入、<0.1 ms、无干骨依赖），深降时代打。但 BC 的两大经典病——分布偏移（compounding error）与因果混淆（锚定伪相关线索，如语义头毛刺）——意味着克隆体不能无条件信任。于是复用 C75 的成熟模式：**大模型异步、小模型在线、校准门控、失效回退**——语义头蒸馏的是「看」，π_BC 蒸馏的是「动」；校准门从 KL 漂移换成分歧率（专家晚到输出 vs 克隆实时输出的滚动分歧 + 分歧预测器 g_agr + 离线验证信任域 R_trust），行为证据同样带年龄（AoI_BC）。信任门内放行（单 tick 错误指令的净距侵蚀以 ε_BC 并入 ε_TOI 构造吸收），门外固定保守停——克隆体成为「带证书的行为缓存」。
+3. **「谁干什么」无责任证书（对应「多机协作」）**：多机场景下最危险的不是单机失效，而是**责任模糊**：两机都认为对方负责该区域（双空转 → 僵局）或两机都认为自己负责（双抢占 → 碰撞）。C77–C79 都是单体证书，从未回答「机器 A 与机器 B 对同一子任务/区域的责任边界在哪、谁有优先、如何交接」。多机协作的洞察：责任本身可证书化——通过配额共识（≥ q 台机器证书覆盖）与责任握手（手离证书 handover cert）将责任边界显式化；冲突区域按「更低不确定度者接管」或「双方保守」处理；不能证明责任已清晰归属 → 按 ¬责任 处理（涉及区域的所有参与机保持保守）。与 C77 互锁：只有 Cert_E 成立的机器才有资格接管责任（能量兜底的兜底动作本身先「兜得起」）。
 
-统一主题：第 3 轮给**世界**发证书（时间 / 语义 / 延迟），第 4 轮给**自我**发证书（能量 / 知识缺口 / 技能后备）——证书栈从外向内闭环。元规则不变：「不能证明 X，就按 ¬X 处理」：不能证明够电回家 → 按不够电（返航）；不能证明物体无害 → 按有害（维持被动脆弱度）；不能证明克隆体像专家 → 按不可信（固定停）。工程模式收敛为一个可复用模板：「大模型异步、小模型在线、校准门控、失效回退」（C75 语义、C78 问答证据、C79 行为全部套用）。三层新机制正交且互锁：C77 给其余一切机制的兜底动作提供「兜得起」的证明（并把 C76 的算力降档与省电联动记账）；C78 给 C75 装上主动补证通道（默认方向保守）；C79 给 C76 的降级终点从「停」升级为「像专家一样动」。快回路预算不动：C77 快拍 O(1) 功率 watchdog（与 C76 watchdog 同一模式，时间预算 + 功率预算双表）、C78 全在慢回路、C79 仅深降时 <0.1 ms——15 ms 包络与 Δ_floor ≥ 0 构造保持。
+统一主题：第 4 轮给「自我」发证书（能量 / 知识 / 技能），第 5 轮给「协作」发证书（地图一致 / 任务可证 / 责任清晰）——证书栈从单体向多体闭环。元规则不变：「不能证明 X，就按 ¬X 处理」：不能证明地图一致 → 按未知占据（保守绕行）；不能证明子任务可行 → 按不可行（保守原语）；不能证明责任已归 → 按无责（涉机保守）。工程模板收敛：「大模型异步、小模型在线、校准门控、失效回退」（C80 地图后端异步 + 本地合并在线 + map ECE 门控 + 未知保守；C81 任务规划器异步 + 子任务门在线 + pre/post ECE + 保守原语；C82 责任调度器异步 + 责任门在线 + 共识 ECE + 双保守）。三层新机制正交互锁：C80 为 C81/C82 提供共享世界基准（无一致地图，任务分解与责任分配皆无意义）；C81 为 C82 提供可分配的原子子任务（不可分解任务无法责任化）；C82 为 C77–C80 提供多机准入门（责任接管前置 C77 Cert_E + C80 Cert_M）。快回路预算不动：C80 地图合并与一致性门慢回路（1 Hz）、C81 任务分解与 pre/post 检验慢回路、C82 责任共识与握手慢回路/事件触发；快回路仅查表 O(1)，15 ms 包络与 Δ_floor ≥ 0 构造保持。
 
-## 1.2 C77–C79 核心创新点（叠加 C1–C76）
+## 1.2 C80–C82 核心创新点（叠加 C1–C79）
 
-- **C77 续航证书（Energy Endurance Certificate, EEC）**：
-  - 保守电量下界：库仑计通道 $\mathrm{SoC}_{cc}(t)=\mathrm{SoC}_{meas}(t_{cal})-\varepsilon_{meas}-\dfrac{\int_{t_{cal}}^t(I+\varepsilon_I)\,d\tau+\varepsilon_Q}{C_{lb}}$，$C_{lb}=C_{nom}\cdot\mathrm{SoH}_{lb}$（SoH 下界带退化裕量）；OCV 电压交叉通道新鲜时取 min（双通道冗余互为纠错，单通道退行时下界更松即更保守）。
-  - 能量证据年龄 $\mathrm{AoI}_E=t-t_{cal}$，超龄 $A^E_{hard}$ → SoC 视为 UNKNOWN → 立即 L2（UNKNOWN 兜底的能量版：能量也是证据，也有年龄，也单调保守）。
-  - 需求能量 $E_{need}=\kappa_{detour}\cdot d_{HB}\cdot\bar e_{max}(\beta_{eff},T_{cell},\text{坡度包络})+E_{rescue}$；证书 $\mathrm{Cert}_E\iff\mathrm{SoC}_{lb}\ge E_{need}+\varepsilon_E$ ∧ 功率包络 $P_{meas}\le P_{max}(T_{cell})$。
-  - 能量阶梯 L0 正常 → L1 限功率/限速/断非关键负载（含算力降档，与 C76 预算联动记账，省电部分仅按实测保守入账）→ L2 目标闩锁=返航（β 提档前置**能耗可行性门** $E_{need}(\beta')\le\mathrm{SoC}_{lb}-\varepsilon_E$，防死亡螺旋）→ L3 最近安全点/原地受控停+信标；L2/L3 滞后闩锁不可自动回退；返航途中每慢拍滚动重证，margin 分级（ε_E/2 → L2、ε_E/4 → L3）。
-  - 最弱电芯主导：整包 $\mathrm{SoC}_{lb}=\min_i$ 电芯级下界；失衡超阈打维护标记并收紧 SoH_lb（最弱者决定证书，与 min_s TOI 同构）。
+- **C80 SLAM 地图一致证书 (Map Consistency Certificate, MCC)**：
+  - 保守地图下界：每机局部度量-语义地图 M_i；回环检测通过后对重叠区 Ω_ij 做保守合并 Cert_M(Ω_ij) = min_i c_free(Ω_ij) ∧ max_i u_occ(Ω_ij)（最弱链主导）；跨机相对姿态通过共享锚点对齐，对齐残差超阈 → 该重叠区标记未知。
+  - 地图证据年龄 AoI_M = t − t_refresh(Ω)，超龄 A^M_hard → 区域视为未知占据（保守绕行）；回环闭合重置 AoI_M。
+  - 证书 Cert_M ⇔ 所有协作相关区域 Ω_coll 均新鲜且一致 ∧ 相对姿态残差 ≤ ρ_align；跨机视图同源幻觉通过双视图（度量图 vs 语义图）互校压制。
+  - 最弱区域主导：协作区域一致性 = min 子区域一致性，与 C77 最弱电芯、C74 走廊预筛同构。
 
-- **C78 主动问答证据协议（Active VQA Evidence, AVE）**：
-  - VoI 问题选择：score(o)=u(o)·a(o)（语义不确定度 × 走廊暴露度），贪心 TopK ≤ q_max 题/s；校准前向优先于新问题（反饥饿：饥饿即暂停下调通道，回退 C75）。
-  - 受约束模板问答：模板化问题（脆弱/惊扰/载热/生物四族），模板级滚动 ECE 审计，不合格模板整体下线（该族上/下调通道同时关闭）。
-  - 非对称融合：上调事件（ŷ=风险 ∧ p≥p_lo ∧ 模板ECE OK ∧ CalOK_75，三门）→ $\sigma_{AVE}=\max(\sigma_{passive},\hat\sigma_{ans})$；下调门 D(s)（七重门合取）→ 下调至双源低值之 max、不归零；默认 → σ_passive（C75 逐位一致）。
-  - 答案即证据：带 AoI_ans 超龄丢弃；双视图分离（被动=场景级广角、问答=对象级裁剪）压共享主干的相关幻觉；下调率遥测 + 离线诱导性提问红队评测门控模板上线。
+- **C81 任务分解可验证证书 (Task Decomposition Certificate, TDC)**：
+  - 任务 T 递归分解为子任务 τ_i，每个 τ_i 带 pre_i（入口可行证书：C77 Cert_E ∧ C80 Cert_M(区域) ∧ C75/C78 σ passable）与 post_i（出口达成证书：传感器确认效果 + 专家/克隆确认动作完成）。
+  - 单调分解：任务证书 Cert_T ⇔ ∀i Cert_{τ_i} ∧ post_i 已达成；任意 pre_i 不可证 → τ_i 按 ¬τ_i（保守原语执行或放弃并重规划）；叶子 = 可执行原语（附 C79 π_BC 信任门或 C77 能量阶梯）。
+  - 分解深度 ≤ D_max，分支因子 ≤ B_max；复合误差 ε_T 按层累计并入 ε_TOI；不可证子任务的后置不得被假设达成（禁止「假设完成向前传递」）。
 
-- **C79 克隆行为信任证书（Behavior-clone Trust Certificate, BTC）**：
-  - 专家 = CERT-IVAS 完整栈决策；π_BC 输入紧凑状态 s_compact（自身运动学 + 缓存危险图最近邻距离 + Cert_TOI 状态 + β_eff + SoC 档 + 目标方位），<0.1 ms，无干骨依赖。
-  - DAgger 聚合训练（π_BC 自身 rollout 由专家标注入池）+ 输入消融增强（随机遮蔽各头，抗因果混淆）+ 离线验证信任域 R_trust（状态 bin 上经验分歧 ≤ δ_agr 且覆盖 ≥ n_min）。
-  - 在线信任门 $\mathcal T_{BC}=\mathbf 1[s\in R_{trust}\wedge g_{agr}(s)\le\delta_{agr}\wedge\mathrm{AoI}_{BC}\le A^{BC}_{hard}\wedge d_{roll}\le\bar\delta_{agr}]$（d_roll = 专家可用即浅降时的滚动单 tick 分歧率，超阈闩锁 T_latch ticks）；门内放行（ε_BC 并入 ε_TOI），门外固定保守停（与最深降级逐位一致）。
-  - 触发位：C76 深降（干骨/头失效、GPU 掉线）或 C72 门控全红时作为 L3 级行为源——π_BC 只可能在「专家也会这么做」的状态里代替专家。
+- **C82 多机共识责任证书 (Consensus Responsibility Certificate, CRC)**：
+  - 责任声明：机器 r 对子任务 τ/区域 Ω 发布责任声明 res_r(τ, Ω) 带置信度；配额共识：责任 accepted ⇔ ≥ q 台机器（含当事人）证书覆盖，或单机高置信（Cert_M ∧ Cert_E ∧ pre_i）且无冲突。
+  - 冲突保守化：重叠责任（两机同声明同 Ω）→ 按 min(Cert_M, Cert_E) 较低者接管，其余保守/空转；责任握手 handover cert：转让前接收方 pre 验证通过 + 让方 post 确认释放，期间双方均保守。
+  - 不可证责任 → ¬责任：涉及该 Ω 的所有机保持保守速度 / 原地待命，直至重新共识。
+  - 与 C77 互锁：res_r 受理前置 C77 Cert_E(r)（不能证明够电继续兜底 → 不得接管新责任）。
 
 ## 1.3 形式化定义
 
-### 1.3.1 C77 保守电量下界与续航证书
+### 1.3.1 C80 地图一致证书
 
-$$\mathrm{SoC}_{lb}(t)=\min\Big(\underbrace{\mathrm{SoC}_{meas}(t_{cal})-\varepsilon_{meas}-\tfrac{\int_{t_{cal}}^t(I+\varepsilon_I)\,d\tau+\varepsilon_Q}{C_{lb}}}_{\text{库仑计通道}},\ \underbrace{\mathrm{SoC}_{OCV}(V_{ocv},T_{cell})-\varepsilon_{meas}}_{\text{OCV 通道（新鲜时）}}\Big),\qquad C_{lb}=C_{nom}\cdot\mathrm{SoH}_{lb}$$
-$$E_{need}(t)=\kappa_{detour}\,d_{HB}(t)\,\bar e_{max}(\beta_{eff},T_{cell})+E_{rescue},\qquad
-\mathrm{Cert}_E\iff\mathrm{SoC}_{lb}\ge E_{need}+\varepsilon_E\ \wedge\ P_{meas}\le P_{max}(T_{cell})$$
-$\mathrm{AoI}_E>A^E_{hard}\Rightarrow$ SoC 视为 UNKNOWN → 强制 L2。阶梯 L0→L1（限功率/断非关键）→L2（目标闩锁=返航，β 提档前置能耗可行性门 $E_{need}(\beta')\le\mathrm{SoC}_{lb}-\varepsilon_E$ 才允许提档，否则直接 L2）→L3（最近安全点/受控停+信标）；L2/L3 滞后闩锁，重证 margin ≥ 2ε_E 才可解除 L1（构造防振荡）；返航中每慢拍滚动重证。
+设机器集 R = {1,…,N}，每机局部地图 M_i，区域 Ω 证据年龄 AoI_M(Ω) = t − t_refresh(Ω)，重叠区 Ω_ij = Ω_i ∩ Ω_j：
+$$c_{free}(\Omega)=\min_{r:\Omega\subseteq M_r} c^r_{free}(\Omega),\qquad u_{occ}(\Omega)=\max_{r:\Omega\subseteq M_r} u^r_{occ}(\Omega)$$
+$$\mathrm{Cert}_M(\Omega)\iff \mathrm{AoI}_M(\Omega)\le A^M_{hard}\ \wedge\ \rho_{align}(\Omega)\le\bar\rho\ \wedge\ c_{free}(\Omega)\ge\gamma_{free}\ \wedge\ u_{occ}(\Omega)\le\bar u_{occ}$$
+协作证书 $\mathrm{Cert}_{M,coll}\iff \forall\Omega\in\Omega_{coll}:\mathrm{Cert}_M(\Omega)$；$\neg\mathrm{Cert}_M(\Omega)\Rightarrow\Omega$ 视为未知占据（保守绕行）。
 
-### 1.3.2 C78 非对称证据融合
+### 1.3.2 C81 任务分解证书
 
-$$\sigma_{AVE}(s)=\begin{cases}\max\big(\sigma_{passive}(s),\ \hat\sigma_{ans}(o)\big) & \text{上调事件（}\hat y=\text{风险}\wedge p\ge p_{lo}\wedge\text{ECE OK}\wedge\text{CalOK}_{75}\text{）}\\[2pt] \max\big(\sigma_{passive}^{low}(s),\ \hat\sigma_{ans}^{low}(o)\big) & D(s)\ \text{（下调，不归零）}\\[2pt] \sigma_{passive}(s) & \text{默认（C75 逐位一致）}\end{cases}$$
-$$D(s)=\{\hat y=\text{安全}\}\wedge\{p\ge p_{hi}\}\wedge\{\sigma_{passive}<\theta_{low}\}\wedge\{\mathrm{AoI}_{ans}\le A^{ans}_{hard}\}\wedge\{\mathrm{ECE}^{tpl}\le\bar\epsilon_{tpl}\}\wedge\{\text{双视图不同源}\}\wedge\{\text{扰动一致性通过}\}$$
-$p_{hi}>p_{lo}$、七门严于三门；CalOK_75 失效 → σ_AVE≡0（继承引理 13）；Δ(s) 第四项改为 $\alpha_4\,\sigma_{AVE}(s)$，$\alpha_4\ge0$ 不变。
+任务 T 递归分解 $T \leadsto \{\tau_i\}_{i=1}^k$，每个 $\tau_i$ 带 $\mathrm{pre}_i$、$\mathrm{post}_i$：
+$$\mathrm{pre}_i = \mathrm{Cert}_E(r)\wedge\mathrm{Cert}_M(\Omega_{\tau_i})\wedge(\sigma(s_{\tau_i})<\theta_{pre})$$
+$$\mathrm{Cert}_T \iff \bigwedge_i (\mathrm{pre}_i\wedge\mathrm{post}_i)\wedge d(T)\le D_{max}\wedge b(T)\le B_{max}$$
+$\neg\mathrm{pre}_i\Rightarrow\tau_i$ 按 $\neg\tau_i$（保守原语 $\pi_{safe}$ 或放弃并重规划）；$\mathrm{post}_i$ 未达成不得向前假设。复合误差 $\varepsilon_T=\sum_{\ell\le d}\varepsilon_\ell$ 并入 $\varepsilon_{TOI}$。
 
-### 1.3.3 C79 克隆信任门
+### 1.3.3 C82 共识责任证书
 
-$$\mathcal T_{BC}=\mathbf 1\big[s_{compact}\in R_{trust}\wedge g_{agr}(s_{compact})\le\delta_{agr}\wedge\mathrm{AoI}_{BC}\le A^{BC}_{hard}\wedge d_{roll}\le\bar\delta_{agr}\big]$$
-$\mathcal T_{BC}=1$（且深降）→ $a=\pi_{BC}(s_{compact})$，单 tick 分歧概率 ≤ δ_agr+δ_cal，净距侵蚀 ≤ ε_BC 并入 ε_TOI（构造吸收）；$\mathcal T_{BC}=0$（深降时）→ 固定保守停（β=1），与 C1–C76 最深降级逐位一致；d_roll 超阈 → 信任门闩锁 T_latch ticks。
+责任声明 $\mathrm{res}_r(\tau,\Omega)$ 带置信度 $\kappa_r$；配额 $q$：
+$$\mathrm{Accepted}(\tau,\Omega)\iff \left|\{r:\mathrm{res}_r(\tau,\Omega)\wedge\mathrm{Cert}_M(\Omega)\wedge\mathrm{Cert}_E(r)\}\right|\ge q$$
+冲突区 Ω 多机声明 $\rightarrow$ 接管方 $r^*=\arg\min_r u_{occ}^r(\Omega)$（最不确定者退让/保守，或由置信度高者接管其余保守）；握手 $\mathrm{Handover}:\mathrm{pre}_{recv}\wedge\mathrm{post}_{release}$ 期间双方保守。$\neg\mathrm{Accepted}\Rightarrow$ 涉机对 Ω 保持保守（¬责任）。
 
 ### 1.3.4 继承核（不变式）
 
-Δ_floor、胶囊校验、ρ_total、I_hard、UNKNOWN 兜底、LACAI/RLSC/VALC、C71 红队库、C72 一骨多头 + 门控、C73 AoI + 降级阶梯、C74 证书 gate、C75 语义四项（σ_sem 记为 σ_passive，成为 C78 的回退层）、C76 预算包络全部不变；本轮仅把第四项的来源从被动 σ_sem 换成 σ_AVE（无问答时 ≡ σ_sem）、在系统层追加能量预算与功率 watchdog、在降级链末端追加 π_BC 信任门——引理 3–14 与命题 5 的前提全部保持。
+Δ_floor、胶囊校验、ρ_total、I_hard、UNKNOWN 兜底、LACAI/RLSC/VALC、C71–C79 全部不变；C77 Cert_E 成为 C82 责任准入前置，C80 Cert_M 成为 C81 pre_i 与 C82 责任覆盖前置；引理 3–14、命题 5–6 与定理 5 前提全部保持，本轮追加引理 18–20 与命题 7。
 
 ## 2. 复杂度与部署速览（增量）
 
-能量记账 O(M) @ 1 Hz（M=电芯数，pack 级 min 聚合）、快拍功率 watchdog O(1)/tick；E_need 重算 O(1)（d_HB 缓存于规划器）；VoI 问题选择 O(|O| log |O|) @ 1 Hz（≤ q_max 题/s）；π_BC 前向 + 信任门 O(d_in·d_h) < 0.1 ms（仅深降触发）；DAgger 聚合 / SoH 重估 / 模板 ECE 审计全在离线。快回路总计仍 ≤ 15 ms（构造保证）：新增快拍行仅 O(1) 功率 watchdog 与查表，C78/C79 全部慢回路或深降隔离；完整表见产物区。
+地图保守合并 O(N·|Ω|) @ 1 Hz（N=机器数）；任务分解 O(D_max·B_max) 慢回路；责任共识 O(N²) 事件触发；快回路仅查表 O(1)/tick，15 ms 包络不变；C80–C82 全部慢回路或事件触发，不干扰 C76/C77 快拍。
 
-## 3. 符号表（第 4 轮新增）
+## 3. 符号表（第 5 轮新增）
 
 | 符号 | 定义 | 取值范围 |
 |---|---|---|
-| $\mathrm{SoC}_{lb},\mathrm{SoH}_{lb},C_{lb}$ | 荷电态下界 / 健康度下界 / 有效容量下界 | $[0,1]$ / $[0,1]$ / $\mathbb R_{>0}$ |
-| $\varepsilon_I,\varepsilon_Q,\varepsilon_{meas}$ | 电流偏置界 / 库仑计积分误差 / 标定测量误差 | $\mathbb R_{\ge0}$ |
-| $\mathrm{AoI}_E,A^E_{hard}$ | 能量证据年龄 / 硬陈旧阈值 | $\mathbb R_{\ge0}$ |
-| $\bar e_{max},\kappa_{detour},\varepsilon_E$ | 单位里程能耗包络 / 绕行因子 / 能量裕量 | $\mathbb R_{>0}$ / $\mathbb R_{\ge1}$ / $\mathbb R_{>0}$ |
-| $E_{need},E_{rescue},E_{RTB}$ | 需求能量 / 处置窗口能量 / 返航能量 | $\mathbb R_{\ge0}$ |
-| $\mathrm{Cert}_E,\mathrm{Ladder}_E$ | 续航证书 / 能量阶梯 L0–L3 | $\{0,1\}$ / 级别 |
-| $T_{cell},P_{max}(T),P_{meas}$ | 电芯温度 / 功率包络 / 实测功率 | — |
-| $q_{max},p_{lo},p_{hi},\theta_{low}$ | 问答配额 / 上调门限 / 下调门限 / 被动低值阈 | $\mathbb N$ / $[0,1]$ |
-| $\mathrm{AoI}_{ans},A^{ans}_{hard}$ | 答案年龄 / 硬陈旧阈值 | $\mathbb R_{\ge0}$ |
-| $D(s),\sigma_{AVE}$ | 下调门事件 / 非对称融合语义脆弱度 | $\{0,1\}$ / $[0,1]$ |
-| $\pi_{BC},g_{agr},\delta_{agr},\bar\delta_{agr}$ | 克隆策略 / 分歧预测器 / 区内分歧阈 / 滚动分歧阈 | — / $\mathbb R_{\ge0}$ |
-| $R_{trust},\mathrm{AoI}_{BC},A^{BC}_{hard},\mathcal T_{BC},T_{latch}$ | 信任域 / 克隆证据年龄 / 硬阈值 / 信任门 / 闩锁时长 | — / $\{0,1\}$ / $\mathbb N$ |
-| $\varepsilon_{BC},d_{roll},\gamma_{regen}$ | 单 tick 克隆偏差净距侵蚀裕量 / 滚动分歧率 / 再生入账系数 | $\mathbb R_{\ge0}$ / $[0,1]$ |
-| CARE-IVAS / C77–C79 | 自我证书安全栈 / 三新机制 | 框架 / 机制 |
+| M_i, M_coll | 单机局部地图 / 协作共享地图 | 地图对象 |
+| Ω, Ω_ij, Ω_coll | 区域 / 重叠区 / 协作相关区域 | 2D/3D 区域 |
+| c_free, u_occ | 自由空间置信度 / 占据不确定度 | [0,1] |
+| AoI_M, A^M_hard | 地图证据年龄 / 硬陈旧阈值 | R≥0 |
+| ρ_align, ρ_bar | 相对姿态对齐残差 / 对齐阈值 | R≥0 |
+| γ_free, ū_occ | 自由空间下界 / 占据不确定度上界 | [0,1] |
+| Cert_M, Cert_M,coll | 单区域地图证书 / 协作地图证书 | {0,1} |
+| T, τ_i, pre_i, post_i | 任务 / 子任务 / 前置证书 / 后置证书 | 任务对象 / {0,1} |
+| D_max, B_max | 分解最大深度 / 最大分支因子 | N |
+| ε_T | 任务分解复合误差 | R≥0 |
+| res_r, κ_r, q | 责任声明 / 声明置信度 / 配额 | 声明对象 / [0,1] / N |
+| Accepted(τ, Ω) | 责任被接受 | {0,1} |
+| r*, Handover | 接管方 / 责任握手证书 | 机器 / {0,1} |
+| COOP-IVAS / C80–C82 | 协作证书安全栈 / 三新机制 | 框架 / 机制 |
 
 ## 4. 正确性论证（骨架）
 
-**引理 15（续航证书可靠性）**：设 (a) 标定真值 $\mathrm{SoC}_{true}(t_{cal})\ge\mathrm{SoC}_{meas}(t_{cal})-\varepsilon_{meas}$；(b) 电流偏置 $|b_I|\le\varepsilon_I$、积分误差 $\le\varepsilon_Q$；(c) $C_{lb}$ 成立（$\mathrm{SoH}_{true}\ge\mathrm{SoH}_{lb}$）；(d) $\mathrm{AoI}_E\le A^E_{hard}$ 且期间无未认证充电（再生仅按 $\gamma_{regen}\le1$ 认证入账）。则 $\forall t\in[t_{cal},t_{cal}+A^E_{hard}]$：$\mathrm{SoC}_{true}(t)\ge\mathrm{SoC}_{lb}(t)$（双通道取 min 保号）。又设 (e) $\bar e_{max}$ 覆盖速度/坡度/负载/温度最坏单耗，$\kappa_{detour}\ge$ 实际路径/直线距离，ε_E 覆盖一个重证周期的消耗与决策延迟。则 Cert_E ⟹ 存在返航（或原地处置）计划且完成后剩余能量 ≥ 0，且途中每秒滚动重证 + 分级应急（margin < ε_E/2 → L2、< ε_E/4 → L3）在耗尽前触发。∎
+**引理 18（地图一致证书可靠性）**：设 (a) 每机本地地图 M_i 在其感知半径内对占据/自由的判定带已知误差 (ε_free, ε_occ)；(b) 相对姿态对齐残差 ρ_align ≤ ρ_bar 由锚点校验保证；(c) AoI_M(Ω) ≤ A^M_hard 且期间该区域未被未证实的跨机改写。则对任意协作区域 Ω：Cert_M(Ω) ⟹ c_free(Ω) ≥ γ_free ∧ u_occ(Ω) ≤ ū_occ（最弱链 min/max 聚合保号）。¬Cert_M(Ω) ⇒ Ω 被当作未知占据，故不会产生「幽灵自由」（两机都误判为自由而实际被占据）；最坏情况为多余保守绕行（幻影障碍），与 Δ_floor ≥ 0 兼容。∎
 
-**引理 16（非对称证据下调刚性）**：σ_AVE 的任何下调事件 D(s) 是七重门合取，每一重单独蕴含「证据已校准且新鲜」；下调结果取双源低值之 max（不归零）。任一门失效 → σ_passive（C75 逐位）；CalOK_75 失效 → 0（C1–C76 逐位）。故下调通道的放行条件严格强于上调通道（p_hi > p_lo、七门 vs 三门），单源失效或相关性异常（扰动一致性不过）都落入 {C75 逐位行为, 更保守}。∎
+**引理 19（任务分解逐叶可证）**：设任务 T 递归分解深度 d ≤ D_max，每层复合误差 ε_ℓ，累计 ε_T = Σ_{ℓ≤d} ε_ℓ 并入 ε_TOI。则 Cert_T 成立当且仅当所有叶子原语均持有可证 post 且所有内部节点 pre 均已证；任意节点 pre_i 不可证 ⇒ 该子任务按 ¬τ_i（保守原语 π_safe 或放弃并重规划），post_i 不得向前假设达成。故任务展开不会产生「越往下越激进」的复合误差：每层保守性单调不减，ε_T 有界并被 ε_TOI 吸收。∎
 
-**引理 17（克隆信任与预算吸收）**：$\mathcal T_{BC}=1$ 时单 tick 分歧概率 $P(a_{BC}\ne a_{expert})\le\delta_{agr}+\delta_{cal}$；单 tick 错误指令对净距的最大侵蚀 $\le(\hat v+\bar a_{max}\tau_{tick})\tau_{tick}+\tfrac12\bar a_{max}\tau_{tick}^2\equiv\varepsilon_{BC}$，并入 ε_TOI 后引理 12 的前提仍成立（τ_tick=10 ms 时 ε_BC 为毫米量级）。$\mathcal T_{BC}=0$（深降时）→ 固定保守停（β=1），与 C1–C76 最深降级逐位一致；d_roll 在专家可用（浅降）时持续校验，超阈闩锁关门。∎
+**引理 20（共识责任无双抢占/双空转）**：Accepted(τ,Ω) 要求 ≥ q 台机器持 Cert_M(Ω) ∧ Cert_E(r) 并声明责任；冲突区多机声明时按 u_occ 较低者退让（或置信度高者接管、其余保守），握手期间双方保守。因此同一 Ω 在同一时刻最多一台机器持有有效接管责任（无双抢占）；若 Accepted 不成立，涉机全部保守（无双空转导致的僵局持续，因保守不会碰撞且可重新共识）。¬Accepted ⇒ ¬责任，与元规则一致。∎
 
-**命题 6（保守-能耗无死亡螺旋）**：死亡螺旋需要「E_need 随保守化增长」与「目标持续外扩」同时发生：前者被 β 提档的能耗可行性门切断（$E_{need}(\beta')\le\mathrm{SoC}_{lb}-\varepsilon_E$ 才许提档，否则直接 L2）；后者被 L2 目标闩锁切断（返航目标确定后 d_HB 沿规划路径单调不增，重规划仅允许在 κ_detour 裕量内绕障）。两通道构造性互斥，故不存在「越保守越耗电、越耗电越保守」的极限环。∎
+**命题 7（多机协作无责任死循环）**：责任死循环需「Accepted 永不成立」∧「涉机持续等待对方接管」同发生。前者被配额 q 与 C77 Cert_E 前置切断（不够电的机器不参与共识，避免空耗）；后者被责任握手 Handover 与保守退让切断（让方 post 释放后接收方 pre 验证通过即接管，等待有上界 T_handover）。两通道构造性互斥，故不存在「都不接管、都不释放」的极限环。∎
 
-**定理 5（自我证书三联的端到端安全）**：在继承核（引理 3–14、命题 5）+ 引理 15–17 + 命题 6 下：任意单点失效——电量计单通道漂移（被 OCV 交叉通道 min 捕获）、VQA 单源失效（回退 C75）、克隆体信任门失效（回退固定停）、算力深降（π_BC 或固定停）——均落入 {前轮等价行为, 更保守行为}；新增的不可逆风险（能量耗尽）被双通道冗余 + AoI_E 强制重标定 + 滞后闩锁 + 滚动重证压到「自我模型系统性偏差超过双通道冗余」的剩余情形；15 ms、Δ_floor ≥ 0、UNKNOWN 兜底在所有条件下构造保持。∎
+**定理 6（协作证书三联的端到端安全）**：在继承核（引理 3–14、命题 5–6、定理 5）+ 引理 18–20 + 命题 7 下：任意单点失效——单机 SLAM 回环漂移（C80 未知占据保守）、任务子节点 pre 不可证（C81 保守原语）、多机责任冲突/不可证（C82 双保守/空转）、能量不足（C77 Cert_E 拒绝责任准入）——均落入 {前轮等价行为, 更保守行为}；协作特有不可逆风险（多机在共享区域碰撞）被 C80 幽灵自由禁止 + C82 最多一台接管 + C77 能量准入压到「跨机地图系统性误关联同时骗过双视图互校」的剩余情形；15 ms、Δ_floor ≥ 0、UNKNOWN 兜底在所有条件下构造保持。∎
+
+**已知失效模式（非上述论证覆盖）**：
+17. **跨机地图系统性误关联（C80 principal risk）**：两机对同一锚点的相对姿态存在系统性偏差（如相同 IMU 漂移方向），双视图互校未能捕获，导致 Cert_M 虚假成立，两机在共享区域产生「幽灵自由」并碰撞。缓解：双视图（度量 vs 语义）互校 + 对齐残差 ρ_bar + 最弱链 min/max 聚合 + AoI_M 强制刷新；残余：系统性相同方向漂移可骗过双视图。
+18. **任务分解假设前向传递**：post_i 未达成却被上层当作已达成，导致下层子任务在不可达入口处执行。缓解：禁止前向假设，post_i 必须传感器/专家显式确认，pre_i 重新验证；残余：传感器本身失效时 post_i 无法确认，退保守原语。
+19. **多机责任震荡（抢占-释放循环）**：两机在共享区域反复抢占/释放，导致任务无法推进。缓解：责任握手 Handover 上界 T_handover + 保守退让 + 接管方最小驻留时；残余：高频意图突变下仍可能短暂震荡，但不碰撞（双保守）。
+20. **配额共识挤饿**：q 设过大导致 Accepted 长期不成立，多机空转。缓解：q 可自适应（随 Cert_E 合格机器数调整）、单机高置信直通通道、保守退让保证不碰撞；残余：效率下降而非安全下降。
 
 ## 5. 当前最大风险
 
-**C77 把第 3 轮的「模型信任型」风险从外部世界（C74 的对端机动）搬进了系统自身：SoH 老化与电流传感器偏置在两次标定之间的慢漂移会让 SoC_lb 系统性虚高，产生「自以为能回家」的假阴性续航证书，而返航本身不可逆——这是三机制中唯一以「不可恢复失效」为代价的错误方向（C78 下调有七重门且不归零、C79 门外即固定停，均非不可逆）；防线是双通道电量计取 min + AoI_E 强制重标定 + 返航滚动重证 + ε_E 分级应急阶梯，但「自我模型错而证书成立、直到下一次标定前无外部证据可纠正」仍是本轮 principal risk。**
+**C80 是协作层的「模型信任型」证书：两机对共享锚点存在系统性同方向姿态漂移时，双视图互校与最弱链聚合可能都失效，产生「自以为地图一致」的假阴性，进而导致 C82 允许多机进入同一共享区域并发生「幽灵自由」碰撞——这是协作层唯一可导致多机碰撞的不可恢复方向（C81 下放子任务有保守原语兜底、C82 冲突即双保守均可恢复）。防线是双视图互校 + ρ_align 硬阈 + 最弱链 min/max 聚合 + AoI_M 强制刷新，但「跨机系统性误关联同时骗过两道互校」仍是本轮 principal risk。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 4 轮设计产物（CARE-IVAS：自我证书安全栈，C77–C79 续航证书 / 主动问答证据协议 / 克隆行为信任证书，叠加 C1–C76）
+# 产物区 · 第 5 轮设计产物（COOP-IVAS：协作证书安全栈，C80–C82 地图一致证书 / 任务分解可验证证书 / 多机共识责任证书，叠加 C1–C79）
 
 ## 0. 算法伪代码
 
-### 算法 36：CARE-IVAS 双时间尺度主循环（C77–C79，外层包装算法 35/34/31/32）
+### 算法 37：COOP-IVAS 多机协作主循环（C80–C82，外层包装算法 36/35/34/31/32）
 
 ```
-输入：算法 35 全部输入 ++ 电量计流 {(I_m,V_m,T_cell,m)}, 标定事件流 {(t_cal,SoC_meas)},
-      机型档案 (C_nom,ε_I,ε_Q,ε_meas,ē_max 表,κ_detour,P_max(T)), VQA 模板库 Q,
-      问答配额 q_max, 克隆策略 π_BC, 分歧预测器 g_agr, 信任域 R_trust, 专家决策日志
-输出：算法 35 全部输出 ++ Cert_E, 能量阶梯级别, σ_AVE, T_BC 可用标志
+输入：算法 36 全部输入 ++ 跨机通信流 {(r, M_r, pose_r, res_r)}, 锚点流,
+      任务队列 {T}, 子任务模板库, 责任配额 q, 机器集 R, C77 Cert_E(r),
+      C79 π_BC, C75/C78 σ(s)
+输出：算法 36 全部输出 ++ Cert_M, Cert_M_coll, Cert_T, Accepted(τ,Ω),
+      责任归属表, 多机保守标志
 
-  // 慢回路（1 Hz，独立线程；漂移/意图突变/链路事件触发）
- 1: …（算法 35 行 1–21 全部继承：干骨 / 头门控 / 元策略 / 配准 / 延迟补偿 /
-       AoI / 膨胀 / 保守速度界 / 突变监控 / UNKNOWN；σ_sem 在此记为 σ_passive）
- 2: SoC_lb ← EnergyLB(I_m,V_m,T_cell; t_cal, ε_I, ε_Q, C_lb)       // C77 库仑计通道
- 3: if OCV 通道新鲜: SoC_lb ← min(SoC_lb, SoC_OCV(V_ocv,T_cell) − ε_meas)  // 双通道取 min
- 4: AoI_E ← t − t_cal;  if AoI_E > A^E_hard: SoC 视为 UNKNOWN → 强制 L2   // 能量版兜底
- 5: d_HB ← HomingPathLen(当前位姿, κ_detour)                       // 闩锁后单调不增
- 6: E_need ← κ_detour·d_HB·ē_max(β_eff, T_cell) + E_rescue
- 7: Cert_E ← (SoC_lb ≥ E_need + ε_E) ∧ (P_meas ≤ P_max(T_cell))
- 8: if ¬Cert_E: 能量阶梯（A77）：L1 限功率/断非关键 → 可行性门不过 → L2 目标闩锁=返航
- 9: Q_sel ← TopK_{≤q_max} u(o)·a(o)                               // C78 VoI 问题选择
-10: if 校准前向排队 > 阈: 跳过本轮提问（反饥饿 → 下调通道随之挂起，回退 C75）
-11: AsyncAsk(模板(Q_sel), 对象裁剪视图); 答案入证据表（带 AoI_ans）  // 与 VLA 校准共享线程
-12: σ_AVE ← AsymmetricFuse(σ_passive, 答案表; p_lo, p_hi, θ_low, 模板ECE)   // 引理 16
-13: Δ(s) 第 4 项 ← α4·σ_AVE(s)（其余项不变）                       // 无问答时 ≡ C75
-14: if 深降(干骨/头失效/GPU 掉线):
-15:     if T_BC ← (s_compact ∈ R_trust ∧ g_agr ≤ δ_agr ∧ AoI_BC ≤ A^BC_hard ∧ d_roll ≤ δ̄_agr):
-16:         action_source ← π_BC                                   // C79 信任门内放行
-17:     else: action_source ← 固定保守停（β=1）                     // 与最深降级逐位一致
-18: publish Cert_E, 阶梯级别, σ_AVE, T_BC, (β_eff, Δ_floor)
+  // 慢回路（1 Hz，独立线程；跨机事件 / 任务突变 / 回环检测触发）
+  1: …（算法 36 慢回路全部继承：C77 续航 / C78 问答 / C79 克隆 /
+        C1–C76 世界三证书；σ_sem 记为 σ_passive）
+  2: // C80 地图一致（每机本地合并 + 跨机对齐）
+  3: for Ω ∈ Ω_local: Cert_M(Ω) ← (AoI_M(Ω) ≤ A^M_hard) ∧ (ρ_align(Ω) ≤ ρ_bar)
+                                ∧ (c_free(Ω) ≥ γ_free) ∧ (u_occ(Ω) ≤ ū_occ)
+  4: for Ω_ij ∈ Ω_overlap(与他机重叠):
+  5:     c_free(Ω_ij) ← min_r c_free^r(Ω_ij); u_occ(Ω_ij) ← max_r u_occ^r(Ω_ij)
+  6:     if ρ_align(Ω_ij) > ρ_bar: Ω_ij 标记未知占据
+  7: Cert_M_coll ← ∀Ω ∈ Ω_coll: Cert_M(Ω)          // 协作地图证书
+  8: AoI_M 刷新：回环闭合通过 → 相应区域 AoI_M ← 0
+  9: // C81 任务分解（任务队列头 T）
+ 10: if T 待分解: {τ_i} ← Decompose(T; D_max, B_max)     // 单调分解，深度/分支上界
+ 11: for τ_i: pre_i ← Cert_E(r) ∧ Cert_M(Ω_{τ_i}) ∧ (σ(s_{τ_i}) < θ_pre)
+ 12: Cert_T ← ∧_i (pre_i ∧ post_i) ∧ d(T) ≤ D_max ∧ b(T) ≤ B_max
+ 13: for τ_i: if ¬pre_i: τ_i 按 ¬τ_i（保守原语 π_safe 或放弃并重规划）
+ 14: post_i 需传感器/专家显式确认，不得向前假设达成
+ 15: // C82 多机共识责任（对每个待分配子任务/区域）
+ 16: for (τ, Ω) ∈ 待分配:
+ 17:     S ← {r : res_r(τ,Ω) ∧ Cert_M(Ω) ∧ Cert_E(r)}   // 合格声明集
+ 18:     if |S| ≥ q: Accepted(τ, Ω) ← 1; 接管方 r* ← argmin_{r∈S} u_occ^r(Ω)
+ 19:     elif 单机高置信 ∧ ¬冲突: Accepted(τ, Ω) ← 1; r* ← 该机
+ 20:     else: Accepted(τ, Ω) ← 0; 涉机对 Ω 保持保守（¬责任）
+ 21:    冲突区多机声明 → 非接管方保守/空转；Handover: pre_recv ∧ post_release 期间双方保守
+ 22: publish Cert_M, Cert_M_coll, Cert_T, Accepted, 责任归属表, (β_eff, Δ_floor)
 
-  // 快回路（100 Hz，算法 35 骨架 + 证书 gate + 预算 watchdog 全部继承）
-19: 功率 watchdog: P_meas > P_max(T_cell)? → 立即降速档（能量域 watchdog，O(1)）
-20: 执行闩锁的速度/功率档（查表 O(1)）；Cert_TOI gate / I_hard / 降级链不变
-21: if action_source = π_BC: a ← π_BC(s_compact)                   // <0.1 ms；ε_BC 已并入 ε_TOI
-22: watchdog 双表记账（时间预算 + 功率预算）→ 遥测
+  // 快回路（100 Hz，算法 36 骨架 + 证书 gate 全部继承）
+ 23: 查表：当前 Ω 与责任归属 → 若 ¬Cert_M(Ω) ∨ ¬Accepted(τ,Ω) ∨ ¬Cert_E(r):
+        强制保守速度 / 原地待命（O(1)）
+ 24: 执行闩锁的速度/功率档；Cert_TOI gate / I_hard / 降级链不变
+ 25: watchdog 双表记账（时间预算 + 功率预算）→ 遥测
 
   // 离线管线（每部署周期 / 每夜，集群）
-23: SoH_lb ← 重估计(退化模型 + 裕量); 台架标定 ē_max/κ_detour/ε_E（全包络：坡度/风/低温）
-24: VQA 模板 ECE 滚动审计；不合格模板下线（该族上/下调通道同时关闭）
-25: DAgger 第 k 轮：聚合 π_BC 自身 rollout → 专家标注 → 重训 π_BC, g_agr, R_trust
-26: 红队新增族：「自我模型漂移」「诱导性提问」「因果混淆」「滞留救援」
+ 26: SLAM 后端：回环检测校验、锚点漂移重估、map ECE 滚动审计
+ 27: 任务分解模板 ECE 审计；pre/post 证书阈值 θ_pre / θ_post 重标定
+ 28: 责任共识 q 自适应校准；红队新增族：「跨机误关联」「责任震荡」「配额挤饿」「子任务前向假设」
 ```
 
-### 算法 A77：能量下界记账与续航证书
+### 算法 A80：SLAM 地图一致与协作证书
 
 ```
-输入：电流/电压/温度流, 标定事件 (t_cal, SoC_meas), 机型档案, SoH_lb,
-      位置与闩锁目标, ē_max 表, κ_detour, ε_E, E_rescue(T_rescue)
- 1: C_lb ← C_nom·SoH_lb
- 2: Q_hi ← ∫ I_meas dτ + ε_I·(t−t_cal) + ε_Q                      // 保守累计消耗
- 3: SoC_cc ← SoC_meas − ε_meas − Q_hi/C_lb                         // 库仑计通道
- 4: if OCV 新鲜（|I| 小或带修正表）: SoC_lb ← min(SoC_cc, SoC_OCV(V,T) − ε_meas)
- 5: else: SoC_lb ← SoC_cc                                         // 单通道退行（下界更松=更保守）
- 6: P_max ← PowerEnvelope(T_cell)                                  // 温度功率包络
- 7: E_need ← κ_detour·d_HB·ē_max(β_eff,T_cell) + E_rescue
- 8: Cert_E ← SoC_lb ≥ E_need + ε_E
- 9: if ¬Cert_E: 阶梯 → L1（限功率/限速/断非关键负载，含算力降档→C76 预算收紧）
-10:    if β 提档可行性门 E_need(β')≤SoC_lb−ε_E 不过 ∨ margin < ε_E/2: → L2
-11:    （L2：目标闩锁=返航；重算 E_need；返航中每慢拍滚动重证本行 7–12）
-12:    if margin < ε_E/4: → L3（最近安全点 / 原地受控停 + 信标）
-13: 闩锁：L2/L3 不可自动回退；重证 margin ≥ 2ε_E 才可解除 L1（防振荡滞回）
-14: return SoC_lb, Cert_E, 阶梯级别
+输入：各机局部地图 M_r, 锚点流, 对齐残差 ρ_r, 重叠区 Ω_ij,
+      AoI_M(Ω), A^M_hard, γ_free, ū_occ, ρ_bar
+ 1: for Ω ∈ Ω_local:
+ 2:     fresh ← (AoI_M(Ω) ≤ A^M_hard)
+ 3:     Cert_M(Ω) ← fresh ∧ (ρ_align(Ω) ≤ ρ_bar) ∧ (c_free(Ω) ≥ γ_free) ∧ (u_occ(Ω) ≤ ū_occ)
+ 4: for Ω_ij ∈ Ω_overlap:                      // 跨机保守合并
+ 5:     c_free(Ω_ij) ← min_r c_free^r(Ω_ij)
+ 6:     u_occ(Ω_ij)  ← max_r u_occ^r(Ω_ij)
+ 7:     if ρ_align(Ω_ij) > ρ_bar: Ω_ij ← 未知占据
+ 8: Cert_M_coll ← ∀Ω ∈ Ω_coll: Cert_M(Ω)
+ 9: 回环闭合通过 → 相应区域 AoI_M ← 0（证据重置）
+10: 若 ¬Cert_M(Ω): Ω 视为未知占据（保守绕行）
+11: return Cert_M, Cert_M_coll, 未知占据区集合
 ```
 
-### 算法 A78：主动问答非对称证据融合
+### 算法 A81：任务分解与前后条件证书
 
 ```
-输入：对象集 {o,u(o),a(o)}, 被动 σ_passive(s), 答案表 {(o,ŷ,p,t_ans)}, 模板 ECE 表, q_max
- 1: Q_sel ← TopK_{≤q_max} u(o)·a(o)；若校准前向排队 > 阈: 跳过提问（防饥饿）
- 2: for 答案 (o,ŷ,p,t_ans): AoI_ans ← t − t_ans; 过龄 → 丢弃
- 3: for s ∈ VoxelProject(答案对象 o):
- 4:     上调事件 ← (ŷ=风险 ∧ p ≥ p_lo ∧ 模板ECE OK ∧ CalOK_75)          // 三门
- 5:     下调门 D(s) ← (ŷ=安全 ∧ p ≥ p_hi ∧ σ_passive(s) < θ_low ∧ AoI_ans OK
- 6:                    ∧ 模板ECE OK ∧ 被动视图≠问答视图 ∧ 扰动一致性通过) // 七重门
- 7:     σ_AVE(s) ← 上调 ? max(σ_passive(s), p·ŝ_ans(o))
- 8:              : D(s)   ? max(σ_passive^low(s), ŝ_ans^low(o))          // 下调不归零
- 9:              : σ_passive(s)                                          // 默认回退 C75
-10: CalOK_75 失效 → σ_AVE ≡ 0（继承引理 13，行为回到 C1–C76）
-11: return σ_AVE, 遥测（下调率 / 模板 ECE 轨迹 / 提问配额占用）
+输入：任务 T, 分解模板库, D_max, B_max, θ_pre, C77 Cert_E(r),
+      C80 Cert_M(Ω), C75/C78 σ(s), 子任务 post 确认接口
+ 1: if depth(T) ≥ D_max ∨ branch(T) ≥ B_max: T 不再分解，按 ¬T（保守原语或放弃）
+ 2: {τ_i} ← Decompose(T)                         // 单调分解：只细化不合并
+ 3: for τ_i:
+ 4:     Ω_{τ_i} ← τ_i 涉及区域; pre_i ← Cert_E(r) ∧ Cert_M(Ω_{τ_i}) ∧ (σ(s_{τ_i}) < θ_pre)
+ 5:     if ¬pre_i: τ_i ← ¬τ_i（保守原语 π_safe 或放弃并重规划）
+ 6:     post_i ← 传感器确认效果 ∧ (专家/克隆确认动作完成)   // 显式，不向前假设
+ 7: Cert_T ← ∧_i (pre_i ∧ post_i) ∧ depth(T) ≤ D_max ∧ branch(T) ≤ B_max
+ 8: ε_T ← Σ_{ℓ≤depth(T)} ε_ℓ；并入 ε_TOI
+ 9: return Cert_T, {τ_i, pre_i, post_i}, ε_T
 ```
 
-### 算法 A79：克隆策略信任门
+### 算法 A82：多机共识责任与握手
 
 ```
-输入：π_BC, s_compact, g_agr, R_trust, AoI_BC, d_roll, δ_agr, δ̄_agr, 深降标志
- 1: if ¬深降: 正常专家路径；专家晚到输出到达时: d_roll ← 滚动更新(a_expert vs a_BC)
- 2: T_BC ← (s_compact ∈ R_trust) ∧ (g_agr(s_compact) ≤ δ_agr)
- 3:          ∧ (AoI_BC ≤ A^BC_hard) ∧ (d_roll ≤ δ̄_agr)
- 4: if 深降 ∧ T_BC: a ← π_BC(s_compact)           // <0.1 ms；ε_BC 并入 ε_TOI（构造吸收）
- 5: elif 深降: a ← 固定保守停（β=1）               // 与 C1–C76 最深降级逐位一致
- 6: if d_roll > δ̄_agr: 信任门闩锁 T_latch ticks（超阈分歧后不立即重开）
- 7: return a, T_BC, d_roll 遥测
+输入：任务/区域 (τ, Ω), 责任声明流 {res_r, κ_r}, 配额 q,
+      Cert_M(Ω), Cert_E(r), u_occ^r(Ω), T_handover
+ 1: S ← {r : res_r(τ,Ω) ∧ Cert_M(Ω) ∧ Cert_E(r)}
+ 2: if |S| ≥ q: Accepted ← 1; r* ← argmin_{r∈S} u_occ^r(Ω)   // 最不确定者退让
+ 3: elif 单机高置信(κ_r ≥ κ_bar) ∧ ¬冲突: Accepted ← 1; r* ← r
+ 4: else: Accepted ← 0; 涉机对 Ω 保持保守；返回
+ 5: 冲突区多机声明：非 r* 方保守/空转（无双抢占）
+ 6: Handover(τ, Ω, r_old → r_new): pre_{r_new} ∧ post_{r_old} 期间双方保守，
+                                    时限 T_handover，超时 → 双保守并重新共识
+ 7: 责任归属表 ← (τ, Ω, r*, Accepted)
+ 8: return Accepted, r*, 责任归属表
 ```
 
-### C77 续航证书要点
+### C80 地图一致证书要点
 
-1. **单调保守记账**：库仑计误差随 AoI_E 线性增长、标定即重置——C73 AoI 的能量版；双通道（库仑计 ⊥ OCV 电压）取 min 互为纠错，单通道退行时下界更松（更保守）；最弱电芯主导整包证书。
-2. **不可逆兜底的特殊结构**：返航不是「停」而是「继续动」——故证书必须配滞后闩锁 + 滚动重证 + ε_E 分级应急（ε_E/2 → L2、ε_E/4 → L3），这是 C76 降级链没有的构造。
-3. **保守化要「买得起」**：β 提档前置能耗可行性门（含 κ_detour 绕行因子），不可行直接 L2——命题 6 的死亡螺旋双通道切断；算力降档省电仅按实测保守入账。
+1. **保守地图下界**：跨机重叠区取 min c_free / max u_occ（最弱链主导），与 C77 最弱电芯、C74 走廊预筛同构；对齐残差超阈 → 重叠区标记未知。
+2. **地图证据年龄**：AoI_M 超龄 → 区域视为未知占据（保守绕行）；回环闭合重置 AoI_M——与标定重置 SoC 同构。
+3. **幽灵自由禁止**：¬Cert_M ⇒ 未知占据，不会出现两机都误判为自由而实际被占据；最坏为多余保守绕行。
 
-### C78 主动问答证据协议要点
+### C81 任务分解可验证证书要点
 
-1. **问题即预算资源**：VoI 贪心（不确定度 × 走廊暴露度）+ q_max 配额 + 校准前向优先（反饥饿）——问答与校准共享异步线程，饥饿即暂停下调通道。
-2. **非对称门**：上调三门（p_lo / 模板ECE / CalOK_75），下调七重门（p_hi、被动一致、新鲜、ECE、双视图、扰动一致性、被动低值）——能让系统变激进的通道必须更窄；下调不归零。
-3. **答案也是证据**：带 AoI_ans 超龄丢弃；模板不合格整体下线——失效回退阶梯 C78 → C75 → 0，每级恰为前一轮行为。
+1. **前后条件链**：pre_i（C77 Cert_E ∧ C80 Cert_M ∧ σ passable）与 post_i（传感器 + 专家/克隆确认）逐子任务证书；Cert_T = ∧(pre_i ∧ post_i)。
+2. **单调分解**：只细化不合并，深度/分支上界；不可证 pre_i → ¬τ_i（保守原语）；post_i 不得向前假设；复合误差 ε_T 并入 ε_TOI。
+3. **叶子原语**：附 C79 π_BC 信任门或 C77 能量阶梯，深降时按 C79 门外固定停。
 
-### C79 克隆行为信任证书要点
+### C82 多机共识责任证书要点
 
-1. **蒸馏即缓存、校准即证书、失效即回退**：C75 的模式原样搬到行为层——语义头蒸馏「看」，π_BC 蒸馏「动」；校准门从 KL 漂移换成分歧率（d_roll + g_agr + R_trust）。
-2. **信任域内才放行**：离线验证 R_trust（经验分歧 ≤ δ_agr 且覆盖 ≥ n_min）+ 在线 g_agr + AoI_BC + 滚动分歧四重门；单 tick 错误指令的净距侵蚀以 ε_BC 并入 ε_TOI 构造吸收。
-3. **门外即固定停**：与 C1–C76 最深降级逐位一致——π_BC 只可能在「专家也会这么做」的状态里代替专家。
+1. **配额共识**：Accepted ⇔ ≥ q 台机器持 Cert_M(Ω) ∧ Cert_E(r) 并声明责任；或单机高置信且无冲突。
+2. **冲突保守化**：多机同声明同 Ω → 接管方 u_occ 最低者，其余保守/空转，无双抢占。
+3. **责任握手**：Handover 期间双方保守，时限 T_handover，超时双保守并重新共识；¬Accepted ⇒ 涉机保守（¬责任）；C77 Cert(E) 前置拒绝不够电机器接管。
 
-## 2. 形式化定义
+## 1. 形式化定义
 
-### 2.1 C77 保守电量下界与续航证书
+### 1.1 C80 地图一致证书
 
-$$\mathrm{SoC}_{lb}(t)=\min\big(\mathrm{SoC}_{cc}(t),\ \mathrm{SoC}_{OCV}-\varepsilon_{meas}\big),\quad
-\mathrm{SoC}_{cc}(t)=\mathrm{SoC}_{meas}(t_{cal})-\varepsilon_{meas}-\tfrac{\int_{t_{cal}}^t(I+\varepsilon_I)d\tau+\varepsilon_Q}{C_{nom}\mathrm{SoH}_{lb}}$$
-$$E_{need}=\kappa_{detour}\,d_{HB}\,\bar e_{max}(\beta_{eff},T_{cell})+E_{rescue},\qquad
-\mathrm{Cert}_E\iff\mathrm{SoC}_{lb}\ge E_{need}+\varepsilon_E\ \wedge\ P_{meas}\le P_{max}(T_{cell})$$
-$\mathrm{AoI}_E>A^E_{hard}\Rightarrow$ UNKNOWN → 强制 L2；阶梯 L0→L1→L2（闩锁+可行性门）→L3；重证 margin ≥ 2ε_E 才可解除（滞回）。
+$$c_{free}(\Omega)=\min_{r:\Omega\subseteq M_r} c^r_{free}(\Omega),\quad u_{occ}(\Omega)=\max_{r:\Omega\subseteq M_r} u^r_{occ}(\Omega)$$
+$$\mathrm{Cert}_M(\Omega)\iff \mathrm{AoI}_M(\Omega)\le A^M_{hard}\wedge\rho_{align}(\Omega)\le\bar\rho\wedge c_{free}(\Omega)\ge\gamma_{free}\wedge u_{occ}(\Omega)\le\bar u_{occ}$$
+$$\mathrm{Cert}_{M,coll}\iff \forall\Omega\in\Omega_{coll}:\mathrm{Cert}_M(\Omega);\quad \neg\mathrm{Cert}_M(\Omega)\Rightarrow\Omega\text{ 视为未知占据}$$
 
-### 2.2 C78 非对称证据融合
+### 1.2 C81 任务分解证书
 
-$$\sigma_{AVE}(s)=\begin{cases}\max(\sigma_{passive},\hat\sigma_{ans}) & \text{上调（三门）}\\ \max(\sigma_{passive}^{low},\hat\sigma_{ans}^{low}) & D(s)\ \text{（七重门，不归零）}\\ \sigma_{passive} & \text{默认}\end{cases},\qquad
-\Delta(s)\ \text{第四项}=\alpha_4\,\sigma_{AVE}(s),\ \alpha_4\ge0$$
-CalOK_75 失效 → σ_AVE≡0；下调结果 ≥ 双源低值之 max（构造上不弱于「无下调」时的被动低值证据）。
+$$\mathrm{pre}_i=\mathrm{Cert}_E(r)\wedge\mathrm{Cert}_M(\Omega_{\tau_i})\wedge(\sigma(s_{\tau_i})<\theta_{pre})$$
+$$\mathrm{Cert}_T\iff\bigwedge_i(\mathrm{pre}_i\wedge\mathrm{post}_i)\wedge d(T)\le D_{max}\wedge b(T)\le B_{max}$$
+$\neg\mathrm{pre}_i\Rightarrow\tau_i$ 按 $\neg\tau_i$；$\mathrm{post}_i$ 不得向前假设；$\varepsilon_T=\sum_{\ell\le d}\varepsilon_\ell$ 并入 $\varepsilon_{TOI}$。
 
-### 2.3 C79 克隆信任门
+### 1.3 C82 共识责任证书
 
-$$\mathcal T_{BC}=\mathbf 1\big[s\in R_{trust}\wedge g_{agr}(s)\le\delta_{agr}\wedge\mathrm{AoI}_{BC}\le A^{BC}_{hard}\wedge d_{roll}\le\bar\delta_{agr}\big],\qquad
-\varepsilon_{BC}\ge(\hat v+\bar a_{max}\tau_{tick})\tau_{tick}+\tfrac12\bar a_{max}\tau_{tick}^2$$
-$\mathcal T_{BC}=1$ → π_BC 代打（ε_TOI ← ε_TOI + ε_BC）；$\mathcal T_{BC}=0$（深降）→ 固定保守停（β=1）；d_roll 超阈闩锁 T_latch。
+$$\mathrm{Accepted}(\tau,\Omega)\iff |\{r:\mathrm{res}_r(\tau,\Omega)\wedge\mathrm{Cert}_M(\Omega)\wedge\mathrm{Cert}_E(r)\}|\ge q$$
+多机冲突 → $r^*=\arg\min_r u_{occ}^r(\Omega)$ 接管，其余保守；$\mathrm{Handover}:\mathrm{pre}_{recv}\wedge\mathrm{post}_{release}$ 期间双方保守；$\neg\mathrm{Accepted}\Rightarrow$ 涉机保守。
 
-### 2.4 继承核（不变式）
+### 1.4 继承核（不变式）
 
-Δ_floor、胶囊六元组校验、ρ_total（A68/A69）、I_hard、UNKNOWN 兜底、LACAI/RLSC/VALC、C71 场景库、C72 一骨多头 + 门控、C73 AoI + 降级阶梯、C74 证书 gate + 突变监控、C75 语义先验（σ_passive）、C76 预算包络全部原样；本轮仅追加：第四项来源升级（σ_sem → σ_AVE，无问答时逐位相等）、能量/功率双预算 watchdog、深降末端 π_BC 信任门——引理 3–14 与命题 5 前提不变。
+Δ_floor、胶囊校验、ρ_total、I_hard、UNKNOWN 兜底、LACAI/RLSC/VALC、C71–C79 全部不变；C77 Cert(E) 为 C82 责任准入前置，C80 Cert_M 为 C81 pre_i 与 C82 责任覆盖前置；引理 3–14、命题 5–6、定理 5 前提不变，追加引理 18–20 与命题 7。
 
-## 3. 复杂度分析
+## 2. 复杂度分析
 
 | 模块 | 时间复杂度 | 空间复杂度 | 部署频率 |
 |---|---|---|---|
-| 能量记账 pack min 聚合（C77） | $O(M)$，M=电芯数 | $O(M)$ | 1 Hz |
-| E_need 重算 + 滚动重证 | $O(1)$（d_HB 缓存于规划器） | $O(1)$ | 1 Hz + 返航中 |
-| 功率 watchdog + 双表记账（C77/C76） | $O(1)$/tick | $O(1)$ | 100 Hz |
-| 能量阶梯决策 + 闩锁 | $O(1)$ | $O(1)$ | 事件触发 |
-| VoI 问题选择（C78） | $O(\lvert O\rvert\log\lvert O\rvert)$ | $O(\lvert O\rvert)$ | 1 Hz，≤ q_max 题/s |
-| 非对称融合（C78） | $O(\lvert O_{ans}\rvert\cdot$投影体素$)$ | $O(\lvert O_{ans}\rvert)$ | 1 Hz |
-| π_BC 前向 + 信任门（C79） | $O(d_{in}\cdot d_h)$ < 0.1 ms | $O(d_h)$ | 仅深降，100 Hz |
-| d_roll 滚动分歧更新 | $O(1)$ | $O(1)$ | 专家晚到时 |
-| DAgger 聚合 / SoH 重估 / 模板 ECE 审计（离线） | 集群 | — | 离线 |
-| 走廊预筛 + 保守推进（继承 C74） | $O(K_{rel})$，$K_{rel}\le32$（受 $B_{ccd}$ 强制） | $O(K_{rel})$ | 100 Hz |
-| VLA 全量前向（继承 C75） | 80–150 ms，**异步线程** | $O(1)$ 峰值 | 1 Hz |
-| 共享干骨 + 多头 + 门控 / 配准 + AoI 场（继承 C72/C73） | 同 R3 | 同 R3 | 1 Hz |
-| 软模（UEMB + RLSC + VALC，继承） | 同 R3 | 同 R3 | 10 Hz |
-| **控制回路总计** | **≤ 15 ms @ 100 Hz（C76 构造保证不变；新增快拍行仅 O(1)）** | — | — |
+| 地图保守合并 + 跨机对齐（C80） | $O(N\cdot\lvert\Omega\rvert)$，$N$=机器数 | $O(N\cdot\lvert\Omega\rvert)$ | 1 Hz |
+| AoI_M 刷新 + 回环重置 | $O(\lvert\Omega\rvert)$ | $O(\lvert\Omega\rvert)$ | 1 Hz / 回环事件 |
+| 任务分解 + pre/post 检验（C81） | $O(D_{max}\cdot B_{max})$ | $O(D_{max}\cdot B_{max})$ | 慢回路，任务突变时 |
+| 责任共识 + 配额计数（C82） | $O(N^2)$ | $O(N)$ | 慢回路 / 事件触发 |
+| 责任握手 Handover | $O(1)$ | $O(1)$ | 交接事件 |
+| 快回路责任/地图查表（C80–C82） | $O(1)$/tick | $O(1)$ | 100 Hz |
+| 离线：SLAM 后端 / map ECE / 任务模板 ECE / q 自适应 | 集群 | — | 离线 |
+| **控制回路总计** | **≤ 15 ms @ 100 Hz（新增慢回路/事件触发，快回路仅 O(1) 查表）** | — | — |
 
-## 4. 正确性论证（论证骨架）
+## 3. 正确性论证（论证骨架）
 
-**引理 15（续航证书可靠性）**：设 (a) 标定真值 $\mathrm{SoC}_{true}(t_{cal})\ge\mathrm{SoC}_{meas}(t_{cal})-\varepsilon_{meas}$；(b) 电流偏置 $|b_I|\le\varepsilon_I$、积分误差 $\le\varepsilon_Q$；(c) $C_{lb}$ 成立；(d) $\mathrm{AoI}_E\le A^E_{hard}$ 且无未认证充电（再生按 $\gamma_{regen}\le1$）。则 $\forall t\in[t_{cal},t_{cal}+A^E_{hard}]$：$\mathrm{SoC}_{true}\ge\mathrm{SoC}_{lb}$——库仑计误差被 $(\varepsilon_I,\varepsilon_Q)$ 线性界定，容量下界放大分母保守，双通道 min 保号。又设 (e) $\bar e_{max}$ 覆盖最坏单耗、$\kappa_{detour}$ 覆盖绕行、ε_E 覆盖一个重证周期。则 Cert_E ⟹ 返航（或原地处置）完成后剩余能量 ≥ 0；滚动重证 + 分级应急（ε_E/2 → L2、ε_E/4 → L3）保证 margin 穿零前触发更低阶梯。∎
+**引理 18（地图一致证书可靠性）**：设 (a) 每机本地地图 M_i 在感知半径内占据/自由判定带误差 (ε_free, ε_occ)；(b) 相对姿态对齐残差 ρ_align ≤ ρ_bar 由锚点校验保证；(c) AoI_M(Ω) ≤ A^M_hard 且区域未被未证实跨机改写。则 Cert_M(Ω) ⟹ c_free(Ω) ≥ γ_free ∧ u_occ(Ω) ≤ ū_occ（最弱链 min/max 聚合保号）。¬Cert_M(Ω) ⇒ Ω 视为未知占据，禁止「幽灵自由」（两机均误判为自由而实际被占据）；最坏为多余保守绕行（幻影障碍），与 Δ_floor ≥ 0 兼容。∎
 
-**引理 16（非对称证据下调刚性）**：下调事件 D(s) 是七重门合取，每重单独蕴含「证据已校准且新鲜」；下调结果为双源低值之 max（不归零）。任一门失效 → σ_passive（C75 逐位）；CalOK_75 失效 → 0（C1–C76 逐位）。p_hi > p_lo、七门严于三门，故下调通道放行条件严格强于上调通道；单源失效或相关异常（扰动一致性不过）落入 {C75 逐位, 更保守}。∎
+**引理 19（任务分解逐叶可证）**：任务 T 递归分解深度 d ≤ D_max，累计复合误差 ε_T = Σ_{ℓ≤d} ε_ℓ 并入 ε_TOI。Cert_T 成立当且仅当所有叶子原语持可证 post 且所有内部节点 pre 均已证；任意 pre_i 不可证 ⇒ 子任务按 ¬τ_i（保守原语 π_safe 或放弃并重规划），post_i 不得向前假设。任务展开保守性单调不减，ε_T 有界并被 ε_TOI 吸收。∎
 
-**引理 17（克隆信任与预算吸收）**：$\mathcal T_{BC}=1$ 时 $P(a_{BC}\ne a_{expert})\le\delta_{agr}+\delta_{cal}$（g_agr 校准误差 δ_cal 由滚动 ECE 界定）；单 tick 错误指令对净距侵蚀 $\le(\hat v+\bar a_{max}\tau_{tick})\tau_{tick}+\tfrac12\bar a_{max}\tau_{tick}^2\equiv\varepsilon_{BC}$（毫米量级 @ τ_tick=10 ms），并入 ε_TOI 后引理 12 前提仍成立。$\mathcal T_{BC}=0$（深降）→ 固定保守停，与 C1–C76 最深降级逐位一致；d_roll 超阈闩锁防「刚关就开」。∎
+**引理 20（共识责任无双抢占/双空转）**：Accepted(τ,Ω) 要求 ≥ q 台机器持 Cert_M(Ω) ∧ Cert_E(r) 并声明责任；冲突区按 u_occ 较低者退让（或置信度高者接管、其余保守），握手期间双方保守。同一 Ω 同一时刻最多一台机器持有效接管责任（无双抢占）；¬Accepted ⇒ 涉机全部保守（无持续僵局，保守可重新共识）。¬Accepted ⇒ ¬责任。∎
 
-**命题 6（保守-能耗无死亡螺旋）**：死亡螺旋需「E_need 随保守化增长」∧「目标持续外扩」；前者被能耗可行性门切断（提档须 $E_{need}(\beta')\le\mathrm{SoC}_{lb}-\varepsilon_E$，否则直接 L2），后者被 L2 目标闩锁切断（返航后 d_HB 沿规划路径单调不增，重规划限于 κ_detour 裕量）。两通道构造性互斥，无极限环。∎
+**命题 7（多机协作无责任死循环）**：责任死循环需「Accepted 永不成立」∧「涉机持续等待对方接管」。前者被配额 q 与 C77 Cert_E 前置切断（不够电机器不参与共识）；后者被责任握手 Handover 与保守退让切断（让方 post 释放 + 接收方 pre 验证通过即接管，等待上界 T_handover）。两通道构造性互斥，无「都不接管、都不释放」极限环。∎
 
-**定理 5（自我证书三联的端到端安全）**：在继承核（引理 3–14、命题 5）+ 引理 15–17 + 命题 6 下：任意单点失效——电量计单通道漂移（OCV 交叉通道 min 捕获）、VQA 单源失效（回退 C75）、克隆信任门失效（回退固定停）、算力深降（π_BC 或固定停）——均落入 {前轮等价行为, 更保守行为}；不可逆风险（能量耗尽）被双通道冗余 + AoI_E 强制重标定 + 滞后闩锁 + 滚动重证压到「自我模型系统性偏差超过双通道冗余」的剩余情形；15 ms、Δ_floor ≥ 0、UNKNOWN 兜底在所有条件下构造保持。∎
+**定理 6（协作证书三联的端到端安全）**：在继承核（引理 3–14、命题 5–6、定理 5）+ 引理 18–20 + 命题 7 下：任意单点失效——单机 SLAM 回环漂移（C80 未知占据保守）、任务子节点 pre 不可证（C81 保守原语）、多机责任冲突/不可证（C82 双保守/空转）、能量不足（C77 Cert_E 拒绝责任准入）——均落入 {前轮等价行为, 更保守行为}；协作特有不可逆风险（多机共享区域碰撞）被 C80 幽灵自由禁止 + C82 最多一台接管 + C77 能量准入压到「跨机地图系统性误关联同时骗过双视图互校」的剩余情形；15 ms、Δ_floor ≥ 0、UNKNOWN 兜底在所有条件下构造保持。∎
 
-**已知失效模式（非上述论证覆盖，接第 3 轮 7–11）**：
-12. **SoC 下界虚高（自我模型慢漂移）→ 假阴性续航证书**（principal risk，见第 7 节）：SoH 老化 + 电流偏置在两次标定间系统性偏置 SoC_lb；缓解：双通道取 min、AoI_E 强制重标定、返航滚动重证、ε_E 分级应急；残余：标定间隔内的系统性偏差无外部证据可纠正。
-13. **共享主干的相关幻觉（C78 双源非独立）**：被动 VLA 与问答头同源，可能相关地错判「安全」放行下调。缓解：双视图分离（场景级 vs 裁剪级）、扰动一致性检验、下调不归零、下调率遥测 + 离线诱导性红队门控模板上线；残余：真相关幻觉只能靠「下调后仍保有双源低值」兜底。
-14. **克隆体因果混淆**：π_BC 锚定伪相关线索（如语义头毛刺、特定纹理），g_agr 同源盲区检测不到。缓解：DAgger 聚合 + 输入消融训练（随机遮蔽各头）+ 因果混淆红队族 + d_roll 在线分歧 + 门外固定停；残余：信任域内未被离线覆盖的相关性。
-15. **能量-保守耦合误配**：ē_max/κ_detour/ε_E 台架标定过松 → 返航中途 margin 穿零。缓解：滚动重证每秒、应急阶梯（断非关键负载→最近安全点→原地受控停+信标）、滞后闩锁防振荡、全包络台架标定（坡度/风/低温）。
-16. **问答配额挤占校准**：VQA 与 VLA 校准共享异步线程，校准饥饿 → ECE 滚动失真 → 门失效。缓解：校准前向优先级高于新问题、饥饿超阈暂停下调通道（回退 C75）、配额占用遥测。
+**已知失效模式（非上述论证覆盖）**：
+17. **跨机地图系统性误关联（C80 principal risk）**：两机对同一锚点相对姿态存在系统性同方向偏差（如相同 IMU 漂移），双视图互校未捕获，Cert_M 虚假成立，两机在共享区域产生幽灵自由并碰撞。缓解：双视图（度量 vs 语义）互校 + ρ_align 硬阈 + 最弱链 min/max 聚合 + AoI_M 强制刷新；残余：系统性相同方向漂移可骗过双视图。
+18. **任务分解假设前向传递**：post_i 未达成却被上层当作已达成，导致下层子任务在不可达入口处执行。缓解：禁止前向假设，post_i 必须传感器/专家显式确认，pre_i 重新验证；残余：传感器失效时 post_i 无法确认，退保守原语。
+19. **多机责任震荡（抢占-释放循环）**：两机在共享区域反复抢占/释放，任务无法推进。缓解：Handover 上界 T_handover + 保守退让 + 接管方最小驻留时；残余：高频意图突变下短暂震荡，但不碰撞（双保守）。
+20. **配额共识挤饿**：q 过大导致 Accepted 长期不成立，多机空转。缓解：q 随 Cert_E 合格机器数自适应、单机高置信直通、保守退让保证不碰撞；残余：效率下降而非安全下降。
 
-## 5. 符号表（第 4 轮新增）
+## 4. 符号表（第 5 轮新增）
 
 | 符号 | 定义 | 取值范围 |
 |---|---|---|
-| $\mathrm{SoC}_{lb},\mathrm{SoH}_{lb},C_{lb}$ | 荷电态下界 / 健康度下界 / 有效容量下界 | $[0,1]$ / $[0,1]$ / $\mathbb R_{>0}$ |
-| $\varepsilon_I,\varepsilon_Q,\varepsilon_{meas}$ | 电流偏置界 / 积分误差 / 标定测量误差 | $\mathbb R_{\ge0}$ |
-| $\mathrm{AoI}_E,A^E_{hard}$ | 能量证据年龄 / 硬陈旧阈值 | $\mathbb R_{\ge0}$ |
-| $\bar e_{max},\kappa_{detour},\varepsilon_E$ | 单位里程能耗包络 / 绕行因子 / 能量裕量 | $\mathbb R_{>0}$ / $\mathbb R_{\ge1}$ / $\mathbb R_{>0}$ |
-| $E_{need},E_{rescue},E_{RTB}$ | 需求能量 / 处置窗口能量 / 返航能量 | $\mathbb R_{\ge0}$ |
-| $\mathrm{Cert}_E,\mathrm{Ladder}_E$ | 续航证书 / 能量阶梯 L0–L3 | $\{0,1\}$ / 级别 |
-| $T_{cell},P_{max}(T),P_{meas}$ | 电芯温度 / 功率包络 / 实测功率 | — |
-| $q_{max},p_{lo},p_{hi},\theta_{low}$ | 问答配额 / 上调门限 / 下调门限 / 被动低值阈 | $\mathbb N$ / $[0,1]$ |
-| $\mathrm{AoI}_{ans},A^{ans}_{hard},D(s)$ | 答案年龄 / 硬阈值 / 下调门事件 | $\mathbb R_{\ge0}$ / $\{0,1\}$ |
-| $\sigma_{AVE},\sigma_{passive}$ | 非对称融合语义脆弱度 / C75 被动值（=σ_sem） | $[0,1]$ |
-| $\pi_{BC},g_{agr},\delta_{agr},\bar\delta_{agr},\delta_{cal}$ | 克隆策略 / 分歧预测器 / 区内分歧阈 / 滚动分歧阈 / 预测器校准误差 | — / $\mathbb R_{\ge0}$ |
-| $R_{trust},\mathrm{AoI}_{BC},A^{BC}_{hard},\mathcal T_{BC},T_{latch},d_{roll}$ | 信任域 / 克隆证据年龄 / 硬阈值 / 信任门 / 闩锁时长 / 滚动分歧率 | — / $\{0,1\}$ / $\mathbb N$ / $[0,1]$ |
-| $\varepsilon_{BC},\gamma_{regen},n_{min}$ | 克隆偏差净距裕量 / 再生入账系数 / 信任域最小覆盖 | $\mathbb R_{\ge0}$ / $[0,1]$ / $\mathbb N$ |
-| CARE-IVAS / C77–C79 | 自我证书安全栈 / 三新机制 | 框架 / 机制 |
+| M_i, M_coll | 单机局部地图 / 协作共享地图 | 地图对象 |
+| Ω, Ω_ij, Ω_coll | 区域 / 重叠区 / 协作相关区域 | 2D/3D 区域 |
+| c_free, u_occ | 自由空间置信度 / 占据不确定度 | [0,1] |
+| AoI_M, A^M_hard | 地图证据年龄 / 硬陈旧阈值 | R≥0 |
+| ρ_align, ρ_bar | 相对姿态对齐残差 / 对齐阈值 | R≥0 |
+| γ_free, ū_occ | 自由空间下界 / 占据不确定度上界 | [0,1] |
+| Cert_M, Cert_M,coll | 单区域地图证书 / 协作地图证书 | {0,1} |
+| T, τ_i, pre_i, post_i | 任务 / 子任务 / 前置证书 / 后置证书 | 任务对象 / {0,1} |
+| D_max, B_max | 分解最大深度 / 最大分支因子 | N |
+| ε_T | 任务分解复合误差 | R≥0 |
+| res_r, κ_r, q | 责任声明 / 声明置信度 / 配额 | 声明对象 / [0,1] / N |
+| Accepted(τ, Ω) | 责任被接受 | {0,1} |
+| r*, Handover, T_handover | 接管方 / 责任握手证书 / 握手时限 | 机器 / {0,1} / R≥0 |
+| COOP-IVAS / C80–C82 | 协作证书安全栈 / 三新机制 | 框架 / 机制 |
 
-## 6. 实验设计
+## 5. 实验设计
 
-### 6.1 平台
+### 5.1 平台
 
-继承第 1–3 轮全部（跨场景点云库、意图标注库、价值偏好评测舱、域随机化集群、多机通信试验台、红队管线、多任务框架、薄障碍隧道测试集、开放词汇语义场景集、VLA 推理台、负载注入台）+ **电池台架**（可编程电池模拟器：放电曲线、SoH 0.6–1.0 注入、电流偏置 ±5% 注入、低温 −10 °C 仓、再生入账认证）+ **滞留/救援场景库**（门口对峙、人群围滞、独木桥往返、窄走廊掉头，接入 C71 红队管线）+ **VQA 问答评测集**（每模板族 ≥ 200 题：脆弱/惊扰/载热/生物，含对抗相似物与诱导性提问「这不是玻璃对吧？」）+ **克隆行为数据管线**（专家 = CERT-IVAS 完整栈轨迹：仿真 10^7 tick + 实机遥操 50 h；DAgger 3 轮聚合；输入消融增强）+ **算力深降注入台**（干骨不可用、多头失效、GPU 掉线——把第 3 轮负载注入推到极限）。
+继承第 1–4 轮全部（跨场景点云库、意图标注库、价值偏好评测舱、域随机化集群、多机通信试验台、红队管线、多任务框架、电池台架、滞留/救援场景库、VQA 问答评测集、克隆行为数据管线、算力深降注入台）+ **多机 SLAM 试验台**（≥3 台同构机器，可注入相对姿态漂移、回环误关联、通信延迟/丢包、锚点遮挡）+ **协作任务库**（穿过人群送茶水、窄走廊双机擦肩、多人围滞围困、独木桥单向通过、共享区域交接）+ **责任共识注入台**（注入冲突责任声明、配额 q 扰动、握手超时、Cert_E 拒绝）。
 
-### 6.2 任务与预期结果
+### 5.2 任务与预期结果
 
-- **T71（续航证书，C77）**：注入电流偏置 ±5%、SoH 0.7、低温 −10 °C 下：$\mathrm{SoC}_{true}-\mathrm{SoC}_{lb}\ge0$ 全程违例数 = 0；滞留事件 = 0；返航成功率 ≥ 99.9%；margin 穿零后应急阶梯触达率 100%；滞后闩锁无极限环（振荡计数 = 0）；β 提档可行性门拦截行为与命题 6 一致；单通道注入漂移被 OCV 通道 min 捕获率 ≥ 99%。
-- **T72（主动问答，C78）**：低置信对象子集上脆弱物识别 F1 相对 C75 提升 ≥ 15 pt；下调错误率（下调后真实脆弱比例）≤ 0.5%；诱导性提问命中率 ≤ 1%；问答配额遵守率 100%；C78 断供/过龄注入时 T69 指标逐位一致（引理 16 验证）；α4 全开时 T54–T70 零回退。
-- **T73（克隆信任，C79）**：信任区内单 tick 分歧率 ≤ δ_agr；OOD 注入下 raw π_BC（无门）事故率 > 0 vs 门控 π_BC 100% 拦截为固定停；注入扰动被 d_roll 在 ≤ 3 tick 内捕获；π_BC 路径延迟 < 0.1 ms；深降场景（干骨失效）僵局通过率相对「固定停」基线提升 ≥ 30%（门口对峙族）。
-- **端到端不回退**：T54–T70 全部指标零回退；能量/功率双预算下 15 ms 与 Δ_floor ≥ 0 构造保持；L1 算力降档实测省电与记账一致。
+- **T80（地图一致，C80）**：注入相对姿态漂移 ±0.3 m / ±3°、回环误关联、通信丢包：Cert_M 违例（幽灵自由：两机判自由实际被占据）= 0；幻影障碍（多余保守绕行）率 ≤ 5%；AoI_M 超龄区域保守绕行率 100%；双视图互校捕获相关幻觉率 ≥ 98%。
+- **T81（任务分解，C81）**：多阶段任务（送茶水 5 子任务）：Cert_T 成立时全部子任务 post 显式达成率 100%；不可证 pre_i 子任务回退保守原语率 100%；无前向假设违例（post 未达成却被当作达成）= 0；ε_T 累计并入 ε_TOI 后 Δ_floor ≥ 0 构造保持。
+- **T82（多机责任，C82）**：共享区域双机场景：双抢占（两机同时接管同 Ω）= 0；双空转导致持续僵局 = 0；责任握手成功率 ≥ 99.9%；C77 Cert_E 拒绝下不够电机器不参与共识 100%；q 自适应下 Accepted 延迟 ≤ T_handover。
+- **端到端不回退**：T54–T79 全部指标零回退；多机协作下 15 ms 与 Δ_floor ≥ 0 构造保持；C77–C79 单体指标不受 C80–C82 影响。
 
-### 6.3 基线
+### 5.3 基线
 
-B108 = CERT-IVAS 完整（C71–C76）；B109 = +C77（续航）；B110 = +C78（问答）；B111 = +C79（克隆）；B112 = CARE-IVAS 完整；B113 = −非对称门（对称证据更新，预期下调错误率飙升，验证引理 16 必要性）；B114 = −信任门（raw BC fallback，预期 OOD 注入下事故，验证引理 17 必要性）；B115 = −双通道电量计（单库仑计，预期偏置注入下 SoC 下界违例，验证引理 15 条件 (b) 必要性）。
+B116 = CARE-IVAS 完整（C71–C79，单体）；B117 = +C80（地图一致）；B118 = +C81（任务分解）；B119 = +C82（共识责任）；B120 = COOP-IVAS 完整（C80–C82）；B121 = −双视图互校（单视图地图，预期幽灵自由碰撞，验证引理 18）；B122 = −前后条件链（允许 post 前向假设，预期子任务在不可达入口执行，验证引理 19）；B123 = −配额共识/握手（raw 责任抢占，预期双抢占碰撞，验证引理 20）。
 
-### 6.4 评估指标
+### 5.4 评估指标
 
-继承全部 + 新增：SoC 下界违例数与 $(\mathrm{SoC}_{true}-\mathrm{SoC}_{lb})$ 分布、滞留率、返航成功率、margin 时序、闩锁振荡计数、应急阶梯触达时延；问答价值（每次下调释放的 Δ 余量）、下调错误率、模板 ECE 轨迹、配额占用率；π_BC 区内/区外分歧率、信任门拦截率、OOD 事故率、深降僵局通过率；计算能耗（J/tick）随降级链变化曲线。
+继承全部 + 新增：幽灵自由率 / 幻影障碍率、Cert_M 违例数、AoI_M 超龄时分、地图一致性 ECE 轨迹；子任务 post 显式达成率、不可证 pre 回退率、前向假设违例数、ε_T 分布；双抢占率、双空转率、责任握手成功率、Handover 时延、Accepted 延迟；多机碰撞率（协作特有不可逆指标）。
 
-## 7. 当前最大风险
+## 6. 当前最大风险
 
-**C77 是继 C74 之后第二张「模型信任型」证书，且错误代价升级为全体系唯一不可逆方向：SoH 老化与电流偏置在两次标定之间的慢漂移会让 SoC_lb 系统性虚高，产生「自以为能回家」的假阴性续航证书，而返航途中无外部证据可纠正自我模型——防线是双通道电量计取 min（互为纠错）+ AoI_E 强制重标定 + 返航每秒滚动重证 + ε_E 分级应急（ε_E/2 → L2、ε_E/4 → L3）+ 滞后闩锁，把错误证书的存续与后果压到「双通道冗余同时失真」的剩余情形，但该情形（如温度相关的系统性容量高估同时骗过库仑计与 OCV 查表）仍是本轮 principal risk。**
+**C80 是协作层的「模型信任型」证书：两机对共享锚点存在系统性同方向姿态漂移时，双视图互校与最弱链聚合可能都失效，产生「自以为地图一致」的假阴性，进而导致 C82 允许多机进入同一共享区域并发生「幽灵自由」碰撞——这是协作层唯一可导致多机碰撞的不可恢复方向（C81 下放子任务有保守原语兜底、C82 冲突即双保守均可恢复）。防线是双视图互校 + ρ_align 硬阈 + 最弱链 min/max 聚合 + AoI_M 强制刷新，但「跨机系统性误关联同时骗过两道互校」仍是本轮 principal risk。**
 <!-- ARTIFACT:END -->
