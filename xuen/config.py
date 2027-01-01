@@ -15,8 +15,6 @@ from typing import Any
 
 import yaml
 
-from typing import Any as _Any
-
 __all__ = [
     "Config",
     "AgentConfig",
@@ -127,7 +125,7 @@ def load_config(path: str) -> Config:
     return cfg
 
 
-def _load_config_from_dict(data: dict[str, _Any]) -> Config:
+def _load_config_from_dict(data: dict[str, Any]) -> Config:
     """从字典填充 Config dataclass（会做 YAML 类型归一化）。"""
     # --- agent ---
     agent_data = data.get("agent", {}) or {}
