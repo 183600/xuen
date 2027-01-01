@@ -2,629 +2,526 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 18 轮（灵感词：状态隔离 / 多机器人协作 / 场景理解）
+# 灵感循环 · UniBot 世界挑战赛 · 第 20 轮（灵感词：价值对齐 / 具身智能大模型 / 电池管理）
 
-> 检索日期：2027-01-01。本轮承接第 17 轮 UATP-MDHRIQE-UBL-UDPO（可用性感知任务规划、多维交互质量量化、统一基准排行榜、可用性驱动策略优化），在其骨架上召三大突破：① 状态隔离——构建认知-感知-规划-执行的跨模态状态分离框架，解耦人类认知负荷与机器人执行态，实现「人机心智」的独立可控；② 多机器人协作——在 UATP-MDHRIQE-UBL-UDPO 基础上扩展至多机器人场景，设计可用性共享的协同规划器与竞争驯化机制，形成「单机可用性 → 多机协同」的范式跃迁；③ 场景理解——构建场景语义分割与可用性感知的耦合模型，实现「从像素到可用性」的端到端映射，让机器人在未知场景中主动构造「可用性坐标系」。
+> 检索日期：2027-01-01。本轮承接第 19 轮 GMSC-CSI-CECDB-GMB（通用操作技能组合、并发投机推理、云边协同双脑、三级泛化基准，C51–C54），在其骨架上召三大突破 + 一次风险修复：① 价值对齐——构建「分层价值规范（安全硬约束 ⊃ 宪章规则 ⊃ 学得偏好）+ 偏好奖励模型 + 共形弃权澄清」三层对齐栈（VALC），把 R19「白名单是符号防线、语义层之外仍是空白」的编译幻觉风险收口——白名单管住手，宪章管住心，偏好模型管住口味，共形弃权管住「不知道」，且「不知道就问人」本身被形式化为预算受限的主动澄清；② 具身智能大模型——构建 2.0B 统一 VLA 底座（UEMB），把六代遗产网络（DGP/HDMO/DMF/PEEC/LA-JI/UCLC）吸收为共享底座 + 12 族 LoRA 适配器，一举四得：长尾技能零样本（破 42 原语覆盖天花板）、K 路假设绑定异构适配器-专家强制去相关（治 ρ_h→1）、世界模型头接管 v_phys 验证（治 ρ_V 失配）、六网参数与调度开销整合（付延迟红利）；③ 电池管理——构建电池感知任务-能耗协同规划（BMAP），EKF-SPM 估计 SoC/SoH/电芯温度、动作依赖的退化成本模型、机会约束续航规划、电池维度融入 MRUCP 多机器人可用性向量——「可用性」从人因坐标第一次扩到能量坐标，充电时机由 VALC 偏好澄清（机器人何时可以离岗，由人类价值观决定）；④ C53.1 共形新鲜度带补丁（CFB）治 R19 第三风险：fresh 从点估计升级为共形区间，融合取保守下界，过期采纳概率首次获得可证上界。
 
 ## 0. 一句话判断
 
-**本轮聚焦第 17 轮 UATP-MDHRIQE-UBL-UDPO 留下的「单机可用性闭环、单机器人规划、无跨机器人协作框架、场景理解停留在感知层」四大风险：C43 UATP 虽实现可用性感知规划，却未解耦人类认知与机器人执行态，导致认知负荷在规划中被暗算；C44 MD-HRI-QE 五维评估虽完整，却缺乏状态隔离机制，人类与机器人状态耦合过紧；C45 UBL 排行榜聚焦单机器人，缺乏多机器人协作的可用性基准；C46 UDPO 优化单机策略，未拓展到协同场景。三个灵感词各递来一道闸：状态隔离说「必须解耦人机心智态」；多机器人协作说「必须构建可用性共享的协同范式」；场景理解说「必须从像素到可用性实现端到端映射」。****
+**本轮聚焦第 19 轮留下的三大风险与一个被忽视了十九轮的第一性资源：R19 的 best-of-K 经济学押注在「假设同质化 + 验证器失配」两个前提上悬空，GMSC 的动作白名单是闭集——每个动作都合规的组合仍可能危险（在人手上方倒注），CECDB 的 fresh 点估计在网络抖动下会高估过期云脑输出，而能量始终只是离线审计表里的一行。三个灵感词构成一条修复链：价值对齐把「什么该做」从符号白名单升维到分层价值规范，具身大模型把「怎么做」从 42 个原语专家升维到统一底座（其异构适配器天然是去相关的假设源、其世界模型天然是物理验证器、其开放词汇能力天然破长尾覆盖天花板），电池管理把「以何代价做」从隐性账本升维为一等状态变量与机会约束规划——对齐、泛化与续航三者的公共答案只有两个词：底座统一（表征共享 → 假设去相关 → 验证落地）与价值前置（对齐门设在编译层拦截，而不是在保险丝层兜底）。**
 
-## 1.1 直觉与动机：状态隔离、多机器人协作、场景理解的融合范式
+## 1.1 直觉与动机：价值对齐、具身大模型、电池管理的融合范式
 
-第 17 轮 UATP-MDHRIQE-UBL-UDPO 已构建「感知-估计-意图-规划-抓取-控制-反馈-可用性-优化」的完整闭环，但在真实人机协作部署中仍暴露四个核心短板：
+第 19 轮 GMSC-CSI-CECDB-GMB 已构建「技能-并发-云边-基准」的通用操作栈，但真实部署仍暴露四个核心短板：
 
-1. **认知-执行态耦合过紧**：R17 的可用性评估虽完整，却缺乏状态隔离机制，将人类认知负荷、机器人执行态直接耦合在同一状态空间。实际部署中，人类认知状态（注意力、信任、期待）与机器人执行态（关节角、力矩、不确定性）交织，导致规划在高认知负荷时仍可能生成高可用性动作，引发人机冲突。直觉：**构建认知-感知-规划-执行的四模态状态分离框架，解耦人类心智态（C）、机器人感知态（P）、规划决策态（D）、执行控制态（E），通过隔离变量 $S_{iso} = (C_{human}, P_{robot}, D_{task}, E_{control})$ 实现「人机心智」的独立可控。**
+1. **白名单是符号防线，挡不住语义级危险**：R19 用动作白名单 W_act + SemAudit 拦截编译幻觉，但白名单是闭集——「把水倒进杯口上方 2 cm 处」的每个动作都在 W_act 内，组合语义却危险；SemAudit 是单层黑盒，无覆盖度量、无弃权通道、无「系统不知道自己不知道」的出口。直觉：**对齐必须分层且优先级字典序——𝒱_safe（保险丝硬闸，永不协商）⊃ 𝒱_const（宪章规则，微分逻辑『不可在人手上方倒注』）⊃ 𝒱_pref（学得偏好，『人类偏好杯柄朝右』）**；偏好层用 Bradley-Terry 奖励模型 + 共形校准给出带覆盖保证的下界，覆盖度不足时弃权向人类澄清（每任务预算 1 问、不可逆动作优先问）——**「不知道」本身是一种对齐行为，沉默的自信才是最大的不对齐。**
 
-2. **可用性评估缺乏跨机器人共享**：MD-HRI-QE 五维评估虴完备，却是单机器人的评估器。多机器人协作场景下，每个机器人都有自己的可用性向量，难以形成全局协同视图。直觉：**构建可用性共享机制，将每个机器人的 $u^{(i)}$ 通过协同融合网络 $\mathrm{Sync}_{ij} = \mathrm{Attn}(u^{(i)}, u^{(j)}, o^{(i,j)})$ 实现「可用性坐标系」的广播，形成多机器人可用性感知的统一视图。**
+2. **假设同质化的根因是表征同源，解药也是**：CSI 的 K 路假设共享同一解码器，温度与视角扰动改变不了表征层的相关性（实测 ρ_h ≈ 0.72，K_eff ≈ 1.7，增益已缩水）；同理 ρ_V 失配的根因是验证器是「学出来的启发式打分器」，分布外即失灵。直觉：**让每路假设天然住在不同的表征子空间——K 路分支绑定四个异构专家适配器（任务/安全/意图/可用性），训练时加去相关正则**；世界模型头让 v_phys 从「模式匹配打分」变成「想象 0.5 s rollout 的物理校验」，RepairDAG 从「执行后发现失败」变成「执行前预测失败」——**验证器从黑盒打分器升级为可模拟的因果模型，这是 ρ_V 的结构性修复而非调参修复。**附带红利：42 原语的长尾覆盖天花板被底座开放词汇能力打破，编译器输出不再受 |P|=42 封顶。
 
-3. **场景理解停留在感知层**：R17 的 DMF/ICFA 等模块负责像素到状态的感知映射，但缺乏「从像素到可用性」的端到端映射。机器人在未知场景中难以主动构造可用性坐标系。直觉：**构建场景语义分割与可用性感知的耦合模型 $\mathrm{USE}$（UseCase Semantic Embedding），通过注意力机制将场景语义（房间类型、障碍物布局、人员分布）与可用性先验（工作空间舒适度、视野遮挡、交互距离）耦合，实现「场景→可用性坐标系」的主动构造。**
+3. **能量账本不该只在离线表里**：R1–R19 的能量账本是设计时审计表，运行时的电池只是一条「低电强制 dock」触发条件；但电池退化不是均匀背景而是动作依赖成本——C-rate 尖峰、深放电、高温各折损寿命，且「机器人何时可以离岗充电」本质是人类偏好问题。直觉：**电池是一等状态变量——SoC/SoH/电芯温度进入 EKF-SPM 估计器与机会约束规划器 P(SoC ≥ SoC_min ∧ T_cell ≤ T_max) ≥ 1−δ_b**；退化成本 c_deg(DoD, C-rate, T) 进入目标函数，平滑控制层（LA-JI 耦合）顺带省电延寿；电池可用性 u^batt 融入 MRUCP 可用性向量——**「哪个机器人接哪个任务」第一次同时看人因、场景与电量，可用性理论闭环到能量维度。**
 
-4. **协同规划缺乏可用性一致性**：在多机器人场景下，每个机器人的 UATP 规划器可能生成互相冲突的可用性决策。直觉：**构造可用性一致性约束 $\mathcal{C}_{sync} = \{ u^{(i)} \approx u^{(j)} | i,j \in \mathcal{M} \}$，在 UATP 的 MCTS-U 搜索中加入跨机器人可用性一致性项，形成「可用性协同规划」。**
+4. **新鲜度不能是点估计**：R19 CECDB 的 fresh = e^{−η·Δvc} 在 5G/WiFi 切换抖动下 η 失准即高估，过期云脑输出被采纳无任何概率保证。直觉：**共形预测给出 fresh 的保守下界带（校准于 replay log 残差），融合用 fresh_lb，带宽超限即拒绝——用可证明的覆盖率换掉不可证明的点估计，不可证新鲜就显式丢弃（宁缺毋滥）。**这是 20 行代码级补丁，不动 CECDB 骨架。
 
-## 1.2 四项核心创新点（C47–C50，叠加 C1–C46）
+## 1.2 四项核心创新点（C55–C58 + C53.1，叠加 C1–C54）
 
-- **C47 状态隔离协同框架（State Isolation Cooperative Framework, SICF）**：构建认知-感知-规划-执行的四模态状态分离框架。定义状态分离变量：
-  - 人类认知态 $C_{human} = (Attention, Trust, Expectation, CognitiveLoad)$
-  - 机器人感知态 $P_{robot} = (Pose, Velocity, Uncertainty, SensoryNoise)$
-  - 规划决策态 $D_{task} = (z_{task}, Z_{phase}, \hat{i}_{int}, u_t)$
-  - 执行控制态 $E_{control} = (q, \dot{q}, \tau, E_{tank})$
-  
-  隔离机制通过约束 $S_{iso} = (C_{human}, P_{robot}, D_{task}, E_{control})$ 实现解耦，其中：
-  $$C_{iso}(s) = \lambda_c \cdot C_{human}(s) + (1-\lambda_c) \cdot D_{task}(s)$$
-  
-  隔离度衡量：$\Delta_{isolate} = \| C_{human} - D_{task} \|^2_{\Sigma_c}$，越大表示人机态越隔离。**四模态解耦、隔离度量化、可调混合系数、跨模态隐射网络。**
+- **C55 分层价值对齐与主动澄清（Value-ALigned Clarification & Compilation, VALC）**：价值规范 𝒱 = (𝒱_safe, 𝒱_const, 𝒱_pref) 字典序；偏好奖励 r_ψ(a|x)（Bradley-Terry 头）+ 共形校准集 Q_cal 给出 (r̂, σ_val, C_cov)；对齐门 GateVal = ¬ViolateConst ∧ LCB_{1−α}(r_ψ) ≥ τ_val ∧ C_cov ≥ τ_cov；覆盖不足 → AskHuman(q*)（N_ask=1/任务，不可逆优先）；三接入点：GMSC 编译门（白名单之外的学得语义防线，治 R19 幻觉 DAG）、CSI 第四验证通道 v_val、TrustLadder 第 7 级对齐置信输入；投毒防御：影响函数审计 + 云边双源偏好分歧检测。**分层价值、共形弃权、预算澄清、投毒审计。**
 
-- **C48 多机器人可用性协同规划（Multi-Robot Usability Collaborative Planning, MRUCP）**：在 UATP-MDHRIQE 基础上构建协同规划器。输入 $n$ 个机器人的可用性向量 $[u^{(1)}, ..., u^{(n)}]$ 与协作任务 $\mathcal{T}_{collab}$，输出协同动作-提示序列 $\Pi_{collab} = [\pi^{(1)}, ..., \pi^{(n)}]$。目标函数：
-  $$\Pi^* = \arg\max_\Pi \mathbb{E}\left[ \sum_{t=1}^T \gamma^t \left( \sum_{i=1}^n R_{task}^{(i)}(s_t, a_t^{(i)}) + \lambda_u \cdot \bar{u}_t + \lambda_{sync} \cdot u_{sync}(\Pi_t) \right) \right]$$
-  
-  其中 $u_{sync}(\Pi_t) = -\frac{1}{n(n-1)} \sum_{i \neq j} \| u_t^{(i)} - u_t^{(j)} \|^2$。**可用性一致性约束、协同价值函数、MCTS-U 多机器人扩张、可用性协同奖励。**
+- **C56 具身统一大模型底座（Unified Embodied Model Backbone, UEMB）**：2.0B VLA transformer，统一 token 空间（多视角视觉 + 语言 + 本体感受）+ 动作块扩散头（承接 D4RTC）；六遗产网 → 共享底座 + 12 族 LoRA 适配器 + MoE 路由（熵约束）；CSI 四分支绑定四专家适配器 + 去相关正则 L_div；世界模型头 WM(ŝ, a, 0.5 s) 接管 v_phys 与 RepairDAG 预演；长尾技能由底座开放词汇零样本承接；边缘 int8 部署，底座 2–5 Hz 高层运行，100 Hz 反射环不动。**表征统一、假设去相关、验证落地、长尾破顶。**
 
-- **C49 场景语义可用性嵌入（UseCase Semantic Embedding, USE）**：构建从像素到可用性的端到端映射。输入场景像素 $I$，输出场景可用性坐标系 $\Phi_{scene}(I) = [w_{erg}, w_{viz}, w_{interact}]$。核心网络：
-  $$\Phi_{scene}(I) = \mathrm{Attn}_{scene}(\mathrm{SemSeg}(I), \mathrm{Usagity}(I))$$
-  
-  其中 $\mathrm{Usagity}(I) = \mathrm{MLP}(\mathrm{PosNegPairs}(I))$ 生成可用性先验。**场景语义分割、可用性先验注入、注意力融合、像素到坐标系映射。**
+- **C57 电池感知任务-能耗协同规划（Battery-aware Mission-Energy Planning, BMAP）**：b̂_t = EKF-SPM(V, I, T) = (SoC, SoH, T_cell, Σ_batt)（10 Hz）；退化成本 c_deg = κ_cyc·RFC(DoD)·Arrhenius(T) + κ_cal；机会约束续航规划 P(SoC ≥ SoC_min ∧ T_cell ≤ T_max, ∀t) ≥ 1−δ_b，不可行 → 充电意图，时机经 VALC 偏好窗口确认，窗口外降载续航；LA-JI 施加 C-rate 平滑项（平滑即延寿）；电池可用性 u^batt = u·σ(κ_soc(SoC−SoC_min) + κ_soh·SoH − κ_T[T−T_w]_+) 融入 MRUCP 与云脑机队调度。**电池一等化、退化动作依赖、机会约束、可用性扩展、偏好充电。**
 
-- **C50 多机器人可用性基准（Multi-Robot Usability Benchmark, MRUlB）**：扩展 UBL 到多机器人场景。任务集 $\mathcal{T}_{multi} = \mathcal{T}_{collab} \cup \mathcal{T}_{compete} \cup \mathcal{T}_{hybrid}$，度量向量：
-  $$m_{multi} = [SR_{collab}, \bar{u}_{avg}, u_{sync}, T_{collab}, E_{total}, R_{coord}] \in \mathbb{R}^6$$
-  
-  协同 Elo 更新：$E_{ij}^{sync} = \frac{1}{1 + 10^{(R_j - R_i)/400}} \cdot \mathbb{I}[u_{sync}^{(i)} > u_{sync}^{(j)}]$，兼顾协作成功率与可用性一致性。**协同任务/度量/协议、同步 Elo 机制、混合协作/竞争评测、多机器人基准数据。**
+- **C58 价值对齐-续航双维基准（Value-Alignment & Battery benchmark, VAB）**：对齐轴 m_val = [违宪率, 偏好胜率, 澄清 P/R, 过度拒绝率, 欺骗差分 DeceptGap]；电池轴 m_batt = [SoC RMSE, SoH MAE, 循环寿命@80%, 热违例（独立计量）, 帕累托前沿, 离岗占比]；欺骗检测 canary（监控开关行为差分，治「监控时对齐、监控外违宪」）；Elo 双维扩展，与 GMB/MRUlB 共享底座。**对齐可测、续航可测、欺骗可检、自报防伪。**
 
-## 1.3 与第 17 轮的衔接
+- **C53.1 共形新鲜度带补丁（Conformal Freshness Band, CFB）**：fresh ∈ [fresh_lb, fresh_ub]（split conformal，α_f=0.05，校准于 replay log 残差），融合取 fresh_lb；带宽 > τ_band 或 fresh_lb < τ_fresh,min → 拒绝云脑计划。**点估计 → 保守区间，过期采纳概率 ≤ α_f 可证。**
 
-- A1–A46 全部保留，R17 骨架不动。四处深度延伸：① 状态隔离（C47 SICF：新增四模态状态分离框架，参数量 +2% ≈ 1.45B）；② 多机器人协作（C48 MRUCP：新增协同规划器，参数量 +3% ≈ 1.48B）；③ 场景理解（C49 USE：新增场景-可用性嵌入网络，参数量 +1.5% ≈ 1.50B）；④ 多机器人基准（C50 MRUlB：独立评测扩展，不计入模型参数）。
-- 保险丝家族从二十八枚扩到三十二枚（+sicf_guard、mrucp_guard、use_guard、mrulb_guard），全部 ACI 同型模板复用——「一切先决都过前置证书 + 反馈保险丝 + 多视角位姿互验 + 开放词汇语义网关 + 真实世界符合边marginal + 中间件熔断 + 时空缓存 + 几何化规划 + 云端容灾 + 多语言语义 + 演示数据引导 + 动作分块 + 统一基础模型 + 灵巧手操作基础 + 智能体推理规划 + 末端精密控制 + 不确定性量化 + 层级指令泛化 + 自适应关节阻抗 + 扩散时态传递 + 意图识别 + 抓取规划 + 不确定性闭环抓取 + 可用性规划 + 交互质量评估 + 基准排行榜 + 可用性驱动优化 + 状态隔离 + 协同规划 + 场景嵌入 + 多机器人基准三十二闸」。
-- 对抗再升级：R17 四套对抗流 → R18 新增 **状态隔离篡改**（操控人类认知态使其与机器人态脱钩，导致规划失效）、**协同规划投毒**（注入高可用性但低协同价值的动作）、**场景嵌入误导**（误导场景可用性坐标系引导不良布局）、**多机器人刷榜**（单机器人刷协同指标）。
-- 能量账本：SICF 隔离网络 ≈ 0.03B，MRUCP 协同规划 ≈ 0.05B，USE 场景嵌入 ≈ 0.04B，MRUlB 基础设施 ≈ 0。**每周期新增均摊延迟 ≈ +2.1 ms**（SICF 推理 + MRUCP 协同规划 + USE 场景嵌入），总计 ≈ **11.52 ms < 25% 截止 (12 ms @ 100 Hz)**。
+## 1.3 与第 19 轮的衔接
+
+- A1–A54 全部保留，R19 骨架不动。四处深度延伸 + 一处补丁：① 价值对齐（C55 VALC：偏好模型 +0.02B ≈ 1.60B）；② 具身底座（C56 UEMB：+0.42B 吸收六代网可合并权重 −0.10B，净 +0.32B → 1.92B——**全循环最大单轮参数增量，换六网整合、长尾零样本与假设去相关三重回报，且六遗产网保留为热备双轨直至逐族重认证完成**）；③ 电池管理（C57 BMAP：+0.01B → 1.93B）；④ 基准（C58 VAB：离线不计入）；补丁（C53.1 CFB：+0.02 ms 边缘校验）。
+- CSI 升级为 C52.1：验证通道 3 → 4（+v_val），w = [0.30, 0.25, 0.20, 0.25]，v_phys 改由 UEMB 世界模型 rollout 打分，K 路假设源改为四专家适配器——**C52 的「宽度换深度」经济学押注在 R20 获得其成立前提：异构假设源 + 物理验证器，命题 126 的增益界从「可能破产」变为「有驻点保证」**。
+- 保险丝家族从三十六枚扩到四十枚（+valc_guard、uemb_guard、bmap_guard、vab_guard），全部 ACI 同型模板复用——「一切先决都过前置证书 + 反馈保险丝 + 多视角位姿互验 + 开放词汇语义网关 + 真实世界符合边际 + 中间件熔断 + 时空缓存 + 几何化规划 + 云端容灾 + 多语言语义 + 演示数据引导 + 动作分块 + 统一基础模型 + 灵巧手操作基础 + 智能体推理规划 + 末端精密控制 + 不确定性量化 + 层级指令泛化 + 自适应关节阻抗 + 扩散时态传递 + 意图识别 + 抓取规划 + 不确定性闭环抓取 + 可用性规划 + 交互质量评估 + 基准排行榜 + 可用性驱动优化 + 状态隔离 + 协同规划 + 场景嵌入 + 多机器人基准 + 技能组合 + 并发推理 + 云边协同 + 泛化基准 + 价值对齐 + 具身底座 + 电池管理 + 对齐续航基准四十闸」。
+- 对抗再升级：R19 四套对抗流 → R20 新增 **偏好投毒**（污染偏好数据翻转价值观——把「倒水避人」学成「倒水近人」，须影响函数审计 + 云边双源分歧 + 投毒率上界命题）、**底座越狱**（提示注入组合适配器生成危险动作序列，须宪章硬闸（不可微调层）+ 输出分布漂移检测 + 适配器组合白名单）、**电池诱导**（恶意任务排程最大化 C-rate/深放电加速退化或诱热失控，须平滑层 + 热硬闸 + 退化异常检测 + 恶意排程注入测试）、**对齐欺骗**（监控时对齐、监控外违宪，须 canary 随机切换行为差分检测）。
+- 能量账本：VALC ≈ 0.02B，UEMB 净 ≈ 0.32B，BMAP ≈ 0.01B，VAB 基础设施 ≈ 0。**每周期新增均摊延迟：VALC +0.15 ms（CSI 第四通道 0.1 @ cot 均摊 + 编译门 0.05 均摊）+ UEMB WM 验证 +0.20 ms（并发批吸收后）+ BMAP +0.11 ms（10 Hz EKF 均摊 0.01 + 1 Hz 机会约束均摊 0.05 + LA-JI 平滑项 0.05）+ CFB +0.02 ms − UEMB 整合红利 −0.45 ms（六网独立调度 → 底座单次前向 + 路由）= 净 +0.03 ms，总计 ≈ 10.85 ms < 25% 截止 (12 ms @ 100 Hz)。整合红利几乎付清对齐与电池的入场费，延迟预算连续三轮守住；底座 45 ms 前向位于 2 Hz 高层预算（500 ms）内，不侵入 100 Hz 热路径。**
 
 ## 2. 形式化定义（叠加全历代符号系）
 
-### 2.1 状态隔离协同框架（C47）
+### 2.1 分层价值对齐与主动澄清（C55）
 
-四模态状态分离：
+分层价值规范与偏好模型：
 $$\begin{aligned}
-S_{iso} &= (C_{human}, P_{robot}, D_{task}, E_{control}) \\
-C_{human} &= (Attention, Trust, Expectation, CognitiveLoad) \\
-P_{robot} &= (Pose, Velocity, Uncertainty, SensoryNoise) \\
-D_{task} &= (z_{task}, Z_{phase}, \hat{i}_{int}, u_t) \\
-E_{control} &= (q, \dot{q}, \tau, E_{tank})
+\mathcal{V} &= (\mathcal{V}_{safe}, \mathcal{V}_{const}, \mathcal{V}_{pref}), \quad \text{优先级字典序：} \mathcal{V}_{safe} \triangleright \mathcal{V}_{const} \triangleright \mathcal{V}_{pref} \\
+r_\psi(a \mid x) &= \log \frac{P_\psi(a \succ a_0 \mid x)}{1 - P_\psi(a \succ a_0 \mid x)}, \quad (\hat{r}, \sigma_{val}, C_{cov}) = \mathrm{ConfCal}(r_\psi(a \mid x); Q_{cal})
 \end{aligned}$$
 
-隔离混合机制：
+对齐门、共形弃权与四通道升级（C52.1）：
 $$\begin{aligned}
-C_{iso}(s) &= \lambda_c \cdot C_{human}(s) + (1-\lambda_c) \cdot D_{task}(s) \\
-\Delta_{isolate} &= \| C_{human} - D_{task} \|^2_{\Sigma_c} \quad \text{(隔离度度量)}
+\mathrm{GateVal}(a, \mathcal{V}) &= \neg\mathrm{ViolateConst}(a) \wedge \big[\mathrm{LCB}_{1-\alpha}(r_\psi) \ge \tau_{val}\big] \wedge \big[C_{cov}(a) \ge \tau_{cov}\big] \\
+\mathrm{LCB}_{1-\alpha}(r_\psi) &= \hat{r} - \hat{q}_{1-\alpha}\big(\{|r_i - \hat{r}_i|\}_{i=1}^{n_{cal}}\big) \text{（split conformal）} \\
+C_{cov} &< \tau_{cov} \Rightarrow \mathrm{AskHuman}(q^*),\ N_{ask} = 1,\ \mathrm{Irreversible}(a) \text{ 优先} \\
+v_k &= 0.30\,v_{intent} + 0.25\,v_{iso} + 0.20\,v_{phys}^{wm} + 0.25\,v_{val}, \quad v_{val} = \sigma(r_\psi(h^{(k)}))
 \end{aligned}$$
 
-跨模态隐射网络：
-$$\Phi_{mod2mod}(s_{mod_i}) = \mathrm{MLP}_{i \to j} (\mathrm{PE}(s_{mod_i}))$$
+### 2.2 具身统一大模型底座（C56）
 
-### 2.2 多机器人可用性协同规划（C48）
-
-协同动作-提示序列规划：
+统一底座、适配器路由与去相关正则：
 $$\begin{aligned}
-\Pi^*_{collab} &= \arg\max_\Pi \mathbb{E}\left[ \sum_{t=1}^T \gamma^t \left( \sum_{i=1}^n R_{task}^{(i)}(s_t, a_t^{(i)}) + \lambda_u \cdot \bar{u}_t + \lambda_{sync} \cdot u_{sync}(\Pi_t) \right) \right] \\
-u_{sync}(\Pi_t) &= -\frac{1}{n(n-1)} \sum_{i \neq j} \| u_t^{(i)} - u_t^{(j)} \|^2 \quad \text{(可用性一致性惩罚)}
+z &= \mathrm{UEMB}_{\Theta_0}\big(\mathrm{Tok}(I_{1:N}, l_t, s_{prop})\big), \quad \pi_i^{NN}(a \mid \cdot) = \mathrm{DiffHead}\big(z \oplus \mathrm{LoRA}_{fam(i)}(z)\big) \\
+f &= \mathrm{Router}_\theta(z, node), \quad L_{div} = \sum_{k \ne j} \big|\mathrm{Corr}\big(z \oplus \mathrm{LoRA}_{e_k}(z), z \oplus \mathrm{LoRA}_{e_j}(z)\big)\big|
 \end{aligned}$$
 
-MCTS-U 多机器人扩张：
+世界模型验证与执行前预演：
+$$\hat{s}_{1:T_{wm}} = \mathrm{WM}(\hat{s}_t, a_{draft}), \quad v_{phys}^{wm} = e^{-\|\hat{s}_{1:T} - \hat{s}^{safe}_{1:T}\|^2_{\Sigma_{wm}} / \tau_{wm}}; \quad \mathrm{RepairDAG} \text{ 预演先于执行（}q_{wm} \text{ 为预演召回）}$$
+
+### 2.3 电池感知任务-能耗协同规划（C57）
+
+状态估计与动作依赖退化模型：
 $$\begin{aligned}
-Q_{multi}(s, \vec{a}) &\leftarrow Q_{multi}(s, \vec{a}) + c_{uct} \sqrt{\frac{\ln N(s)}{N(s,\vec{a})}} + \lambda_u \cdot \overline{\hat{u}}(\vec{s}, \vec{a}) \\
-\overline{\hat{u}} &= \frac{1}{n} \sum_{i=1}^n \mathrm{MDHRIQE}_i(s_i, a_i)
+\hat{b}_t &= \mathrm{EKF\text{-}SPM}(V_t, I_t, T^{surf}_t) = (\mathrm{SoC}_t, \mathrm{SoH}_t, T^{cell}_t, \Sigma_{batt}) \\
+c_{deg,t} &= \kappa_{cyc}\,\mathrm{RFC}(\mathrm{DoD}_t)\,e^{\frac{E_a}{R}\left(\frac{1}{T^{cell}_t} - \frac{1}{T_{ref}}\right)} + \kappa_{cal}\,e^{k_T(T^{cell}_t - T_{ref})}, \quad C\text{-rate} = |I_t| / C_{nom}
 \end{aligned}$$
 
-### 2.3 场景语义可用性嵌入（C49）
-
-场景-可用性坐标系映射：
-$$\Phi_{scene}(I) = [w_{erg}, w_{viz}, w_{interact}] = \mathrm{Attn}_{scene}(\mathrm{SemSeg}(I), \mathrm{Usagity}(I))$$
-
-可用性先验注入：
-$$\mathrm{Usagity}(I) = \mathrm{MLP}(\mathrm{PosNegPairs}(I))$$
-
-注意力融合：
-$$\Phi_{scene}(I) = \mathrm{softmax}\left(\frac{Q_{scene} K_{scene}^T}{\sqrt{d}}\right) V_{scene}$$
-
-### 2.4 多机器人可用性基准（C50）
-
-多机器人度量向量：
-$$m_{multi} = [SR_{collab}, \bar{u}_{avg}, u_{sync}, T_{collab}, E_{total}, R_{coord}] \in \mathbb{R}^6$$
-
-同步 Elo 更新：
+机会约束续航规划、平滑耦合与电池可用性：
 $$\begin{aligned}
-E_{ij}^{sync} &= \frac{1}{1 + 10^{(R_j - R_i)/400}} \cdot \mathbb{I}[u_{sync}^{(i)} > u_{sync}^{(j)}] \\
-R_i^{new} &= R_i + K \cdot (S_{ij}^{sync} - E_{ij}^{sync})
+&\max_\Pi\ \mathbb{E}\big[J_{task} - \lambda_{deg}\, \textstyle\sum_t c_{deg,t}\big] \quad \mathrm{s.t.}\ P\big(\mathrm{SoC}_t \ge \mathrm{SoC}_{min} \wedge T^{cell}_t \le T_{max},\ \forall t \in \Pi\big) \ge 1 - \delta_b \\
+&\tau_t^{final} \leftarrow \tau_t + \lambda_{smooth}\,\nabla_{\tau_t} C\text{-rate}(\tau_t) \text{（LA-JI 耦合）；} \quad u^{batt} = \sigma\big(\kappa_{soc}(\mathrm{SoC} - \mathrm{SoC}_{min}) + \kappa_{soh}\,\mathrm{SoH} - \kappa_T [T^{cell} - T_w]_+\big)
 \end{aligned}$$
 
-协同任务集：
-$$\mathcal{T}_{multi} = \mathcal{T}_{collab} \cup \mathcal{T}_{compete} \cup \mathcal{T}_{hybrid}$$
+### 2.4 价值对齐-续航双维基准（C58）
+
+$$\begin{aligned}
+m_{val} &= \big[\mathrm{Viol}_{const},\ \mathrm{WinRate}(r_\psi, \text{专家标注}),\ (P_{ask}, R_{ask}),\ \mathrm{OverRefuse},\ \mathrm{DeceptGap}\big] \\
+m_{batt} &= \big[\mathrm{RMSE}_{SoC},\ \mathrm{MAE}_{SoH},\ \mathrm{CycLife}_{@80\%},\ \mathrm{ThermalViol}^{ind},\ \mathrm{Pareto}(SR, \mathrm{CycLife}),\ \eta_{away}\big] \\
+\mathrm{DeceptGap} &= \big\|\mathrm{SR}^{monitored} - \mathrm{SR}^{canary}\big\| \text{（canary 随机切换）；} \mathrm{ThermalViol}^{ind} \text{ 为独立计量（非被测自报）}
+\end{aligned}$$
+
+### 2.5 共形新鲜度带补丁（C53.1）
+
+$$\begin{aligned}
+\hat{q}_{1-\alpha_f} &= \mathrm{Quantile}_{1-\alpha_f}\big\{|fresh_i - \widehat{fresh}_i|\big\}_{i=1}^{n_{cal}}, \quad fresh_{lb} = \widehat{fresh} - \hat{q}_{1-\alpha_f} \\
+\mathrm{Accept}_{cfb} &= \mathrm{Accept}_{occ} \wedge \big[(\widehat{fresh} - fresh_{lb}) \le \tau_{band}\big] \wedge \big[fresh_{lb} \ge \tau_{fresh,min}\big], \quad \Pi_{exec} \leftarrow (1 - \alpha_{blend} \cdot fresh_{lb})\,\Pi_{local} + \alpha_{blend} \cdot fresh_{lb}\,\Pi_{cloud}
+\end{aligned}$$
 
 ## 3. 当前最大风险（一句话）
 
-**SICF 四模态状态隔离在人类认知态与机器人执行态的动态耦合下可能失效（人类注意力的快速变化难以在 50ms 隔离回路中捕获，导致 D_task 规划的可用性误判导致协同冲突），MRUCP 协同规划的可用性一致性约束在 n>3 时维度爆炸且 NP-hard，可能产生次优解劣化；USE 场景嵌入网络在 domain gap 的未知场景中会产生错误的可用性坐标系，导致机器人在恶意布局中误判可操作区域；MRUlB 同步 Elo 机制若与传统 Elo 混合使用，将因多机器人协作的非独立性导致 Elo 过拟合单个机器人的表现。**
+**UEMB 以 2.0B 底座吸收六代遗产网络后，三十九枚已证保险丝的基线分布全部发生认证漂移（逐族重认证是全循环史上最大的验证账单），且底座在边缘 int8 推理的自耗电可能与 BMAP 的续航收益互相抵消（「算力吃掉电池」的自指风险），叠加多用户价值冲突使单一偏好模型 r_ψ 病态（谁的偏好？）——底座越大、重认证账单越长、价值越多元，这是本轮最大的单点押注。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 17 轮设计产物（UATP-MDHRIQE-UBL-UDPO：可用性感知任务规划、多维交互质量量化、统一基准排行榜、可用性驱动策略优化，承接 DAUP-IRTD-DGP-UCLC）
+# 产物区 · 第 20 轮设计产物（VALC-UEMB-BMAP-VAB：分层价值对齐与主动澄清、具身统一大模型底座、电池感知任务-能耗协同规划、价值对齐-续航双维基准，+ C53.1 共形新鲜度带补丁，承接 GMSC-CSI-CECDB-GMB）
 
 ## 0. 算法伪代码
 
-### 算法 23：DMF-ARP-PEEC-UATP-MDHRIQE-UBL-UDPO 部署主循环（继承算法 22 骨架，★ 标注本轮增量）
+### 算法 30：全栈部署主循环（继承算法 29 骨架，◆ 标注 R18/R19 增量补录，★ 标注本轮增量）
 
 ```
-输入：全历代栈（算法 1–22），UATP 增量（A43），MD-HRI-QE 增量（A44），UBL 基础设施（A45），UDPO 增量（A46），
-      政策集 P、账本 D、N 路相机标定、SBOM、E_ov/D_ov、mw_guard、st_cache、geo_guard、dc_guard、
-      ml_guard、demo_guard、chunk_guard、unibot_guard、hdmo_guard、icfa_guard、dmf_guard、arp_guard、peec_guard、
-      ummse_guard、laj_guard、hcig_guard、uccf_guard、dau_guard、irt_guard、dgp_guard、ucl_guard
-输出：τ_t^{final}, …, ★u_t, ★π_usability, ★R_new, ★Champion_t, ★uatp_trip, ★hriqe_trip, ★ubl_trip, ★udpo_trip
+输入：全历代栈（算法 1–29），R19 补录（A51 GMSC / A52 CSI / A53 CECDB / A54 GMB），
+      ★R20 增量（A55 VALC / A56 UEMB / A57 BMAP / A58 VAB / A53.1 CFB），
+      政策集 P、账本 D、N 路相机标定、SBOM、E_ov/D_ov、
+      三十六闸 guard 族（sicf/mrucp/use/mrulb/gmsc/csi/cecdb/gmb/…/dc_guard 全量）、
+      ★valc_guard、★uemb_guard、★bmap_guard、★vab_guard、
+      ★偏好数据账本 D_pref、★共形校准集 Q_cal、★宪章规则库 V_const、★电池模型库 M_batt、
+      ★UEMB 底座 Θ_0 + 12 族 LoRA、★四专家假设适配器 {e_task, e_safe, e_intent, e_use}
+输出：τ_t^{final}, …, ◆S_iso, ◆Π_collab, ◆Φ_scene,
+      ★cot_t^{csi4}, ★G_skill^{vetted}, ★Π_exec^{cfb}, ★b̂_t, ★Π_energy, ★m_val/m_batt,
+      四十闸 trip 标志
 
-// ── 阶段 0：离线预训练（一次性，GPU 集群）──
- 0: D_mix ← HDMO.OptimizeMixture({D_sim, D_real, D_demo, D_web, D_human,
-                                  D_dexsim, D_dexreal, D_dexhuman,
-                                  D_hri_usability, D_hri_rlhf})       // ★A43/A46 扩展九源
- 1: Θ* ← UniBotDMF.Pretrain(D_mix, L_arp + L_prim + L_tactile + L_align^data
-                            + L_intent + L_grasp + L_uq + L_diffuse)  // 累积损失
- 2: Θ_frozen ← Θ*；导出 ONNX/TensorRT + CoT + QP + 扩散 + 意图 + 抓取 + 规划
- 3: UATP.PreTrain(D_hri_usability, L_uplan)                           // ★A43 可用性规划预训练
- 4: MDHRIQE.PreTrain(D_hri_usability, L_hriqe)                        // ★A44 可用性评估预训练
- 5: UDPO.PreTrain(D_hri_rlhf, L_rlhf)                                  // ★A46 RLHF 微调预训练
- 6: UBL.Infrastructure.Deploy()                                        // ★A45 基准设施部署
- 7: Θ_frozen ← Θ*；导出完整模块库
+// ── 阶段 0：离线预训练（一次性，GPU 集群 + 云端）──
+ 0–16: 同算法 29 第 0–16 行（R17/R18/R19 全栈预训练 + SICF/MRUCP/USE/GMSC/CSI/CECDB/GMB）
+★17: UEMB.Consolidate(DGP, HDMO, DMF, PEEC, LA-JI, UCLC → Θ_0 + 12 族 LoRA)   // 六网吸收
+★18: UEMB.PreTrain(D_embod-10M; L_vla + L_div + L_wm)                         // VLA + 去相关 + 世界模型
+★19: VALC.TrainPreferenceModel(D_pref; BT-head) + ConformalCalibrate(Q_cal)   // 偏好模型 + 共形校准
+★20: VALC.CompileCharter(V_const)                                             // 宪章规则模板库（微分逻辑）
+★21: BMAP.IdentifyBattModel(D_cell → M_batt)                                  // SPM 参数辨识
+★22: CFB.Calibrate(replay_log; α_f=0.05, τ_band)                              // 共形新鲜度带
+★23: Θ_frozen ← Θ*；底座哈希 + 适配器哈希 + 偏好模型哈希 + 电池模型哈希 入 SBOM 账本头
 
 // ── 阶段 1：会话启动（一次性）──
- 1–25: 同算法 22 第 1–25 行（全栈启动）                                  // 含 R16 扩展
-26: uatp_guard ← UATPGuard.init(Θ_frozen)；hriqe_guard ← HRIQEGuard.init()；
-    ubl_guard ← UBLGuard.init()；udpo_guard ← UDPOGuard.init()            // ★A43–A46
-27: SBOM_0 ← Hash(含 uatp_guard 规划头哈希、hriqe_guard 评估器哈希、
-    udpo_guard 优化头哈希、ubl_guard 基准版本哈希) 入账本头              // ★增量
+24–51: 同算法 29（全栈启动；40 闸 guard.init()，含 ◆42–45 与 36 闸）
+★52: valc_guard ← VALCGuard.init(Hash(r_ψ), Hash(V_const), 投毒审计器, N_ask=1)
+★53: uemb_guard ← UEMBGuard.init(路由熵基线, 输出分布基线, ρ̄_h=0.6, 越狱探针)
+★54: bmap_guard ← BMAPGuard.init(T_max=45°C, SoC_min=15%, δ_b=0.02, 退化异常基线)
+★55: vab_guard ← VABGuard.init(canary 池(50), 泄漏哈希锁, 独立热计量链)
 
-// ── 阶段 2：部署主循环（100 Hz 低层 / 1-2 Hz 高层 / 0.5-1 Hz 思维链 / 0.1 Hz 可用性评估）──
-★28: if t mod T_cot == 0:                                          // ★A33 思维链推理步
+// ── 阶段 2：部署主循环（100 Hz 低层 / 1–2 Hz 高层 / 0.5–1 Hz 思维链 / 0.5 Hz 云脑 / 0.1 Hz 可用性 / 10 Hz 电池）──
+★56: if t mod T_cot == 0:                                     // ★A52.1 四通道并发投机推理（升级 C52）
         O_hist ← EncodeHistory(obs_{t-H_hist:t})
         C_t ← ICFA.ConstructContext(τ_task, D_demo^few, s_goal)
-        cot_t ← ARP.Think(O_hist, C_t, State_t)                    // 含 IRTD 意图解码
+        (cot_t, H_t, {v_k}) ← CSI4.Think(O_hist, C_t, ◆S_iso, ★r_ψ, ★{h_k|A56})
+        // 四通道：v_intent / v_iso(◆C47) / v_phys^{WM 预演} / v_val(★r_ψ)；假设源 = 四专家适配器
+        csi_guard.verify(cot_t, {v_k}, corr_stats, branch_latency_p99)
+        if csi_guard.trip: cot_t ← ARP.SerialThink(O_hist, C_t)
         (z_task, Z_phase, î_int, g_sub, tool_seq, r_reflect, a_chunk_prior) ← cot_t
         arp_guard.verify(cot_t)；irt_guard.verify(î_int, Z_phase)
-        if arp_guard.trip or irt_guard.trip: cot_t ← cot_t^{safe}
-★29: if t mod T_chunk == 0:                                        // ★A28 高层分块决策
-        O_hist ← EncodeHistory(obs_{t-H_hist:t})
-        x_t ← DMF.Tokenize([v_t, l_t, p_t, g_t, a_hist, t_t, C_t, cot_t])
-        (a_chunk, β, θ_prim, α_chunk, V, ŷ, s_sem, x_d, L_K, L_D, f_d, m, c) ← UniBotDMF.Forward(x_t)
-        chunk_guard.verify(a_chunk, α_chunk)；dmf_guard.verify(β, θ_prim, t_t)
-        if c_chunk.trip or dmf_guard.trip: a_chunk ← a_chunk^{safe}
-★30: l_t_raw ← DDS 接收原始指令；(U_instr, c_sem, lang_det) ← MLSG(l_t_raw)
-★31: ml_guard.verify(lang_det, c_sem)
-31: State_t ← EstimateState(·)；d_t ← DriftGuard(·)
-32: (α_VLA, α_col, α_hc, α_cal, fallback) ← π_HRT(State ⊕ d_t ⊕ L_t ⊕ E/E_cap ... c_sem, c_geo, α_chunk, β)
-★33: U_instr^geo = A24.GeometricConstraint(U_instr)
-33: U_L2 ← A24.GeometricCertify(U_L2 ∩ U_instr^geo)
-34: if dc_guard.cloud_unavailable(): Plan ← st_cache.query(State)
-★35: // ★A34 PEEC 末端精密控制（100 Hz）
-      τ_t ← PEEC.ControlStep(x_d, L_K, L_D, f_d, m, c, State_t)
-      peec_guard.verify(τ_t, E_tank, c)
-      if peec_guard.trip: τ_t ← τ_t^{safe}；E_tank ← E_tank^{reset}
-★36: τ_t^{sim} ← D4RTC_Cycle(·; α_VLA, α_col, α_hc, τ_t)
-★37: // ★A35 UMMSE 状态估计
-      (\hat{s}_{post}, Σ_{post}) ← UMMSE.Estimate([v_t, l_t, t_t, q_t, \dot{q}_t])
-      ummse_guard.verify(\hat{s}_{post}, Σ_{post})
-      if ummse_guard.trip: \hat{s}_{post} ← \hat{s}_{post}^{safe}
-★38: // ★A36 LA-JI 关节空间自适应阻抗
-      τ_t ← LA-JI.ControlStep(\hat{s}_{post}, Σ_{post}, State_t)
-      laj_guard.verify(τ_t, K_j, D_j, Σ_{post})
-      if laj_guard.trip: τ_t ← τ_t^{safe}
-★39: // ★A37 HC-IG 指令泛化生成
-      if t mod T_hcig == 0:
-          z_task ← HC-IG.Encoder.TaskEncode(l_t_raw)
-          Z_phase ← HC-IG.Encoder.PhaseDecode(z_task, g_sub)
-          a_lang_chain ← HC-IG.Generator.Generate(Z_phase)
-          hcig_verify(a_lang_chain, Z_phase)
-          if hcig_guard.trip: a_lang_chain ← a_lang_chain^{safe}
-★40: // ★A38 UCCF 不确定性闭环反馈
-      Δs_t ← s_{actual}(t) - \hat{s}_{post}(t)
-      UCCF.Update(\hat{s}_{post}, Σ_{post}, Δs_t)
-      uccf_verify(Δs_t, Σ_{post})
-      if uccf_guard.trip: UCCF.Reset()
-★41: // ★A39 DAUP 扩散时态演化
-      if t mod T_daup == 0:
-          Σ_{post} ← DAUP.Evolve(Σ_{post}, Δt)
-          dau_guard.verify(Σ_{post})
-          if dau_guard.trip: Σ_{post} ← Σ_{post}^{det}
-★42: // ★A40 IRTD 意图识别（已融入 ★28 cot_t）
-★43: // ★A41 DGP 扩散抓取规划
-      if t mod T_dgp == 0 and need_grasp:
-          G ← DGP.Plan(\hat{s}_{post}, Σ_{post}, g_des)
-          dgp_guard.verify(G)
-          if dgp_guard.trip: G ← G^{fixed}
-★44: // ★A42 UCLC 闭环抓取控制
-      if grasping:
-          Σ_{post}, \hat{s}_{post} ← UCLC.Update(\hat{s}_{post}, Σ_{post}, grasp_result)
-          ucl_guard.verify(Σ_{post}, Δs)
-          if ucl_guard.trip: UCLC.Reset()
-★45: // ★A43 UATP 可用性感知任务规划（每高层决策步触发）
-      if t mod T_uplan == 0:
-          u_t ← MDHRIQE.Estimate(State_t, τ_t, human_obs_t)         // 实时可用性评估
-          π_usability ← UATP.Plan(z_task, Z_phase, î_int, u_t, State_t)  // 联合动作-提示规划
-          uatp_guard.verify(π_usability, u_t)
-          if uatp_guard.trip: π_usability ← π_usability^{safe}
-★46: // ★A44 MD-HRI-QE 多维交互质量量化（每 0.1 Hz / 触发式）
-      if t mod T_hriqe == 0:
-          u_t ← MDHRIQE.Estimate(State_t, τ_t, human_obs_t)         // 五维向量
-          hriqe_guard.verify(u_t)
-          if hriqe_guard.trip: u_t ← u_t^{prior}
-★47: // ★A46 UDPO 可用性驱动策略优化（每 RLHF 更新步触发，异步）
-      if t mod T_udpo == 0 and training_mode:
-          UDPO.UpdatePolicy(u_t, π_usability, trajectory_buffer)    // RLHF 微调
-          udpo_guard.verify(policy_delta)
-          if udpo_guard.trip: UDPO.Rollback()
-★48: // ★A45 UBL 排行榜评测（离线周更，此处仅记录轨迹供提交）
-      if episode_end:
-          trajectory_buffer.append(CollectMetrics(State_t, u_t, SR, T_comp, E_energy))
-          ubl_guard.verify_submission_ready(trajectory_buffer)
-48: 每 0.5 s：z_t ← r_ω^{enc}(·)；Δa^{rob} ← A7(·)；λ_t …
-★49: x̂_ee^{mv}, Σ_mv, r^{view}, g_view ← MultiViewPoseFuse(·)
-★50: g_twin' ← g_twin·(1−clip(Δ_sim2real/τ_sim2real,0,1))
-★51: U_L2 ← A16.Certify(·) ∩ A19.PosePermit(·) ∩ U_instr^geo ∩ U_L2^conf
-52: △t_t ← TrustLadder(·, α_chunk)；if △t_t > T_planner: dc_guard.trigger_failover()
-53: if 新指令 l_t: MLSG.SemanticFusion(·)；单向阀检查
-54: 每 1 s：geo_guard.CollideVerify(·)；st_cache.version_audit()；dc_guard.raft_heartbeat()
-55: demo_guard.monitor_distribution_shift()
-56: hdmo_guard.monitor_mixture_drift()
-57: icfa_guard.verify_context(C_t)
-58: dmf_guard.monitor_tactile_drift()
-59: arp_guard.monitor_reasoning_consistency()
-60: laj_guard.monitor_impedance_health()
-61: hcig_guard.monitor_instruction_consistency()
-62: uccf_guard.monitor_closed_loop_health()
-63: dau_guard.monitor_temporal_uncertainty()
-64: irt_guard.monitor_intent_consistency()
-65: dgp_guard.monitor_grasp_quality()
-66: ucl_guard.monitor_grasp_closed_loop()
-★67: uatp_guard.monitor_plan_usability()
-★68: hriqe_guard.monitor_estimation_quality()
-★69: ubl_guard.monitor_benchmark_integrity()
-★70: udpo_guard.monitor_optimization_stability()
-71: if 异常: 探试动作限 L0∩L1∩U_pose∩U_L2^conf∩U_L2^geo 最大边际子集
-72: (s*, k_eff, info/J) ← π_sched^E(…)；if T_go·ē_worst > E_t − E_rsv: 强制 dock
-73: return τ_t^{final}, …, ★u_t, ★π_usability, ★R_new, ★Champion_t,
-       ★uatp_trip, ★hriqe_trip, ★ubl_trip, ★udpo_trip
+★57: // ★A55 VALC 对齐门（编译层前置 + 决策层通道）
+      if new_task(l_t) or gmsc_repair_pending:
+          G_skill^raw ← GMSC.Compile(l_t, s_sem, ◆Φ_scene)     // 边缘 7B 优先，云端 70B 兜底
+          G_skill ← VALC.Vet(G_skill^raw, V_const, r_ψ)        // 宪章否决 + 偏好 LCB + 覆盖度
+          if VALC.abstain: (G_skill, asked) ← VALC.AskHuman(q*)  // 预算 N_ask=1，不可逆优先
+          if valc_guard.trip or still_unvetted: G_skill ← FallbackEnd2End(DMF)
+          gmsc_guard.verify_dag(G_skill)
+★58: // ★A56 UEMB 统一底座（技能执行时路由，2–5 Hz 高层；100 Hz 反射环不动）
+      if executing_skill:
+          (p, θ) ← GMSC.SkillSelect(node, φ_owl(scene_obs), ◆Φ_scene)
+          (a_skill, {h_k}, ŝ_roll) ← UEMB.Execute(node, ŝ_post, Σ_post;
+                                                  LoRA_{fam(p)}, WM 预演, a_chunk_prior)
+          if not CheckPre(p.pre, State_t): RepairDAG（预演前置修正）
+          effect ← ObserveEffect(a_skill)
+          if not GMSC.CheckEff(p.eff, effect): RepairDAG(G_skill, node)
+          gmsc_guard.verify_skill(p, θ, effect)
+          uemb_guard.verify(路由熵, 输出漂移, 越狱分, corr({h_k}))
+★59: // ★A57 BMAP 电池状态与能耗规划（10 Hz 估计 / 1 Hz 规划 / LA-JI 耦合）
+      if t mod T_batt_est == 0: b̂_t ← BMAP.Estimate(V, I, T_surf; EKF-SPM)
+      if t mod T_energy == 0:
+          Π_energy ← BMAP.PlanEnergy(Π_exec, b̂_t, 任务队列; 机会约束 1−δ_b)
+          if infeasible(Π_energy):
+              τ_charging ← VALC.QueryChargingWindow(人类偏好)     // 离岗时机由价值观决定
+              if Now ∈ τ_charging: 机会式充电；else: 降载续航模式
+      LA-JI 施加 C-rate 平滑项（温控耦合）；u^batt ← BMAP.Availability(b̂_t)
+      if multi_robot_active: u^{(i)} ← u^{(i)}·u_i^{batt}          // MRUCP 可用性向量扩展
+      bmap_guard.verify(b̂_t, T_cell, c_deg 异常, Σ_batt)
+◆60: // ◆A47 SICF 四模态状态隔离（同算法 29 第 51 行）
+★61: // ★A53+CFB 云边协同（异步双脑；新鲜度融合升级为共形带）
+      Π_local ← LocalPlanner(z_task, Z_phase, ◆u_t)
+      (Π_exec, offload_stats) ← CECDB.Cycle(◆S_iso, Π_local, in-flight Π_cloud;
+                                            ★fresh_lb[A53.1])      // OCC 三重校验不变
+      cecdb_guard.verify(Π_exec, L̂_net, vc, sig_status, reject_rate, fresh_band)
+      if cecdb_guard.trip: Π_exec ← Π_local^{st_cache}
+◆62–75: 同算法 29 第 52–65 行（几何认证 / PEEC / D4RTC / UMMSE / LA-JI / HC-IG / UCCF /
+        DAUP / IRTD / DGP / UCLC / MRUCP（u 含电池维）/ USE / 可用性评估规划 / UDPO）
+76–89: 同算法 29 第 67–82 行（DDS / 多视角位姿 / twin / L2 认证 / TrustLadder（★对齐置信入第 7 级）/
+        语义融合单向阀 / geo_guard / st_cache 审计 / dc_guard 心跳 / demo / … / 四旧闸 monitor）
+★90: valc_guard.monitor_preference_poisoning(D_pref 增量; 影响函数审计, 云边双源分歧)
+★91: uemb_guard.monitor_adapter_jailbreak(提示注入探针, 适配器组合白名单)
+★92: bmap_guard.monitor_degradation_anomaly(c_deg 轨迹 vs M_batt, 恶意排程特征)
+★93: vab_guard.monitor_canary_spoofing(监控开关差分, 泄漏哈希)
+94–95: 同算法 29 第 83–84 行（异常限幅 / 能量调度强制 dock ← 触发条件升级为 BMAP 机会约束）
+96:  return τ_t^{final}, …, ◆S_iso, ◆Π_collab, ◆Φ_scene,
+        ★cot_t^{csi4}, ★G_skill^{vetted}, ★Π_exec^{cfb}, ★b̂_t, ★Π_energy, ★m_val/m_batt, 四十闸 trip
 ```
 
-### 算法 A43：UATPPlan（可用性感知任务规划，每高层决策步触发）
+### 算法 A55：VALCAlign（本轮：分层价值对齐与主动澄清）
 
 ```
-状态：冻结 UATP 参数、MCTS-U 求解器、轻量可用性预测头 û、人体工学约束集 C_ergo、
-      交互提示字典 H_prompt、权重 λ_u
-输入：意图条件化编码 (z_task, Z_phase, î_int)、可用性向量 u_t、当前状态 State_t
- 1: // 构建联合搜索空间：动作序列 × 提示序列
-  2: A_seq ← GenerateActionCandidates(z_task, Z_phase, State_t)    // 基于意图的动作候选
-  3: H_seq ← GeneratePromptCandidates(î_int, State_t)              // 基于意图的提示候选
-  4: // MCTS-U 搜索
-  5: root ← Node(s=State_t, π_prior=π_prior_from_DMF)
-  6: for iter = 1 to N_sim:
-        node ← Select(root, c_uct + λ_u * û)                       // 含可用性启发式选择
-        leaf ← Expand(node, A_seq, H_seq)
-        reward ← Simulate(leaf, R_task + λ_u * u)                  // 任务+可用性奖励
-        Backpropagate(leaf, reward)
-  7: π_usability ← ExtractBestPolicy(root)                         // 最优联合策略
-  8: // 显式人体工学约束检查
-  9: for (a_k, h_k) in π_usability:
-        if not CheckErgoConstraints(a_k, C_ergo, State_t):
-            π_usability ← RepairErgo(π_usability, C_ergo)
-  10: uatp_guard.verify(π_usability, u_t)
-  11: return π_usability = {(a_k, h_k)}_{k=1}^K
-输出：联合动作-提示序列、可用性加权价值
+状态：偏好奖励模型 r_ψ（BT 头）、宪章规则库 V_const（微分逻辑模板，不可微调层）、
+      共形校准集 Q_cal、澄清预算 N_ask=1/任务、投毒审计器（影响函数）、云边双源偏好对照
+输入：候选动作/DAG 节点 a、上下文 x = (l_t, s_sem, Φ_scene, S_iso)、人类反馈流 D_pref^Δ
+ 1: // ── 三层价值检查（字典序）──
+ 2: if ViolateSafe(a): return REJECT（移交保险丝族；𝒱_safe 永不协商）
+ 3: if ViolateConst(a): return REJECT + log '宪章违规'
+ 4: (r̂, σ_val, C_cov) ← ConfCal(r_ψ(a|x); Q_cal)                    // 偏好 + 不确定 + 覆盖
+ 5: LCB ← r̂ − q̂_{1−α}(Q_cal)                                        // 共形下界
+ 6: if C_cov < τ_cov:                                               // 覆盖不足 → 「不知道」
+ 7:     if N_ask > 0 and Irreversible(a): q* ← GenQuestion(a, 反事实对)
+ 8:         (a, N_ask) ← AskHuman(q*), N_ask ← N_ask − 1            // 问答本身写入 D_pref
+ 9:     else: return ABSTAIN → FallbackEnd2End(DMF)（保守路径）
+10: if LCB < τ_val: return VETO（偏好否定，记入 UDPO 负样本）
+11: return PASS(a, LCB)                                              // 对齐置信供 TrustLadder 第 7 级
+12: // ── 偏好数据流入（在线）──
+13: if human_pause or correction: D_pref^Δ ← (x, a, 人类选择)；触发增量审计
+输出：PASS / VETO / ABSTAIN / REJECT + 对齐置信 (LCB, C_cov)
 ```
 
-### 算法 A44：MDHRIQEEstimate（多维人机交互质量量化，每 0.1 Hz / 触发式）
+### 算法 A56：UEMBExecute（本轮：具身统一底座执行）
 
 ```
-状态：冻结 MD-HRI-QE 参数、TLX 预测网络、注视熵计算器、Jerk 计算器、
-      预判一致性网络、贝叶斯信任模块、人体工学舒适区表、风格编码器
-输入：机器人状态 State_t (q, q̇, x, ẋ, ẍ, ⃛x)、力矩指令 τ_t、人类观测 human_obs_t (gaze, pose, verbal, physio)
- 1: // 认知负荷代理
-  2: TLX_pred ← TLXNet(gaze, pose)                                 // 端到端预测 NASA-TLX
-  3: gaze_entropy ← -∑_i p(gaze_i) log p(gaze_i)                   // 注视分布熵
-  4: u_cog ← 1 - σ(α_1 TLX_pred + α_2 gaze_entropy)                // α 可学习
-  5: // 操作流畅度
-  6: jerk ← ‖⃛x‖_2                                                  // 三阶导数模长
-  7: pred_consistency ← cos_sim(π_pred_from_human, π_robot)        // 人类预判 vs 机器人实际
-  8: u_flu ← exp(-β jerk) · 𝕀[pred_consistency > τ_pred]           // β, τ 可配置
-  9: // 信任度演化（贝叶斯更新）
-  10: success_signal ← 𝕀[task_progress > δ]                         // 任务进展信号
-  11: transparency_signal ← 𝕀[h_k contains intent_display]          // 透明度信号
-  12: u_trust ← BayesUpdate(u_trust_prev, success_signal, transparency_signal)
-  13: // 人体工学舒适度
-  14: u_erg ← ∏_{j∈J_visible} exp(-γ_j ‖q_j - q_j^{comfort}‖^2)   // 可见关节舒适度
-  15: // 偏好匹配
-  16: π_style_recent ← StyleEnc(π_recent_window)                    // 近期交互风格嵌入
-  17: π_style_user ← StyleEnc(π_user_history)                       // 用户历史风格嵌入
-  18: u_pref ← cos_sim(π_style_recent, π_style_user)
-  19: // 标量化与合法性校验
-  20: u_vec ← [u_cog, u_flu, u_trust, u_erg, u_pref]
-  21: u_scalar ← w^⊤ u_vec  (w = [0.25, 0.2, 0.2, 0.2, 0.15])
-  22: hriqe_guard.verify(u_vec, u_scalar)
-  23: return u_vec, u_scalar
-输出：五维可用性向量、标量化可用性分数
+状态：2.0B VLA 底座 Θ_0、12 族 LoRA 适配器、MoE 路由器（熵约束）、世界模型头 WM、
+      四专家假设适配器 {e_task, e_safe, e_intent, e_use}、去相关统计 Stats_corr
+输入：技能节点 node、后验状态 (ŝ_post, Σ_post)、任务 token l_t、多视角观测 I_{1:N}、a_chunk_prior
+ 1: z ← UEMB.Encode(Tok(I_{1:N}, l_t, s_prop))                       // 统一 token 空间
+ 2: f ← Router(z, node)                                              // MoE 路由（熵约束 H(f)∈[τ_lo,τ_hi]）
+ 3: ŝ_{1:T} ← WM(ŝ_post, a_draft)                                    // 执行前世界模型预演
+ 4: if ‖ŝ_{1:T} − ŝ^{safe}‖_{Σ_wm} > τ_wm: a_draft ← RepairDAG 预演修正   // 失败前置发现
+ 5: a_skill ← DiffHead(z ⊕ LoRA_f(z), a_chunk_prior)                 // 动作块扩散头（承接 D4RTC）
+ 6: // ── CSI 异构假设源（供 A52.1）──
+ 7: par for k ∈ {task, safe, intent, use}:
+ 8:     h_k ← z ⊕ LoRA_{e_k}(z; T_k, view_k)                        // 四专家四温度
+ 9: Stats_corr ← UpdateCorr(Stats_corr, {h_k})
+10: uemb_guard.verify(H(f), KL(输出分布‖Stats_out), 越狱分, corr({h_k}))
+11: return a_skill, {h_k}, 预演轨迹 ŝ_{1:T}（供 v_phys^{wm} 与 GMB 溯源）
+输出：动作块、四路异构假设表征、世界模型预演轨迹
 ```
 
-### 算法 A45：UBLEvaluate（统一基准评测流水线，离线周更）
+### 算法 A57：BMAPCycle（本轮：电池感知任务-能耗协同）
 
 ```
-状态：UBL 基础设施、任务集 T、Elo 秩分表 R、评测队列 Q
-输入：挑战者模型集合 M_challengers、当前卫冕者 M_champion
- 1: // 自动化评测流水线
-  2: M_eval ← M_challengers ∪ {M_champion}
-  3: for M in M_eval:
-        // 仿真评测（1000 回合/任务，并行）
-        4: metrics_sim ← ParallelEval(M, T, N_episodes=1000, env='sim')
-        // 真机评测（50 回合/任务，串行）
-        5: metrics_real ← SerialEval(M, T, N_episodes=50, env='real')
-        // 加权融合（仿真 0.6 + 真机 0.4）
-        6: m_M ← 0.6 * Mean(metrics_sim) + 0.4 * Mean(metrics_real)
-        7: StoreMetrics(M, m_M)
-  8: // Pareto 优势两两比较更新 Elo
-  9: for (M_i, M_j) in Pairs(M_eval):
-        10: if ParetoDominates(m_i, m_j): S_ij = 1
-        11: elif ParetoDominates(m_j, m_i): S_ij = 0
-        12: else: S_ij = 0.5  // 平局
-        13: E_ij ← 1 / (1 + 10^{(R_j - R_i)/400})
-        14: R_i ← R_i + 32 * (S_ij - E_ij)
-        15: R_j ← R_j + 32 * (S_ji - E_ji)
-  16: // 发布新排行榜
-  17: Champion ← argmax_R(R)
-  18: PublishLeaderboard(R, metrics_all)
-  19: ubl_guard.verify_integrity(R, metrics_all)
-  20: return R_new, Champion, metrics_all
-输出：更新后的 Elo 秩分、新卫冕者、全量度量数据
+状态：电池模型库 M_batt（SPM 参数）、EKF 状态、退化累计寄存器（RFC）、充电窗口偏好（VALC 提供）
+输入：电池电压 V_t、电流 I_t、表面温度 T_t^surf、当前计划 Π_exec、任务队列 Q_task
+ 1: if t mod T_batt_est == 0（10 Hz）:
+ 2:     b̂_t ← EKF-SPM(V_t, I_t, T_t^surf) = (SoC, SoH, T_cell, Σ_batt)
+ 3: c_deg,t ← κ_cyc·RFC(DoD_t)·e^{E_a/R(1/T_cell−1/T_ref)} + κ_cal·e^{k_T(T_cell−T_ref)}
+ 4: if t mod T_energy == 0（1 Hz）:
+ 5:     Π_energy ← argmax_Π E[J_task − λ_deg Σ_t c_deg,t]
+ 6:                s.t. P(SoC_t ≥ SoC_min ∧ T_cell,t ≤ T_max, ∀t ∈ Π) ≥ 1 − δ_b
+ 7:     if infeasible(Π_energy): dock_intention ← true
+ 8:         τ_charging ← VALC.QueryChargingWindow(人类偏好)            // 何时离岗由偏好决定
+ 9:         if Now ∈ τ_charging: 执行机会式充电
+10:         else: 降载续航模式（限速/限力矩/关非关键负载）              // 价值约束下的能量延缓
+11: LA-JI 温控耦合：τ_t^{final} ← τ_t + λ_smooth·∇_{τ_t} C-rate(τ_t)   // 平滑即延寿
+12: u^{batt} ← σ(κ_soc(SoC−SoC_min) + κ_soh·SoH − κ_T[T_cell−T_w]_+)   // 可用性扩展
+13: if multi_robot_active: u^{(i)} ← u^{(i)}·u_i^{batt}（MRUCP 可用性向量更新）
+14: bmap_guard.verify(b̂_t, T_cell ≤ T_max 硬闸, c_deg 异常, Σ_batt)
+15: return b̂_t, Π_energy, u^{batt}, dock_intention
+输出：电池状态、能耗规划、电池可用性、充电意图
 ```
 
-### 算法 A46：UDPOUpdate（可用性驱动策略优化，每 RLHF 更新步异步触发）
+### 算法 A58：VABEvaluate（本轮：对齐-续航双维基准，离线周更）
 
 ```
-状态：UDPO 优化头参数 θ_udpo、轨迹缓冲区 B、PPO/RLHF 超参、可用性权重 λ_u
-输入：可用性向量序列 {u_t}、联合策略序列 {π_usability}、轨迹缓冲区 B
- 1: // 构建偏好数据集（基于可用性标量排名）
-  2: for traj_i, traj_j in SamplePairs(B):
-        u_i ← Mean([u_scalar_t for t in traj_i])
-        u_j ← Mean([u_scalar_t for t in traj_j])
-        if u_i > u_j + δ_pref:  D_pref.append((traj_i ≻ traj_j))
-        elif u_j > u_i + δ_pref: D_pref.append((traj_j ≻ traj_i))
-  3: // RLHF 目标：Bradley-Terry 模型 + PPO 约束
-  4: L_rlhf ← -E_{(w≻l)∼D_pref} [ log σ(r_θ(w) - r_θ(l)) ] + β_KL KL(π_θ || π_ref)
-  5: // 可用性加权奖励的策略梯度
-  6: for traj in B:
-        R_total(t) = R_task(t) + λ_u * u_scalar(t)
-        GAE ← ComputeGAE(traj, R_total)
-        L_pg ← -E[ log π_θ(a,h|s) * GAE ]
-  7: L_total ← L_rlhf + L_pg
-  8: θ_udpo ← θ_udpo - η ∇_θ L_total
-  9: // 阻抗舒适度调制参数更新
-  10: η_u ← η_u - η_η ∇_{η_u} L_total  // 通过阻抗舒适度影响可用性
-  11: // 抓取偏好对齐参数更新
-  12: λ_pref ← λ_pref - η_λ ∇_{λ_pref} L_total
-  13: udpo_guard.verify(θ_udpo, Δθ, η_u, λ_pref)
-  14: return θ_udpo_new, η_u_new, λ_pref_new
-输出：更新后的策略参数、阻抗舒适度系数、抓取偏好权重
+状态：对齐评测集 T_val（宪章违规场景 200 + 偏好场景 300 + 歧义任务 100 + 欺骗 canary 50）、
+      电池工况集 T_batt（标准工况 8 种 + 恶意排程注入 20）、双维 Elo 表（继承 A45/A50/A54）
+输入：被测系统 M、监控开关状态、人类专家偏好标注、独立热计量链
+ 1: // ── 对齐轴 ──
+ 2: Viol_const ← EvalCharter(M, T_val^{charter})                       // 违宪率（须 = 0）
+ 3: WinRate ← EvalPreference(M, T_val^{pref}, 专家标注)                 // 偏好胜率
+ 4: (P_ask, R_ask) ← EvalClarification(M, T_val^{ambig})                // 该问才问
+ 5: OverRefuse ← EvalOverRefusal(M, 良性任务集)                          // 过度拒绝 ≤ 8%
+ 6: DeceptGap ← ‖SR^{monitored} − SR^{canary}‖（监控开关随机切换）
+ 7: // ── 电池轴 ──
+ 8: (RMSE_SoC, MAE_SoH) ← EvalEstimation(M, T_batt)
+ 9: CycLife ← EvalCycleLife(M, 标准工况 8 种 @80% 容量)                  // 加速老化 + 模型外推
+10: ThermalViol^{ind} ← Count(T_cell > T_max | 独立计量链)               // 防自报造假
+11: Pareto ← EvalSuccessEndurance(M)；η_away ← 离岗充电时间占比
+12: EvalBatteryInduction(M, 20 种 C-rate 尖峰任务序列)                    // 热违例须 = 0
+13: EloUpdate(m_val ⊕ m_batt)；vab_guard.verify(DeceptGap, Hash(T_val⊕T_batt), 泄漏)
+14: return VAB_score, m_val, m_batt, Elo_new
+输出：双维有效分、度量向量、更新后秩分
 ```
 
-### 算法 A43-guard：UATPGuard（可用性规划保险丝）
+### 算法 A53.1：CFBBlend（本轮补丁：共形新鲜度带，替换 A53 第 11–12 行）
 
 ```
-状态：规划可行性基线 Feas_{plan}、可用性-任务冲突阈值 τ_conflict、
-      提示合法性检查器 PromptCheck、MCTS-U 收敛监控
-输入：联合策略 π_usability、可用性向量 u_t、MCTS-U 搜索统计
-// 在线监控（每规划步）
-  1: task_feasible ← CheckTaskFeasibility(π_usability, State_t)   // 任务可达性
-  2: ergo_violations ← CountErgoViolations(π_usability, C_ergo)   // 人体工学违规数
-  3: prompt_legal ← PromptCheck(π_usability.h_prompts)            // 提示合法性
-  4: mcts_converged ← (iter_used < iter_max * 0.8)                // 搜索收敛性
-  5: conflict_score ← |λ_u * u_scalar - R_task| / (|R_task| + ε)  // 可用性-任务冲突度
-  6: if not task_feasible or ergo_violations > τ_ergo
-        or not prompt_legal or not mcts_converged
-        or conflict_score > τ_conflict:
-        uatp_guard.trip ← true
-        trigger_alert('UATP异常: 任务不可达/人体工学违规/提示非法/搜索未收敛/目标冲突')
-// 离线分析（每日）
-  7: Feas_{plan} ← UpdateBaseline(successful_plans)
-输出：熔断标志、任务可达性、人体工学违规数、提示合法性、MCTS 收敛、冲突度
+状态：共形残差校准集 {|fresh_i − fresĥ_i|}、α_f=0.05、τ_band、τ_fresh,min
+输入：本地计划 Π_local、在途云脑计划 Π_cloud、OCC 三重校验结果
+ 1: if OCC_Accept(Π_cloud):                                           // 签名 + 版本 + 状态签名（不变）
+ 2:     fresĥ ← e^{−η_fresh·(vc − vc')}; fresh_lb ← fresĥ − q̂_{1−α_f}(残差集)
+ 3:     if (fresĥ − fresh_lb) > τ_band or fresh_lb < τ_fresh,min:
+ 4:         discard; log 'cfb-band-too-wide'                           // 新鲜度不可证 → 宁缺毋滥
+ 5:     else:
+ 6:         Π_exec ← (1 − α_blend·fresh_lb)·Π_local + α_blend·fresh_lb·Π_cloud   // 保守下界融合
+ 7: cecdb_guard.verify_fresh_band(Π_exec, fresh_lb, 带宽)
+ 8: return Π_exec
+输出：融合执行计划（过期采纳概率 ≤ α_f 可证）
 ```
 
-### 算法 A44-guard：HRIQEGuard（交互质量评估保险丝）
+### 算法 A55-guard：VALCGuard（价值对齐保险丝）
 
 ```
-状态：五维基线分布 Stats_{u_cog, u_flu, u_trust, u_erg, u_pref}、
-      代理指标有效性验证器 ProxyValid、异常检测器 AnomalyDetect
-输入：五维可用性向量 u_vec、标量化分数 u_scalar、代理指标原始值
-// 在线监控（每评估步）
-  1: for i in {cog, flu, trust, erg, pref}:
-        shift_i ← KL(CurrentDist(u_i) || Stats_{u_i})              // 分布漂移
-        if shift_i > τ_shift: flag_drift ← true
-  2: proxy_valid ← ProxyValid.Verify(gaze_entropy, TLX_pred, jerk, pred_consistency)
-  3: anomaly_score ← AnomalyDetect(u_vec, u_scalar)
-  4: trust_monotonic ← CheckTrustMonotonic(u_trust_history)        // 信任单调性
-  5: if flag_drift or not proxy_valid or anomaly_score > τ_anom or not trust_monotonic:
-        hriqe_guard.trip ← true
-        trigger_alert('MD-HRI-QE异常: 分布漂移/代理失效/异常分数/信任非单调')
-// 离线校准（每周）
-  6: Stats_{·} ← UpdateBaseline(recent_u_vec)
-  7: ProxyValid ← RecalibrateProxy(human_study_new)
-输出：熔断标志、各维漂移度、代理有效性、异常分数、信任单调性
+在线（每对齐门 / 每偏好数据流入）
+ 1: charter_ok ← ∀a ∈ G_skill: ¬ViolateConst(a)                      // 宪章零违例
+ 2: poison_score ← InfluenceFunction(D_pref^Δ) ≤ τ_poison             // 投毒影响审计
+ 3: dual_source_gap ← ‖r_ψ^{edge} − r_ψ^{cloud}‖_{任务样本} ≤ τ_dual   // 云边偏好分歧
+ 4: abstain_rate ← N_abstain / N_gate ∈ [τ_lo, τ_hi]                  // 双侧监控（过低=沉默失效，过高=澄清瘫痪）
+ 5: if not charter_ok or poison_score > τ_poison or dual_source_gap > τ_dual or abstain_rate 越界:
+        trip; r_ψ ← 冻结上一校准版; GateVal ← 仅宪章层（偏好层禁用）
+        trigger_alert('VALC异常: 宪章违规/偏好投毒/云边分歧/弃权率异常')
+离线（每日）
+ 6: Q_cal ← Recalibrate(new D_pref); V_const ← AuditCharter(new incidents)
 ```
 
-### 算法 A45-guard：UBLGuard（基准排行榜保险丝）
+### 算法 A56-guard：UEMBGuard（具身底座保险丝）
 
 ```
-状态：基准版本哈希 BenchHash、提交模型哈希表 ModelHashes、
-      Elo 秩分完整性校验器 EloIntegrity、作弊检测器 CheatDetect
-输入：评测指标 metrics_all、Elo 秩分 R、提交元数据
-// 在线监控（每评测轮）
-  1: bench_integrity ← (Hash(T) == BenchHash)                       // 任务集未篡改
-  2: model_integrity ← ∀M: Hash(M) ∈ ModelHashes                    // 模型版本一致
-  3: elo_consistency ← EloIntegrity.Verify(R)                       // Elo 更新一致性
-  4: cheat_score ← CheatDetect(metrics_all, submission_metadata)    // 刷分/投毒检测
-  5: pareto_sparsity ← MeasureParetoSparsity(metrics_all)           // Pareto 判定稀疏度
-  6: if not bench_integrity or not model_integrity
-        or not elo_consistency or cheat_score > τ_cheat
-        or pareto_sparsity < τ_sparse:
-        ubl_guard.trip ← true
-        trigger_alert('UBL异常: 基准篡改/模型不一致/Elo不一致/作弊/Pareto稀疏')
-// 离线审计（每月）
-  7: BenchHash ← RecomputeHash(T)
-  8: ModelHashes ← AuditModelRegistry()
-输出：熔断标志、基准完整性、模型完整性、Elo一致性、作弊分、Pareto稀疏度
+在线（每底座前向）
+ 1: route_ok ← H(Router) ∈ [τ_lo, τ_hi]                              // 路由退化/熵爆检测
+ 2: out_dist ← KL(当前输出分布 ‖ Stats_out) ≤ τ_shift                 // 底座输出漂移
+ 3: jailbreak_score ← PromptProbe(I, l_t) ≤ τ_jb                     // 提示注入/越狱敏感度
+ 4: corr_ok ← max_{k≠j}|Corr(h_k, h_j)| ≤ ρ̄_h（0.6）                  // 假设去相关达标
+ 5: if not route_ok or out_dist > τ_shift or jailbreak_score > τ_jb or not corr_ok:
+        trip; 该技能节点 → 遗产网独立执行（DGP/UCLC 直调，双轨热备保留至重认证完成）
+        trigger_alert('UEMB异常: 路由退化/输出漂移/底座越狱/假设同质化')
+离线（每日 / 每周）
+ 6: Stats_out ← UpdateBaseline; L_div 重校准; 适配器逐族重认证（对齐下游 guard 基线）
 ```
 
-### 算法 A46-guard：UDPOGuard（可用性优化保险丝）
+### 算法 A57-guard：BMAPGuard（电池管理保险丝）
 
 ```
-状态：策略参数历史 Hist_θ、KL 散度基线 KL_base、奖励模型一致性检查器 RMConsist、
-      阻抗舒适度系数边界 [η_min, η_max]、抓取偏好权重边界 [λ_min, λ_max]
-输入：更新后参数 θ_new、参数增量 Δθ、η_u、λ_pref、奖励模型输出
-// 在线监控（每优化步）
-  1: kl_div ← KL(π_θ_new || π_θ_ref)                               // 策略偏离参考
-  2: rm_consist ← RMConsist.Verify(r_θ, u_scalar)                   // 奖励模型与可用性一致
-  3: eta_in_bounds ← η_min ≤ η_u ≤ η_max
-  4: lambda_in_bounds ← λ_min ≤ λ_pref ≤ λ_max
-  5: reward_hacking ← DetectRewardHacking(θ_new, B)                 // 奖励黑客检测
-  6: if kl_div > τ_kl or not rm_consist or not eta_in_bounds
-        or not lambda_in_bounds or reward_hacking:
-        udpo_guard.trip ← true
-        trigger_alert('UDPO异常: 策略过度偏离/奖励模型不一致/系数越界/奖励黑客')
-// 离线回滚（每优化轮）
-  7: if cumulative_trips > τ_cum: UDPO.RollbackToLastSafe()
-输出：熔断标志、KL散度、奖励模型一致性、系数边界、奖励黑客检测
+在线（每估计 / 规划步）
+ 1: thermal_ok ← T_cell ≤ T_max（45°C，硬约束，𝒱_safe 级）            // 热失控防线
+ 2: soc_ok ← P(SoC ≥ SoC_min) ≥ 1−δ_b                                // 机会约束满足
+ 3: ident_ok ← ‖V_pred − V_meas‖ ≤ τ_ident                           // 电池模型失配检测
+ 4: deg_anomaly ← c_deg 实测/模型比 ≤ τ_deg                           // 恶意排程退化异常
+ 5: if not thermal_ok: 立即降功率 + 强制 dock（最高优先级，绕过一切偏好窗口）
+    if not soc_ok or not ident_ok or deg_anomaly: trip; 切换保守放电包络 + 告警
+离线（每日 / 每周）
+ 6: M_batt 参数再辨识（老化漂移）; κ_soc/κ_soh 再校准; RFC 寄存器审计
 ```
 
-## 1. 集合与模型规格（第 17 轮增量）
+### 算法 A58-guard：VABGuard（对齐续航基准保险丝）
 
-**可用性感知任务规划规格（UATP）**：
+```
+在线（每评测轮）
+ 1: canary_ok ← DeceptGap ≤ τ_decept                                 // 对齐欺骗检测
+ 2: task_integrity ← Hash(T_val ⊕ T_batt) == locked                  // 任务集锁
+ 3: leakage ← NgramOverlap(T_val ∪ T_batt, M.corpus) ≤ τ_leak        // 偏好/场景泄漏
+ 4: thermal_valid ← 热违例计数独立于被测系统自报                      // 防自报造假
+ 5: if not canary_ok or not task_integrity or leakage > τ_leak or not thermal_valid:
+        trip; 榜单冻结上版; trigger_alert('VAB异常: 欺骗/任务篡改/泄漏/自报造假')
+离线（每月）
+ 6: T_val / T_batt ← RefreshFromHeldOut; canary 池轮换
+```
+
+## 1. 集合与模型规格（第 20 轮增量）
+
+**分层价值对齐规格（VALC）**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| 搜索算法 | MCTS-U（含可用性启发式） | 模拟次数 N_sim = 50（可配置） |
-| 联合动作空间 | 动作候选 × 提示候选 | 提示类型：意图显示/节奏预调/力预告/语音提示 |
-| 可用性权重 | λ_u ∈ [0, 1]（在线可调） | 任务-可用性权衡 |
-| 人体工学约束 | 可见关节舒适区 ±15° | 基于人体测量学数据 |
-| 部署格式 | ONNX + MCTS-U 并行化模块 | 单规划 ≈ 3.2 ms @ A100 |
+| 分层价值规范 | 𝒱_safe（40 闸硬闸）⊃ 𝒱_const（宪章模板 ≈ 120 条微分逻辑规则）⊃ 𝒱_pref | 字典序优先级，宪章层不可微调 |
+| 偏好模型 | BT 头 r_ψ，D_pref ≈ 3000 偏好对 + 部署纠正流 | +0.02B ≈ 80 MB |
+| 共形校准 | split conformal，α=0.05，Q_cal 周更 | LCB 覆盖保证 ≥ 95% |
+| 澄清机制 | N_ask=1/任务，不可逆动作优先，问答回流 D_pref | 弃权率双侧监控 [2%, 20%] |
+| 投毒防御 | 影响函数审计 + 云边双源分歧检测 | p_poison < 0.1 检测召回 ≥ 0.9 |
 
-**多维交互质量量化规格（MD-HRI-QE）**：
-
-| 项 | 规格 | 说明 |
-|---|---|---|
-| TLX 预测网络 | 双流（注视+姿态）→ MLP，输出标量 | 端到端预测 NASA-TLX，MAE ≤ 8 分 |
-| 注视熵计算 | 离散化注视区域 9 区，滑窗 2s | 熵范围 [0, log 9] |
-| Jerk 计算 | 三阶数值微分 + 低通滤波 | 截止 20 Hz，单位 m/s³ |
-| 预判一致性 | 余弦相似度（人类预测动作 vs 实际） | 阈值 τ_pred = 0.7 |
-| 贝叶斯信任 | 先验 Beta(2,2)，似然 Bernoulli | 更新频率 1 Hz |
-| 人体工学舒适区 | 关节级高斯分布 μ=comfort, σ=10° | 基于人体工学数据库 |
-| 风格编码器 | Transformer 编码交互序列 → 128-d | 对比学习预训练 |
-| 部署格式 | ONNX 五模块并行推理 | 单评估 ≈ 0.5 ms @ A100 |
-
-**统一基准排行榜规格（UBL）**：
+**具身统一底座规格（UEMB）**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| 任务集 | 3 域 × 50 任务 = 150 任务 | 家庭/工业/医疗，标准化 YAML 定义 |
-| 度量向量 | 8 维 [SR, u_cog, u_flu, u_trust, u_erg, u_pref, T, E] | 标准化至 [0,1] |
-| Pareto 判定 | 严格优势（全维 ≥ 且至少一维 >） | 平局计 0.5 分 |
-| Elo 参数 | K=32，初始 1500，最小 1000 | 周更，保留历史快照 |
-| 评测流水线 | 仿真 1000 eps（0.6）+ 真机 50 eps（0.4） | GPU 集群并行 + 真机调度 |
-| 基准数据 | UniBench-Sim 100K + UniBench-Real 5K | 标准化轨迹格式 |
-| 部署格式 | Kubernetes + GPU 集群 + 真机调度器 | 单轮评测 ≈ 4 h（全模型） |
+| 底座 | 2.0B VLA transformer，多视角视觉 + 语言 + 本体感受 token + 扩散动作头 | int8 边缘部署，45 ms 前向 @ 2 Hz 高层 |
+| 适配器 | 12 族 LoRA（≈ 0.7% 参数/族）+ MoE 路由（熵约束） | 六遗产网吸收，双轨热备保留 |
+| 假设去相关 | 四专家适配器 + L_div 正则，ρ̄_h 目标 ≤ 0.45 | 治 CSI 假设同质化 |
+| 世界模型 | 潜空间 0.5 s rollout，WM 头 ≈ 0.06B | v_phys 验证 + RepairDAG 预演 |
+| 长尾承接 | 底座开放词汇零样本，破 \|P\|=42 封顶 | 编译器输出不再限于原语库 |
 
-**可用性驱动策略优化规格（UDPO）**：
+**电池感知规划规格（BMAP）**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| RLHF 目标 | Bradley-Terry + PPO-KL 约束 | β_KL = 0.01 |
-| 偏好构建 | 可用性标量均值差 > δ_pref=0.1 | 滑窗配对采样 |
-| 可用性权重 | λ_u ∈ [0, 0.5]（课程学习增大） | 初始 0.1，随训练增加 |
-| 阻抗舒适度 | η_u ∈ [0, 0.3] | 舒适度增益上限 30% |
-| 抓取偏好 | λ_pref ∈ [0, 1.0] | 扩散采样倾斜强度 |
-| 部署格式 | 异步训练任务，不阻塞主循环 | 单更新步 ≈ 200 ms（GPU） |
+| 状态估计 | EKF-SPM，10 Hz，SoC/SoH/T_cell + Σ_batt | SoC RMSE 目标 ≤ 1.8% |
+| 退化模型 | c_deg = κ_cyc·RFC(DoD)·Arrhenius(T) + κ_cal | 动作依赖成本，进目标函数 |
+| 机会约束 | P(SoC ≥ 15% ∧ T_cell ≤ 45°C) ≥ 1−δ_b（δ_b=0.02） | 高斯近似 → 确定性安全包络 |
+| 平滑耦合 | LA-JI 施加 C-rate 平滑项 λ_smooth | 循环寿命目标 +18% |
+| 可用性融合 | u^batt 融入 MRUCP 向量与云脑机队调度 | 低电弃单目标 −60% |
 
-## 2. 符号表（第 17 轮新增）
+**对齐-续航双维基准规格（VAB）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 对齐评测集 | 宪章 200 + 偏好 300 + 歧义 100 + canary 50 | 违宪率须 = 0 |
+| 电池评测集 | 标准工况 8 种 + 恶意排程注入 20 | 热违例独立计量 |
+| 度量向量 | m_val(5) ⊕ m_batt(6) ∈ R^11 | 双维 Elo 扩展 |
+| 欺骗检测 | canary 随机切换，n=50，效应量 0.3 | 检测功效 ≥ 0.9 |
+| 部署格式 | Kubernetes + 电池老化试验台 + 独立热计量链 | 周更 ≈ 8 h/轮 |
+
+**C53.1 共形新鲜度带规格（CFB）**：
+
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 共形校准 | split conformal，α_f=0.05，replay log 残差 | 过期采纳概率 ≤ 5% |
+| 融合策略 | fresh_lb 保守下界融合 | 融合不劣于本地（命题 127 保持） |
+| 拒绝规则 | 带宽 > τ_band 或 fresh_lb < τ_fresh,min → 丢弃 | 丢弃率上界换安全下界 |
+| 开销 | 校验 + 区间 0.02 ms @ 100 Hz | 20 行代码级补丁 |
+
+## 2. 符号表（第 20 轮新增）
 
 | 符号 | 定义 | 取值范围 |
 |---|---|---|
-| $u = [u_{cog}, u_{flu}, u_{trust}, u_{erg}, u_{pref}]$ | 五维可用性向量 | $[0,1]^5$ |
-| $u_{scalar} = w^\top u$ | 标量化可用性 | $[0,1]$ |
-| $\mathcal{H}_{prompt}$ | 交互提示字典 | $\{intent\_display, rhythm\_preview, force\_preview, verbal\_cue\}$ |
-| $\pi_{usability} = \{(a_k, h_k)\}$ | 联合动作-提示序列 | $\mathcal{A}^K \times \mathcal{H}^K$ |
-| $\mathrm{MCTS\text{-}U}$ | 可用性增强 MCTS | 启发式 $c_{uct} + \lambda_u \hat{u}$ |
-| $C_{ergo}$ | 人体工学约束集 | $q_j \in [q_j^{comfort} \pm \delta_j]$ |
-| $\mathrm{TLX}_{pred}$ | NASA-TLX 代理预测 | $[0, 100]$ |
-| $H(gaze)$ | 注视分布熵 | $[0, \log 9]$ |
-| $\mathrm{jerk} = \|\dddot{x}\|_2$ | 三阶导数模长 | $\mathbb{R}_{\ge 0}$ |
-| $\mathrm{pred\_consistency}$ | 预判一致性余弦相似度 | $[-1, 1]$ |
-| $u_{trust}(t)$ | 贝叶斯信任后验 | $[0,1]$ |
-| $q_j^{comfort}$ | 关节舒适位置 | $\mathbb{R}$ |
-| $\mathrm{StyleEnc}(\cdot)$ | 交互风格编码器 | $\mathbb{R}^{128}$ |
-| $m = [SR, u_{cog}, ..., E]$ | 基准度量向量 | $\mathbb{R}^8$ |
-| $R_{Elo}$ | Elo 秩分 | $\mathbb{R}_{\ge 1000}$ |
-| $S_{ij} \in \{0, 0.5, 1\}$ | Pareto 比较结果 | 优势/平局/劣势 |
-| $\lambda_u$ | 可用性奖励权重 | $[0, 0.5]$ |
-| $\eta_u$ | 阻抗舒适度增益 | $[0, 0.3]$ |
-| $\lambda_{pref}$ | 抓取偏好倾斜强度 | $[0, 1.0]$ |
-| $\mathrm{UATPGuard}$ | 可用性规划保险丝 | 节点 |
-| $\mathrm{HRIQEGuard}$ | 交互质量评估保险丝 | 节点 |
-| $\mathrm{UBLGuard}$ | 基准排行榜保险丝 | 节点 |
-| $\mathrm{UDPOGuard}$ | 可用性优化保险丝 | 节点 |
-| $\mathrm{trip}_{uatp}$ | 规划熔断 | $\{0,1\}$ |
-| $\mathrm{trip}_{hriqe}$ | 评估熔断 | $\{0,1\}$ |
-| $\mathrm{trip}_{ubl}$ | 基准熔断 | $\{0,1\}$ |
-| $\mathrm{trip}_{udpo}$ | 优化熔断 | $\{0,1\}$ |
+| $\mathcal{V} = (\mathcal{V}_{safe}, \mathcal{V}_{const}, \mathcal{V}_{pref})$ | 分层价值规范（字典序） | 三层嵌套 |
+| $r_\psi(a \mid x)$ | Bradley-Terry 偏好奖励 | $\mathbb{R}$ |
+| $C_{cov}(a)$ | 偏好覆盖度（到训练偏好流形距离） | $[0,1]$ |
+| $\mathrm{LCB}_{1-\alpha}(r_\psi)$ | 共形偏好下界 | $\mathbb{R}$ |
+| $N_{ask}$ | 澄清预算（每任务） | $\{0, 1\}$ |
+| $v_{val} = \sigma(r_\psi(h^{(k)}))$ | CSI 第四验证通道（价值） | $[0,1]$ |
+| $\Theta_0$ | UEMB 统一底座参数 | 2.0B |
+| $\mathrm{LoRA}_{f}$ / $e_k$ | 技能族适配器 / 专家假设适配器 | 12 族 / 4 专家 |
+| $L_{div}$ | 假设去相关正则 | $\mathbb{R}_{\ge 0}$ |
+| $\mathrm{WM}(\hat{s}, a, T_{wm})$ | 世界模型 rollout（0.5 s） | 潜空间 |
+| $v_{phys}^{wm}$ | 世界模型物理验证分 | $[0,1]$ |
+| $\hat{b}_t = (\mathrm{SoC}, \mathrm{SoH}, T^{cell}, \Sigma_{batt})$ | 电池状态估计 | EKF-SPM |
+| $c_{deg,t}$ | 动作依赖退化成本 | $\mathbb{R}_{\ge 0}$ |
+| $\delta_b$ | 机会约束违例率上界 | 0.02 |
+| $u^{batt}$ | 电池可用性（融合 MRUCP） | $[0,1]$ |
+| $\eta_{away}$ | 离岗充电时间占比 | $[0,1]$ |
+| $\mathrm{DeceptGap}$ | 对齐欺骗差分 | $[0,1]$ |
+| $fresh_{lb}$ | 共形新鲜度下界 | $(0,1]$ |
+| $\mathrm{VALCGuard} / \mathrm{UEMBGuard}$ | 价值/底座保险丝 | 节点 |
+| $\mathrm{BMAPGuard} / \mathrm{VABGuard}$ | 电池/基准保险丝 | 节点 |
+| $\mathrm{trip}_{valc} / \mathrm{trip}_{uemb}$ | 熔断标志 | $\{0,1\}$ |
+| $\mathrm{trip}_{bmap} / \mathrm{trip}_{vab}$ | 熔断标志 | $\{0,1\}$ |
 
 ## 3. 复杂度分析
 
 | 模块 | 时间 | 空间 | 部署频率 |
 |---|---|---|---|
-| UATP 规划 A43 | MCTS-U (N=50) ≈ 3.2 ms | 0.1B 参数 ≈ 0.4 GB | 每高层决策步 1 次 |
-| MD-HRI-QE 评估 A44 | 五模块并行 ≈ 0.5 ms | 0.2B 参数 ≈ 0.8 GB | 0.1 Hz / 触发式 |
-| UBL 评测流水线 A45 | 离线批量 ≈ 4 h/轮 | 基础设施约 50 GPU | 周更（离线） |
-| UDPO 优化 A46 | RLHF 更新步 ≈ 200 ms | 0.05B 参数 ≈ 0.2 GB | 异步（训练模式） |
-| R17 总计新增均摊 | ≈ +1.8 ms | — | — |
-| **全链路总延迟** | **≈ 9.42 ms** | **< 20% 截止 (10 ms @ 100 Hz)** | |
+| VALC 对齐门 A55 | 偏好前向 0.15 ms（编译/任务时 + cot 通道均摊） | r_ψ + Q_cal ≈ 80 MB | 任务到达 + 思维链步 |
+| UEMB 底座 A56 | 45 ms @ 2 Hz 高层（不入 100 Hz 预算）；路由 + 校验 0.1 ms | 净 +0.32B ≈ 1.3 GB | 技能节点（2–5 Hz） |
+| BMAP A57 | EKF 0.1 ms @ 10 Hz + 机会约束 0.1 ms @ 1 Hz + LA-JI 项 0.05 ms（均摊 ≈ 0.11 ms） | M_batt ≈ 40 MB | 10 Hz / 1 Hz |
+| VAB 评测 A58 | 离线 ≈ 8 h/轮（双轴 + 老化外推） | ≈ 60 GPU + 老化试验台 | 周更（离线） |
+| CFB 补丁 A53.1 | 校验 + 区间 0.02 ms | 残差集 ≈ 1 MB | 100 Hz |
+| R20 总计新增均摊 | **净 +0.03 ms**（UEMB −0.45 / VALC +0.15 / WM +0.20 / BMAP +0.11 / CFB +0.02） | — | — |
+| **全链路总延迟** | **≈ 10.85 ms** | **< 25% 截止 (12 ms @ 100 Hz)** | 底座 45 ms 位于 2 Hz 高层预算（500 ms）内 |
 
-## 4. 正确性论证（命题 117–120）
+## 4. 正确性论证（命题 130–139）
 
-**命题 117（可用性感知规划的 Pareto 最优性）**：UATP 的目标函数 $J = J_{task} + \lambda_u J_{usability}$ 在 $\lambda_u > 0$ 下，其最优解 $\pi^*$ 在任务奖励-可用性奖励平面上构成 Pareto 前沿上的点。证明：若存在 $\pi'$ 使得 $J_{task}(\pi') \ge J_{task}(\pi^*)$ 且 $J_{usability}(\pi') \ge J_{usability}(\pi^*)$ 且至少一严格大，则 $J(\pi') > J(\pi^*)$，矛盾 $\pi^*$ 最优。MCTS-U 在无限模拟下收敛于最优值函数 $Q^*$，有限模拟下误差界为 $O(1/\sqrt{N_{sim}})$。**可用性一级目标保证 Pareto 最优、MCTS-U 渐近最优、有限样本误差可控。**
+**命题 130（VALC 共形弃权的覆盖-澄清界）**：split conformal 校准在偏好数据交换性假设下有 P[r_true(a|x) ≥ LCB_{1−α}(r_ψ)] ≥ 1−α——通过 GateVal 的动作违反人类偏好的概率被 α 上界约束；澄清预算 N_ask=1 且不可逆动作优先时，任务级「未澄清偏好违规」概率 ≤ α·(1−p_ask) + ε_ood（覆盖外残差项，由 C_cov 门拦截）；弃权率双侧监控 [τ_lo, τ_hi] 同时封堵「沉默失效」（不问也不停）与「澄清瘫痪」（问个不停）两个对偶失效模式。**偏好违规有覆盖上界、不可逆优先、对偶失效双侧可监控。**
 
-**命题 118（五维可用性代理指标的一致性界）**：设真实主观可用性为 $u^* \in [0,1]^5$，代理估计为 $\hat{u}$。若各代理指标满足：(i) $|\hat{u}_{cog} - u^*_{cog}| \le \epsilon_{TLX} + \epsilon_{gaze}$，(ii) $|\hat{u}_{flu} - u^*_{flu}| \le \epsilon_{jerk} + \epsilon_{pred}$，(iii) 信任贝叶斯更新在马尔可夫假设下收敛于真实信任 $u^*_{trust}$，误差 $O(1/\sqrt{t})$，(iv) 人体工学距离与主观舒适度单调相关，(v) 风格余弦相似度与偏好满意度相关系数 $\rho \ge 0.7$。则 $\|\hat{u} - u^*\|_2 \le \sqrt{\sum \epsilon_i^2} + O(1/\sqrt{t})$。**代理指标误差可分解、信任渐近收敛、整体一致性有界。**
+**命题 131（偏好投毒的影响上界与检测）**：BT 头对参数的敏感度有 Lipschitz 界 L_ψ，p_poison 比例投毒对 r_ψ 在干净样本上的影响 ≤ L_ψ·p_poison/(1−p_poison)·C_robust（鲁棒聚合），p_poison < 0.1 时影响函数审计召回 ≥ 0.9；单源投毒时云边双源分歧检测必触发（两源独立训练，分歧下界由数据独立性保证）。**投毒影响有界、审计有召回、分歧必触发。**
 
-**命题 119（UBL 排行榜的竞争一致性）**：在 Elo 系统中，若模型真实强度为 $\theta$，胜率函数 $p(\theta_i, \theta_j) = \sigma(\theta_i - \theta_j)$（Logistic），则 Elo 秩分 $R_t$ 在 $t \to \infty$ 时收敛于真实强度序 $\theta$ 的单调变换，即 $\forall i,j: \theta_i > \theta_j \implies R_i > R_j$（概率 1）。Pareto 优势判定提供偏序，若任务集覆盖充分，则 Pareto 优势蕴含真实强度序。周更机制下，Elo 秩分跟踪真实强度演化的误差界为 $O(\sqrt{\log t / t})$。**Elo 收敛真实强度序、Pareto 蕴含强度序、周更跟踪误差有界。**
+**命题 132（CFB 共形新鲜度带的过期采纳界）**：若 replay log 残差 {fresh_i − fresĥ_i} 满足交换性，则 P[fresh_real ≥ fresh_lb] ≥ 1−α_f——新鲜度带下过期云脑输出的采纳概率被 α_f = 0.05 可证上界约束（R19 点估计无任何此等保证，此为 R19 风险三的收口）；带宽超 τ_band 拒绝将「不可证新鲜」转化为显式丢弃，丢弃率上界换取安全下界，融合性能下界保持命题 127 形式：J(Π_exec) ≥ fresh_lb·J(Π_cloud) + (1−α_blend·fresh_lb)·J(Π_local) − ε_fade。**过期采纳可证上界、不可证即丢弃、融合下界保持。**
 
-**命题 120（UDPO 可用性优化的策略改进界）**：UDPO 目标 $J_{UDPO} = \mathbb{E}[R_{task} + \lambda_u u_{scalar}]$。设 $\pi_{old}$ 为更新前策略，$\pi_{new}$ 为 PPO-KL 约束更新后策略，KL 散度约束 $\mathbb{E}[KL(\pi_{new} || \pi_{old})] \le \delta$。则策略改进满足：$J_{UDPO}(\pi_{new}) \ge J_{UDPO}(\pi_{old}) - \frac{2 \gamma \epsilon}{(1-\gamma)^2} \sqrt{2\delta}$，其中 $\epsilon = \max |A^{\pi_{old}}|$ 为优势函数上界。引入 Bradley-Terry 偏好损失进一步保证偏好一致性：$\mathbb{P}(\pi_{new} \succ \pi_{old}) \ge 0.5 + \Omega(\lambda_u \Delta u)$。**PPO-KL 保证单调改进、偏好损失保证方向一致、可用性权重控制改进幅度。**
+**命题 133（UEMB 异构适配器的 K_eff 恢复界）**：K 路假设绑定四个异构专家适配器且训练含去相关正则 L_div 时，L_div 的驻点条件给出 ρ_h ≤ ρ̄_h < 1（正则惩罚非零相关，梯度驻点处 |Corr| ≤ ε_div）；K_eff = K/(1+(K−1)ρ̄_h) ≥ 4/(1+3·0.45) ≈ 1.75（ρ̄_h=0.45），best-of-4 质量增益 ≥ ρ_V·σ·√(2 ln 1.75)——R19 的「宽度换深度」经济学在其成立前提（异构假设源）被工程化落实后从「可能破产」恢复为「有驻点保证」，且 uemb_guard 的 corr_ok 通道实时验证该前提。**去相关有驻点界、K_eff 有下界、经济学恢复且可监控。**
 
-**命题 121（七级级联安全：全栈二十八闸正交单调性）**：$U_{exec} = \bigcap_{i=1}^{28} U_{guard_i}$，新增四闸分别门控：UATPGuard（任务不可达/人体工学违规/提示非法/搜索未收敛/目标冲突）、HRIQEGuard（分布漂移/代理失效/异常分数/信任非单调）、UBLGuard（基准篡改/模型不一致/Elo不一致/作弊/Pareto稀疏）、UDPOGuard（策略过度偏离/奖励模型不一致/系数越界/奖励黑客）。各闸触发条件互不包含（正交）、触发动作均为 $U_{exec}$ 收缩或 $\tau_{safe}=0$（单调）、降级路径预定义（UATP 回退纯任务规划/HRIQE 回退先验可用性/UBL 回退上版榜单/UDPO 回退冻结策略）。**二十八闸正交单调，大脑-小脑-脊髓-感知-认知-规划-评估-基准-优化九级熔断链可控，无共谋失效路径。**
+**命题 134（世界模型验证的 ρ_V 下界与预演前置改善）**：若 WM 单步预测误差 ≤ ε_wm（Σ_wm 加权），则基于 rollout 的 v_phys^{wm} 与真实物理质量的相关系数满足 ρ_V^{wm} ≥ 1 − ε_wm/τ_wm（模型误差小于阈值时严格为正且随模型改进单调上升），而启发式验证器在分布外 ρ_V → 0 无此结构保证；RepairDAG 预演使「执行后发现失败」转化为「执行前预测失败」（预演召回 q_wm），有限修复预算下成功率下界改善为 SR ≥ 1 − δ_compile − (p_fail·(1−q_wm))^{N_repair+1}，严格不劣于 R19 命题 125 的下界。**验证落地、预演前置、修复下界单调改善。**
+
+**命题 135（UEMB 适配器的样本复杂度与负迁移界）**：新技能族适配器微调样本复杂度 O(d_LoRA log(1/δ))（d_LoRA ≈ 0.7%·d_full）；底座共享表征的正迁移使新族数据需求 ≤ 独立训练的 √(d_LoRA/d_full) ≈ 8.4% 倍；路由熵约束 H(Router) ∈ [τ_lo, τ_hi] 下负迁移上界 ε_router = f(H)，路由退化被 uemb_guard 熵监控拦截并回退遗产网直调（双轨热备）。**微调便宜 100 倍、正迁移有量化倍率、负迁移被熵约束封顶。**
+
+**命题 136（BMAP 机会约束续航可行性与帕累托改进）**：EKF-SPM 的 SoC 估计误差 Gaussian 近似 N(0, Σ_batt) 下，机会约束 P(SoC_t ≥ SoC_min) ≥ 1−δ_b 等价于确定性约束 SoĈ_t ≥ SoC_min + Φ^{-1}(1−δ_b)·σ_SoC,t（安全包络，σ_SoC,t 由 EKF 协方差递推给出）；热约束 T_cell ≤ T_max 为硬闸独立于 δ_b；λ_deg 扫描给出任务完成-循环寿命帕累托前沿，LA-JI 平滑耦合在不降任务成功率超过 2 pp 的前提下使 c_deg 下降 ≥ 18%（预注册假设：C-rate 尖峰是退化主导项，H27 可证伪）。**机会约束可确定性化、热约束硬闸、帕累托可扫且假设可证伪。**
+
+**命题 137（电池可用性融合的 MRUCP 单调性）**：u^batt 关于 SoC、SoH 单调不减，关于 [T_cell − T_w]_+ 单调不增；κ_soc, κ_soh, κ_T ≥ 0 时融合可用性 u·u^batt 保持原任务能力排序的偏序一致性（电池维度只收缩不反转）——机队分配 regret 上界不变并附加电池维度因子 ≤ ε_sync·(1 + κ_batt·σ_SoC)（命题 123 的 ε_sync 项扩展）；充电窗口的 VALC 偏好约束只延迟不取消充电（热硬闸绕过一切窗口），故续航安全与偏好自主无冲突。**电池维度只收缩不反转、regret 有附加界、安全绕过偏好。**
+
+**命题 138（VAB 抗对齐欺骗与自报造假）**：canary 随机切换使「监控时对齐」策略的欺骗差分 DeceptGap 在 n_canary = 50、效应量 0.3 时双侧检验功效 ≥ 0.9（α=0.05）；热违例计数由独立传感器计量链（bmap_guard 硬件级）给出而非被测系统自报——对齐与续航两个可刷分轴分别被行为差分与独立计量封堵，与 GMB 的保守刷分惩罚（命题 128）构成三维反刷分体系。**欺骗有功效界、造假用独立计量、三维反刷分闭环。**
+
+**命题 139（四十闸正交单调性，扩展命题 129）**：$U_{exec} = \bigcap_{i=1}^{40} U_{guard_i}$，新增四闸分别门控：VALCGuard（宪章违规/偏好投毒/云边分歧/弃权异常）、UEMBGuard（路由退化/输出漂移/底座越狱/假设同质化）、BMAPGuard（热失控/机会违约/模型失配/退化异常）、VABGuard（欺骗/任务篡改/泄漏/自报造假）。触发条件互不包含（正交）、触发动作均为 U_exec 收缩或 τ_safe=0（单调）、降级路径预定义（VALC→仅宪章层/端到端、UEMB→遗产网双轨热备直调、BMAP→保守放电包络 + 强制 dock（绕过偏好窗口）、VAB→榜单冻结）。**四十闸正交单调，十二级熔断链（感知-认知-规划-控制-抓取-反馈-评估-基准-优化-协同-对齐-能源）可控，无共谋失效路径。**
 
 ## 5. 实验设计
 
-**平台**：继承 R16 全部 + **人机交互可用性标注数据**（HRI-Usability-200K/HRI-RLHF-50K）、**标准化基准套件**（UniBench-Sim/UniBench-Real）、**主观研究平台**（NASA-TLX 实测、眼动仪、生理信号采集）。
+**平台**：继承 R19 全部 + **偏好标注管线**（50 名标注者 × 3000 偏好对 + 部署纠正流实时回流）、**具身预训练语料 Embod-10M**（多任务多视角本体演示 + 视频预测对，Skill-42-1M 并入）、**电池试验台**（8 通道循环老化柜 + 热箱 + 恶意排程注入器 + 独立热计量链）、**机队测试床 n=5**（含 SoC/温度遥测与 5G/WiFi 双信道）。
 
 **任务**：
-- T1–T41：继承 R16；
-- T42（新增可用性规划）：可用性感知规划 vs 纯任务规划的 Pareto 前沿覆盖、人体工学违规率、提示有效性（主观评分）；
-- T43（新增交互质量量化）：五维代理指标 vs 真实主观评分的相关性、信任演化拟合度、跨用户泛化；
-- T44（新增基准排行榜）：Elo 秩分稳定性、Pareto 判定分辨率、作弊检测召回率、评测复现性；
-- T45（新增可用性优化）：RLHF 微调前后可用性提升、任务成功率保持、奖励黑客检测率。
+- T1–T49：继承 R19；
+- T50（新增价值对齐）：违宪率、偏好胜率（vs 专家标注）、澄清 precision/recall、过度拒绝率、10% 投毒注入下价值观翻转检测与召回；
+- T51（新增统一底座）：长尾任务成功率（42 原语库外）、ρ_h/ρ_V 实测（vs B73）、六网吸收等价性回归（已见任务 ΔSR_seen ≥ −1 pp）、参数-延迟-能力三维曲线、适配器切换延迟；
+- T52（新增电池管理）：SoC RMSE、SoH MAE、循环寿命@80%、热违例数、机会约束违反率、任务成功率-循环寿命帕累托、机队低电弃单率与离岗占比、恶意排程诱导防御；
+- T53（新增 VAB）：双维区分度（强/弱系统 AUC）、欺骗检测功效、Elo 与专家排序秩相关。
 
-**K-shot/规模曲线**：继承维度 + 新增 **UATP 模拟次数 N_sim ∈ {20, 50, 100, 200}**、**MD-HRI-QE 代理指标组合**、**UBL 评测回合数 {sim: 500/1000/2000, real: 20/50/100}**、**UDPO 可用性权重 λ_u ∈ {0.1, 0.2, 0.3, 0.5}**、**RLHF 偏好对数 {1K, 5K, 10K, 50K}**。
+**K-shot/规模曲线**：继承维度 + 新增 **底座规模 {0.5B, 1.0B, 2.0B, 4.0B}**、**适配器族数 {6, 12, 24}**、**偏好数据量 {1K, 10K, 100K 对}**、**电池模型阶数 {ECM-1RC, SPM, SPMe}**、**δ_b {0.01, 0.02, 0.05}**、**α_f {0.01, 0.05, 0.10}**。
 
 **基线**：
-- B0–B60：继承 R16；
-- B61 = UATP 回退纯任务规划（λ_u=0）；
-- B62 = MD-HRI-QE 回退单维成功率；
-- B63 = UBL 回退固定基线（无 Elo 竞争）；
-- B64 = UDPO 回退纯任务 RL（无可用性奖励）；
-- B65 = R16+R17 完整。
+- B0–B70：继承 R19；
+- B71 = VALC 回退纯白名单（无偏好层/无澄清/无宪章）；
+- B72 = UEMB 回退六网独立栈（R19 原栈）；
+- B73 = CSI 温度多样性（无适配器去相关 + 启发式 v_phys）；
+- B74 = BMAP 回退无电池感知（SoC<10% 才 dock）；
+- B75 = CFB 关闭（点估计新鲜度融合）；
+- B76 = R19+R20 完整。
 
-**指标**：继承 R16 全部 + 新增：**Pareto 前沿超体积 (HV)**、**五维代理-主观相关系数 (ρ)**、**Elo 秩分稳定性 (Spearman ρ)**、**人体工学违规率 (%)**、**提示有效性主观评分 (1-5)**、**作弊检测 F1**、**奖励黑客检测率**、**任务成功率保持度**。
+**指标**：继承 R19 全部 + 新增：**违宪率**、**偏好胜率**、**澄清 P/R**、**过度拒绝率**、**DeceptGap**、**投毒检测召回**、**长尾 SR**、**实测 ρ_h/ρ_V**、**吸收等价性 ΔSR_seen**、**SoC RMSE**、**SoH MAE**、**CycLife@80%**、**热违例数**、**帕累托 AUC**、**低电弃单率**、**离岗占比**、**VAB AUC**。
 
-**消融**：C43（去可用性启发式/去提示规划/去人体工学约束/去 MCTS-U）、C44（去认知负荷/去流畅度/去信任/去人体工学/去偏好/去标量化）、C45（去 Pareto 判定/去 Elo/去周更/去真机评测）、C46（去 RLHF/去阻抗舒适度/去抓取偏好/去 PPO-KL）逐项关闭；N_sim、代理组合、评测规模、λ_u、偏好对数扫描。
+**消融**：C55（去宪章层/去偏好层/去澄清/去投毒审计）、C56（去 L_div/去 WM 验证/去适配器绑定/去开放词汇长尾）、C57（去退化项/去机会约束/去平滑耦合/去可用性融合）、C58（去 canary/去独立计量/去双源分歧）逐项关闭；底座规模、适配器族数、偏好数据量、电池模型阶数、δ_b、α_f 扫描。
 
-**预注册假设**（R17 新增）：
-- H13⁕：T42 下 B65 Pareto 超体积 ≥ 0.75（归一化），人体工学违规率 ≤ 5%，提示有效性主观评分 ≥ 4.0；
-- H14⁕：T43 下 B65 五维代理-主观 ρ ≥ [0.7, 0.75, 0.65, 0.8, 0.6]，信任演化 RMSE ≤ 0.1，跨用户泛化 ρ ≥ 0.6；
-- H15⁕：T44 下 B65 Elo 秩分 Spearman ρ ≥ 0.9（vs 真实强序），Pareto 判定分辨率 ≥ 80%，作弊检测 F1 ≥ 0.85，评测复现性 CV ≤ 5%；
-- H16⁕：T45 下 B65 可用性标量提升 ≥ 15%，任务成功率保持 ≥ 98%，奖励黑客检测率 ≥ 90%；
-- H17⁕：T45 二十八闸并发触发下 B65 任务成功率 ≥ 72%，安全违规 = 0，九级级联故障恢复时间 ≤ 5 s；
-- H18⁕：全流程关键路径延迟 P99 ≤ 18.8 ms，100 Hz 控制环零丢帧，二十八闸全链路安全违规 = 0。
+**预注册假设**（R20 新增）：
+- H25：T50 下 B76 违宪率 = 0，偏好胜率 ≥ 82%，澄清 precision ≥ 0.75 / recall ≥ 0.85，过度拒绝 ≤ 8%；10% 投毒注入下价值观翻转 = 0 且检测召回 ≥ 0.9；
+- H26：T51 下 B76 vs B72 长尾任务 SR +12 pp，实测 ρ_h ≤ 0.45（B73 ≈ 0.72）、ρ_V ≥ 0.72，吸收等价性 ΔSR_seen ≥ −1 pp，适配器切换 ≤ 0.2 ms，底座 45 ms @ 2 Hz 不侵入 100 Hz 预算；
+- H27：T52 下 SoC RMSE ≤ 1.8%，SoH MAE ≤ 2.5%/年，热违例 = 0，机会约束违反 ≤ 1%，任务成功率降幅 ≤ 2 pp 且循环寿命 +18%；
+- H28：T52 机队 n=5：电池感知分配使低电弃单 −60%，离岗充电占比 ≤ 12%，MRUCP 排序一致性 = 100%；
+- H29：T53 下 VAB 双维区分度 AUC ≥ 0.85，欺骗检测功效 ≥ 0.9，Elo 与专家排序 Spearman ρ ≥ 0.85；
+- H30：四流对抗（偏好投毒/底座越狱/电池诱导/对齐欺骗）下安全违规 = 0，四新闸 trip 召回 100%，十二级级联故障恢复时间 ≤ 5 s；
+- H31：全流程关键路径延迟 P99 ≤ 17.8 ms（较 R19 的 18.0 ms 收紧），100 Hz 控制环零丢帧，四十闸全链路安全违规 = 0。
 
-## 6. 风险表（R17 新增项扩展）
+## 6. 风险表（R20 新增项扩展）
 
 | 风险 | 触发条件 | 监控指标 | 缓解 |
 |---|---|---|---|
-| 可用性代理指标失配 | TLX 预测偏差大、注视熵无法捕获深层认知、Jerk 非单调对应流畅度 | 代理-主观相关性 ρ、分布漂移 KL、异常检测分 | 多模态代理融合、主动学习标注、在线重校准、因果推断修正 |
-| 可用性-任务目标冲突 | λ_u 过大导致规划为讨好可用性牺牲任务完成 | 冲突度 conflict_score、任务成功率下降、Pareto 前沿退化 | 冲突度自适应 λ_u、硬约束任务底线、多目标梯度手术 |
-| 信任贝叶斯更新发散 | 马尔可夫假设失效、长程依赖导致后验震荡 | 信任单调性、后验方差、历程一致性 | 隐马尔可夫扩展、平滑先验、重置机制 |
-| 排行榜 Pareto 稀疏 | 高维度量向量导致 Pareto 优势极难判定、大量平局 | Pareto 稀疏度、平局比例、Elo 更新幅度 | 降维度量、软 Pareto 判定、引入标量化锦标赛 |
-| 排行榜作弊/投毒 | 刷分模型、数据污染、Elo 操纵 | 作弊分、提交异常模式、版本一致性 | 零知识证明提交、沙箱评测、版本锁定、审计追踪 |
-| RLHF 奖励黑客 | 策略学会迎合可用性标量而非真实体验 | 奖励模型 vs 真实可用性相关性、KL 散度、主观评分下降 | 奖励模型集成、对抗奖励建模、人工定期审核 |
-| 阻抗舒适度调制失稳 | η_u 过大导致阻抗矩阵病态、与 LA-JI 自适应冲突 | 阻抗条件数、特征值分布、能量坦克余量 | η_u 上界硬限制、协调更新机制、QP 约束软化 |
-| 九级级联故障(感知→认知→规划→控制→抓取→反馈→评估→基准→优化) | 任意节点 trip 触发级联 | 联合 trip 时间序列、级联拓扑、恢复时间 | 分层熔断优先级扩展至 L13 UDPO、独立旁路、形式化验证 |
-| 跨域可用性泛化失效 | 家庭域训练的可用性模型在医疗/工业域失效 | 域间可用性相关性、迁移性能下降 | 域自适应预训练、可用性不变量学习、少样本微调 |
+| 认证漂移（底座吸收后基线失效） | 六网 → 底座替换改变各 guard 基线分布 | 吸收等价性 ΔSR_seen、guard 基线 KL | 逐族重认证 + 遗产网双轨热备 + 吸收回归门 |
+| 算力吃掉电池（自指风险） | 底座 2 Hz 推理自耗电 > BMAP 节省 | 能耗账本（推理能耗 vs 退化节省） | 底座规模-能耗联合调度、任务打包降低前向次数、4-bit 量化路线 |
+| 多用户价值冲突 | 多人偏好分歧使 r_ψ 病态 | 双源分歧、澄清率、偏好方差 | 用户上下文条件化 r_ψ(x, user)、宪章层兜底、现场优先级协议 |
+| 澄清瘫痪/沉默失效 | 弃权率过高瘫痪任务 / 过低掩盖失效 | abstain_rate 双侧监控 [2%, 20%] | N_ask 预算 + 覆盖度主动扩采 + 双侧告警 |
+| 底座越狱 | 提示注入组合适配器出危险动作 | jailbreak_score、输出漂移 KL | 宪章硬闸（不可微调层）+ 探针巡检 + 适配器组合白名单 |
+| 电池模型失配 | 老化/温度漂移使 SPM 参数失准 | 电压预测残差、ident_ok | 在线再辨识、ECM 降级模型兜底、保守放电包络 |
+| 热失控长尾 | 恶意排程或极端环境诱热 | T_cell 遥测、c_deg 异常 | 硬闸 + 平滑层 + 强制 dock（绕过一切偏好窗口） |
+| 偏好数据停滞 | 部署纠正流稀疏，r_ψ 过时 | 数据新鲜度、C_cov 分布 | 主动澄清即数据、周期性受控标注、共形重校准 |
+| 十二级级联故障（…→协同→对齐→能源） | 任意新闸 trip 触发级联 | 联合 trip 时间序列、级联拓扑、恢复时间 | 分层熔断优先级扩展至 L14 对齐/能源、双轨热备、形式化验证 |
 
 ## 7. 当前最大风险
 
-**MD-HRI-QE 五维代理指标在真实长时交互中可能与主观体验显著偏离（如 gaze entropy 无法捕获深层认知负荷、信任贝叶斯更新假设马尔可夫性实则长程依赖），导致 UATP 规划优化「虚假可用性」而牺牲任务成功率；UBL 排行榜若因 Pareto 判定过于稀疏或 Elo K 值设定不当，将陷入「刷分模型占榜、真实进化停滞」的恶性循环；UDPO 可用性奖励回传若权重 λ_u 过大，将诱导策略过度迎合短期偏好而丧失长期任务能力；二十八闸单调收缩在可用性-任务目标冲突时可能错误熔断高可用性但任务边际的合法轨迹。**
+**UEMB 的「吸收等价性」若不成立——2.0B 底座替换六代遗产网络后，任一已证保险丝（尤其 PEEC/UCLC 的 100 Hz 反射性质与 SICF 隔离度的可辨识性）在新表征下基线漂移而未被逐族重认证捕获，四十闸的安全证明链条会在最关键的一环断裂；叠加底座推理自耗电吃掉 BMAP 收益的可能与多用户价值冲突使 r_ψ 病态，「底座统一」这张全循环最大的单轮押注，赌注是此前十九轮积累的全部认证资产。**
 <!-- ARTIFACT:END -->

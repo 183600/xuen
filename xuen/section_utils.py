@@ -21,6 +21,38 @@ from .section_markers import (
 )
 
 
+def _collect_marks(text: str) -> List[Tuple[int, int, str, bool]]:
+    """按出现顺序收集全部区块标记：``(起点, 终点, 名称, 是否 START)``。"""
+    marks = [
+        (m.start(1), m.end(1), m.group(2), m.group(3) == "START")
+        for m in section_marker_pattern().finditer(text)
+    ]
+    marks.sort(key=lambda m: m[0])
+    return marks
+
+
+def _pair_marks(
+    marks: List[Tuple[int, int, str, bool]],
+    name: Optional[str] = None,
+) -> List[Tuple[str, int, int]]:
+    """每个 START 与其后第一个同名 END 配对；*name* 限定区块名。
+
+    只做「向后找第一个同名 END」的粗配对，不区分真区块与内容字面量：
+    嵌套/交叉候选的剔除由调用方（_drop_contained_starts 等）完成。
+    """
+    paired = []
+    for pos, _, nm, is_start in marks:
+        if not is_start or (name is not None and nm != name):
+            continue
+        match = next(
+            (m for m in marks if m[0] > pos and m[2] == nm and not m[3]),
+            None,
+        )
+        if match is not None:
+            paired.append((nm, pos, match[1]))
+    return paired
+
+
 def compute_spans(text: str) -> List[Tuple[int, int]]:
     """All valid block intervals (END after START, no nesting).
 
@@ -34,23 +66,7 @@ def compute_spans(text: str) -> List[Tuple[int, int]]:
     valid ``IDEA`` or ``ARTIFACT`` block whose END follows its START and which
     is not fully contained by another valid block.
     """
-    marks = [
-        (m.start(1), m.end(1), m.group(2), m.group(3) == "START")
-        for m in section_marker_pattern().finditer(text)
-    ]
-    marks.sort(key=lambda m: m[0])
-    candidates = []
-    for pos, _, nm, is_start in marks:
-        if not is_start:
-            continue
-        match = next(
-            (m for m in marks if m[0] > pos and m[2] == nm and not m[3]),
-            None,
-        )
-        if match is not None:
-            candidates.append((nm, pos, match[1]))
-
-    candidates = _drop_contained_starts(candidates)
+    candidates = _drop_contained_starts(_pair_marks(_collect_marks(text)))
     invalid = set()
     for i, candidate in enumerate(candidates):
         for j, other in enumerate(candidates):
@@ -92,21 +108,13 @@ def compute_paired_spans(text: str, name: str) -> List[Tuple[int, int]]:
     pruning: a real block may temporarily be inactive because it crosses with another block, and
     _preserve_other_section still needs to protect its marker rows.
     """
-    marks = [
-        (m.start(1), m.end(1), m.group(2), m.group(3) == "START")
-        for m in section_marker_pattern().finditer(text)
+    candidates = _pair_marks(_collect_marks(text), name)
+    candidates = [
+        candidate for candidate in candidates
+        if not any(other != candidate and other[1] < candidate[1] < other[2]
+                   for other in candidates)
     ]
-    marks.sort(key=lambda m: m[0])
-    candidates = []
-    for pos, _, nm, is_start in marks:
-        if nm != name or not is_start:
-            continue
-        match = next(
-            (m for m in marks if m[0] > pos and m[2] == nm and not m[3]), None
-        )
-        if match is not None:
-            candidates.append((pos, match[1]))
-    return [candidate for candidate in candidates if not any(other != candidate and other[0] < candidate[0] < other[1] for other in candidates)]
+    return [(a, b) for _, a, b in candidates]
 
 
 def first_span(text: str, name: str) -> Optional[Tuple[int, int]]:
