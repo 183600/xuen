@@ -199,6 +199,65 @@ def _resolve_task(args) -> str:
     return task
 
 
+def _apply_cli_overrides(args, cfg) -> str | None:
+    """把命令行参数覆盖写进 ``cfg``；返回面向用户的错误消息（None = 成功）。
+
+    命令行参数优先级高于配置文件，但覆盖发生在 ``load_config`` 的校验
+    之后，因此覆盖结果必须重新校验：``--workspace`` 可绕过 Windows cmd
+    元字符检查，``--iterations`` 的巨大整数会让 runner 的 ``range()``
+    抛 OverflowError（轮次守卫的 CLI 覆盖同理）。
+    """
+    if args.workspace is not None:
+        workspace = args.workspace.strip()
+        if not workspace:
+            return "--workspace 不能为空"
+        cfg.workspace = workspace
+    if args.pick is not None:
+        if args.pick < 0:
+            return "--pick 必须 >= 0"
+        cfg.words.pick = args.pick
+    if args.iterations is not None:
+        v = args.iterations.strip().lower()
+        # 以下取值（含 -1）都映射为无限循环：None 会让 runner 走
+        # itertools.count 的无限分支
+        if v in ("inf", ".inf", "+.inf", "infinite", "∞", "-1"):
+            cfg.loop.iterations = None
+        else:
+            try:
+                cfg.loop.iterations = int(v)
+                if cfg.loop.iterations < 1:
+                    raise ValueError
+            except ValueError:
+                return (f"--iterations 无效: {args.iterations!r}"
+                        "（应为整数或 inf）")
+
+    # ---- 轮次守卫 CLI 覆盖 ----
+    if args.no_rounds:
+        cfg.rounds.enabled = False
+    if args.rounds_verify is not None:
+        cfg.rounds.verify = args.rounds_verify
+    if args.rounds_fallback is not None:
+        cfg.rounds.fallback = args.rounds_fallback
+    if args.rounds_score is not None:
+        if not (0.0 <= args.rounds_score <= 10.0):
+            return "--rounds-score 必须在 0-10 之间"
+        cfg.rounds.adopt_score = args.rounds_score
+
+    need_revalidate = (
+        args.workspace is not None
+        or args.iterations is not None
+        or args.rounds_verify is not None
+        or args.rounds_fallback is not None
+        or args.rounds_score is not None
+    )
+    if need_revalidate:
+        try:
+            _validate(cfg)
+        except ValueError as e:
+            return f"参数覆盖无效: {e}"
+    return None
+
+
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
 
@@ -220,55 +279,9 @@ def main(argv=None) -> int:
 
     configure(not (args.no_color or not cfg.color))
 
-    if args.workspace is not None:
-        workspace = args.workspace.strip()
-        if not workspace:
-            return _fail("--workspace 不能为空")
-        cfg.workspace = workspace
-    if args.pick is not None:
-        if args.pick < 0:
-            return _fail("--pick 必须 >= 0")
-        cfg.words.pick = args.pick
-    if args.iterations is not None:
-        v = args.iterations.strip().lower()
-        # 以下取值（含 -1）都映射为无限循环：None 会让 runner 走
-        # itertools.count 的无限分支
-        if v in ("inf", ".inf", "+.inf", "infinite", "∞", "-1"):
-            cfg.loop.iterations = None
-        else:
-            try:
-                cfg.loop.iterations = int(v)
-                if cfg.loop.iterations < 1:
-                    raise ValueError
-            except ValueError:
-                return _fail(f"--iterations 无效: {args.iterations!r}"
-                             "（应为整数或 inf）")
-
-    # CLI 覆盖发生在 load_config 的校验之后，须对覆盖结果重新校验。
-    # --workspace 可绕过 Windows cmd 元字符检查，--iterations 的巨大整数
-    # 会让 runner 的 range() 抛 OverflowError（轮次守卫的 CLI 覆盖同理）。
-    need_revalidate = args.workspace is not None or args.iterations is not None
-
-    # ---- 轮次守卫 CLI 覆盖 ----
-    if args.no_rounds:
-        cfg.rounds.enabled = False
-    if args.rounds_verify is not None:
-        cfg.rounds.verify = args.rounds_verify
-        need_revalidate = True
-    if args.rounds_fallback is not None:
-        cfg.rounds.fallback = args.rounds_fallback
-        need_revalidate = True
-    if args.rounds_score is not None:
-        if not (0.0 <= args.rounds_score <= 10.0):
-            return _fail("--rounds-score 必须在 0-10 之间")
-        cfg.rounds.adopt_score = args.rounds_score
-        need_revalidate = True
-
-    if need_revalidate:
-        try:
-            _validate(cfg)
-        except ValueError as e:
-            return _fail(f"参数覆盖无效: {e}")
+    override_error = _apply_cli_overrides(args, cfg)
+    if override_error is not None:
+        return _fail(override_error)
 
     try:
         task = _resolve_task(args)

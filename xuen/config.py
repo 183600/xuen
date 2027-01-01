@@ -125,15 +125,21 @@ def load_config(path: str) -> Config:
     return cfg
 
 
+def _require_str(mapping: dict[str, Any], key: str, name: str,
+                 default: str) -> str:
+    """读取字符串字段：缺省用 *default*；非 ``str`` 抛 ``ValueError(name)``。"""
+    raw = mapping.get(key, default)
+    if not isinstance(raw, str):
+        raise ValueError(name)
+    return raw
+
+
 def _load_config_from_dict(data: dict[str, Any]) -> Config:
     """从字典填充 Config dataclass（会做 YAML 类型归一化）。"""
     # --- agent ---
     agent_data = data.get("agent", {}) or {}
-    agent_command_raw = agent_data.get("command", "")
-    if not isinstance(agent_command_raw, str):
-        raise ValueError("agent.command")
     agent = AgentConfig(
-        command=agent_command_raw,
+        command=_require_str(agent_data, "command", "agent.command", ""),
         timeout=_parse_float_field("agent.timeout", agent_data.get("timeout", 1800.0), 1800.0),
     )
 
@@ -151,27 +157,15 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     # 这里正向归一化：False → "off"，True → "on"（让 _validate 来决定是否接受）
     if isinstance(verify, bool):
         verify = "off" if not verify else "on"
-    rounds_dir_raw = rounds_data.get("dir", "rounds")
-    if not isinstance(rounds_dir_raw, str):
-        raise ValueError("rounds.dir")
-    rounds_repo_raw = rounds_data.get("repo", "")
-    if not isinstance(rounds_repo_raw, str):
-        raise ValueError("rounds.repo")
-    rounds_judge_command_raw = rounds_data.get("judge_command", "")
-    if not isinstance(rounds_judge_command_raw, str):
-        raise ValueError("rounds.judge_command")
-    rounds_fallback_raw = rounds_data.get("fallback", "ai")
-    if not isinstance(rounds_fallback_raw, str):
-        raise ValueError("rounds.fallback")
     rounds = RoundConfig(
         enabled=_parse_bool_field("rounds.enabled", rounds_data.get("enabled"), True),
-        dir=rounds_dir_raw,
+        dir=_require_str(rounds_data, "dir", "rounds.dir", "rounds"),
         verify=verify,
-        fallback=rounds_fallback_raw,
+        fallback=_require_str(rounds_data, "fallback", "rounds.fallback", "ai"),
         adopt_score=_parse_float_field("rounds.adopt_score", rounds_data.get("adopt_score", 7.0), 7.0),
         verify_timeout=_parse_float_field("rounds.verify_timeout", rounds_data.get("verify_timeout", 600.0), 600.0),
-        repo=rounds_repo_raw,
-        judge_command=rounds_judge_command_raw,
+        repo=_require_str(rounds_data, "repo", "rounds.repo", ""),
+        judge_command=_require_str(rounds_data, "judge_command", "rounds.judge_command", ""),
         judge_timeout=_parse_float_field("rounds.judge_timeout", rounds_data.get("judge_timeout", 600.0), 600.0),
     )
 
@@ -206,10 +200,8 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
     # 布尔字段归一化：只接受 Python bool（True/False）或整数 0/1。
     # 其他类型（list、str、其它整数）将由 _validate 来拒绝。
     # 使用 _parse_bool_field 统一布尔字段的 YAML 类型归一化逻辑。
-    tui_raw = data.get("tui")
-    tui = _parse_bool_field("tui", tui_raw, True)
-    color_raw = data.get("color")
-    color = _parse_color_field("color", color_raw)
+    tui = _parse_bool_field("tui", data.get("tui"), True)
+    color = _parse_color_field("color", data.get("color"))
 
     workspace_raw = data.get("workspace", "./workspace")
     if isinstance(workspace_raw, int):
@@ -218,10 +210,7 @@ def _load_config_from_dict(data: dict[str, Any]) -> Config:
         workspace = workspace_raw
     else:
         raise ValueError("workspace")
-    extra_notes_raw = data.get("extra_notes", "")
-    if not isinstance(extra_notes_raw, str):
-        raise ValueError("extra_notes")
-    extra_notes = extra_notes_raw
+    extra_notes = _require_str(data, "extra_notes", "extra_notes", "")
     prompt_data = data.get("prompt", {}) or {}
     max_state_chars = int(prompt_data.get("max_state_chars", 60000))
 
@@ -289,8 +278,8 @@ def _validate(cfg: Config) -> None:
     - ``adopt_score`` 必须在 0-10 范围内
     - ``verify_timeout``/``judge_timeout`` 必须非负
     - ``judge_command`` 必须包含 ``$prompt`` 或 ``$prompt_file``
-    - ``rounds`` 不能是标量（如 ``rounds: on``）——已在 load_config
-      里做了形态检查，此处做兜底
+    - ``rounds`` 不能是标量（如 ``rounds: on``）——形态检查在
+      ``_load_config_from_dict`` 里完成
     """
     _validate_agent(cfg.agent)
     _validate_rounds(cfg.rounds)

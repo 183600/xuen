@@ -79,18 +79,14 @@ def read_state_file(path: Path) -> str:
 
     If the file contains invalid UTF-8, the read is retried under the
     file-lock (to pick up fixes applied by another instance or the write
-    helper).  If the second read also fails, bad bytes are replaced with
-    U+FFFD and the file is atomically written back so that the next read
-    succeeds.  The returned text normalises line endings to ``\n``, so
-    the caller sees the logical content regardless of the platform's native
-    line endings.
+    helper; if that second read succeeds, its result is returned directly).
+    If the second read also fails, bad bytes are replaced with U+FFFD and
+    the file is atomically written back so that the next read succeeds.
+    The returned text normalises line endings to ``\n``, so the caller sees
+    the logical content regardless of the platform's native line endings.
 
     ``OSError`` (e.g. file not found) is raised as-is, and the caller
     decides whether to scaffold or degrade to empty state.
-
-    After acquiring the lock, a second read is attempted; if another
-    process or the helper has already repaired the file, its result is
-    returned directly.
     """
     try:
         return path.read_text(encoding="utf-8")
