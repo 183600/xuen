@@ -2,186 +2,189 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 5 轮（灵感词：地形适应 / 少样本学习 / 消融实验）
+# 灵感循环 · UniBot 世界挑战赛 · 第 6 轮（灵感词：数据配比 / 论文创新点 / 创新点挖掘）
 
-> 检索日期：2027-01-01，全部来源当日复核（与第 4 轮同日，事实层稳定，增量见 §0.7–0.9）。用户提示模板写「第 1 轮」，按状态文件连续轮次处理：本轮为第 5 轮，承接 SLIM-MB（第 4 轮），**不推翻、只叠加 + 修剪**。本轮叠加层命名 **SOfA**（**So**ft-base compensation × **F**ew-shot in-context **A**daptation × **A**blation-probe governance）。已再次确认用户所指即 unibot.unitree.com 赛事，无其他 UniBot 歧义。
+> 检索日期：2027-01-01，全部来源当日复核。用户提示模板写「第 1 轮」，按状态文件连续轮次处理：本轮为第 6 轮，承接 SOfA（第 5 轮），**不推翻、只叠加 + 修剪**。本轮叠加层命名 **MCM**（**M**ixture governance × **C**laim shaping × **M**ining pipeline）。歧义复核：DuckDuckGo 本轮恢复可用，"UniBot" 检索前 5 条全部指向 unibot.unitree.com / HF 集合 / GitHub 模板本体，**无其他 UniBot**。
 
 ## 0. 本轮检索核实的关键事实（含来源与日期）
 
-1. 官网首页/挑战赛页复核：32 项真实桌面任务（抓取/放置/双手协调）、单模型多任务通才评测；数据规模 **32000 episodes / 169h**；每任务「**得分点（满分 100）**」+ 步骤分独立计列；流程 = 注册→提交模型→预约时段→评测系统自动连接你的 API 服务上真机→自动计分上实时榜单。[https://unibot.unitree.com（index.html）与 /challenges.html，2027-01-01]
-2. 排行榜页与运行记录页复核：**仍为「Coming Soon」**——公开榜单截至 2027-01-01 未上线；「榜首 <30%」仍按用户简报的工作假设采纳（公开渠道不可核实）。[https://unibot.unitree.com/leaderboard.html、/runs.html，2027-01-01]
-3. 提交模板 README 全文复核：control_space **joint/ee 互斥**；obs 仅含 4 路相机（480×640）+ 双臂关节(7×2) + **EE base 系(6×2)** + 夹爪(1×2) + lower_body(15) + language（**评测 obs 不含 torso 系 EE、不含 state_torso**）；动作含共享 gripper(1×2) + **pivot[7]** + 所选空间双臂键；N 个连续端口（8765 起，N 另行公布，Approach 2 共享后端须并发 + 状态隔离）；§6 明文：逐步延迟及其方差、返回动作统计规律被记录、计入结果可信度、**可能随结果一并展示**。[https://github.com/unitreerobotics/unibot_submission README，2027-01-01]
-4. 数据集卡片复核（G1_Dex1_HangCup 为样本）：LeRobot v3.0、30fps、AV1、4 相机（头部双目 L/R + 双腕）、单任务 8.8GB / 约 19.5 万帧 / 约 1k episodes；**lower_body(15) = 双腿(hip×3, knee, ankle×2)×2 + 腰(yaw, roll, pitch)**；**pivot[7] = (vx, vy, angle_z, pivot_3..5, height)**；base_command[4]=(vx,vy,angle_z,height)；**obs 与 action 均同时提供 base 系与 torso 系两套 EE** + state_torso(6) + **recomputed_ee_valid 标志**；Dex1 夹爪 5.5(开)→0.0(合)。[https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup；32 任务集合 https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset 当日复核，每任务 969–1.53k episodes，2027-01-01]
-5. UnifoLM-VLA-Base 复核：单策略完成 12 类复杂操作；**卡片正文明确 CC BY-NC-SA 4.0**。[https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base，2027-01-01]
-6. UnifoLM-WMA-0-Base 复核：世界模型两大功能 = (a) 交互式仿真器合成数据；(b) **Policy Enhancement——与动作头连接、通过预测未来交互过程优化决策（即官方支持推理期前瞻）**；代码库存在（HTTP 200）。[https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base、https://github.com/unitreerobotics/unifolm-world-model-action，2027-01-01]
-7. **本轮新发现①（许可矛盾）**：WMA-0-Base 页面许可徽章显示 **apache-2.0**，但卡片正文写 **CC BY-NC-SA 4.0**——官方表述自相矛盾，采用官方基座前必须书面确认（已更新风险表）。
-8. **本轮新发现②（可观测性线索）**：`recomputed_ee_valid` 字段暗示官方 EE 位姿是重算/标定产物 → base/torso 双系一致性可在数据上直接审计（N7a 的落点）。
-9. 检索渠道说明：DuckDuckGo/Bing 通用搜索在本环境返回空（脚本受限），公开新闻渠道未获增量信息；以上事实全部来自官方一手页面；规则手册（飞书）仍需注册后读取，不阻塞分析。
+1. 官网四页复核（首页/挑战赛/排行榜/运行记录）：32 任务 / 32000 episodes / 169h、「得分点（满分 100）」+ 步骤分、注册→提交→预约→评测系统连你的 API 上真机→实时榜单，流程不变；**排行榜与运行记录仍「Coming Soon」**（runs.html 首次 522 超时、重试成功，为空表）。[https://unibot.unitree.com（index/challenges/leaderboard/runs.html），2027-01-01]
+2. 「头部方案」检索：`"UniBot-V1" solution/leaderboard/results` 无任何公开命中——榜单未上线，**头部方案零公开信息**；「榜首 <30%」继续按用户简报采纳为工作假设。第三方命中仅 kineticblocks.com/open-data/unitree-unibot-v1-challenge 的数据集转售页（复核无增量信息）。[DuckDuckGo html 检索，2027-01-01]
+3. **本轮新发现①（32 任务全集可枚举）**：HF 集合页列出全部 32 个任务名与 episode 数：969（PaperCupStacking）–1.53k（ColorArrangement），其余 970–1.07k；集合更新 2026-09-11、单任务数据更新 2026-10-14。任务名可枚举 → 直接派生任务簇（N12 的主矿）。[https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset，2027-01-01]
+4. 提交模板 README 全文复核：与第 5 轮一致（control_space joint/ee 互斥；obs 目录不含 torso 系 EE/state_torso；动作含共享 gripper + pivot[7]；N 个连续端口 8765 起、Approach 2 须并发+状态隔离；§6 逐步延迟/方差与动作统计规律被记录并计入可信度）。[https://github.com/unitreerobotics/unibot_submission，2027-01-01]
+5. 数据集卡片复核：LeRobot v3.0、30fps、AV1、4 相机、obs/action 双系 EE + state_torso(6) + recomputed_ee_valid、pivot[7]、lower_body(15)、Dex1 夹爪 5.5→0.0；**数据集许可徽章 apache-2.0（数据本体可自由使用）**。[https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup，2027-01-01]
+6. 官方模型复核：UnifoLM-VLA-Base 正文 CC BY-NC-SA 4.0；**UnifoLM-WMA-0-Base 现为 gated repo（需登录接受条件才可见文件），许可徽章 apache-2.0 与正文 CC BY-NC-SA 4.0 矛盾依旧** → 采用前书面确认。[https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base、/UnifoLM-WMA-0-Base，2027-01-01]
+7. **本轮新发现②（配比文献锚点，arXiv API https 通道核实）**：Data Mixing Laws（arXiv:2403.16952，混合比例对性能可定量预测）、DoReMi（arXiv:2305.10429，代理模型重加权）、RegMix（arXiv:2407.01492，配比即回归）、**RegMix-D（arXiv:2606.18663，2026，代理训练轨迹驱动的动态配比）**、Skill-It!（arXiv:2307.14430，分阶段技能混合）。[https://export.arxiv.org/api/query，2027-01-01]
+8. **本轮新发现③（R2P 的差异化锚点）**：检索-模仿一族——PriorDataAssisted（arXiv:2210.11435）、FlowRetrieval（arXiv:2408.16944）、Importance-Weights Retrieval（arXiv:2509.01657）、**DARP（arXiv:2606.09758，2026：半参数检索策略，按局部邻域结构重参数化模仿）**；以及 Ego-MINT（arXiv:2612.19892，人机数据配比→通才操作，佐证「配比→通才」是活跃前沿）。它们全部是「检索**数据/样本**」喂训练或作上下文；无一做「检索**低维执行参数** + 权重冻结中间件」→ N8 新颖性边界清晰可写。[https://export.arxiv.org/api/query，2027-01-01]
+9. 检索渠道说明：DuckDuckGo 本轮恢复（第 5 轮「受限」结论作废，以后按轮实测）；arXiv API 的 http 端点在本环境被静默丢弃、https 正常；规则手册（飞书）仍需注册后读取。
 
 ## 1. 思考过程（三个灵感词的碰撞）
 
-### 1.1 「地形适应」→ 重释：桌面人形操作里，真正的「地形」是机器人自己
+### 1.1 「数据配比」→ 配比不是训练超参，是计分函数的镜像；且任务尺寸几乎均匀，真正的杠杆在难度轴
 
-**直觉**：桌面任务没有崎岖地形，但 legged 领域的地形适应方法论（扰动观测、支撑面变化下的不变量、移位后的镇定过渡）恰好对应三个被所有头部方案忽视的失败源：
-- **软基座**：双臂的「基座」是可动、柔性、受负载扰动的躯干+腿。插拔（PlugCharger / PlugInEthernet / DisconnectEthernet）、双手负载转移（FoldTowel / SyringeWaterTransfer / PourOutMedicine）、放置对准（StackBowls / ArrangePlates / PaperCupStacking / PlacePhotoFrame）都会让 base 系 EE 相对真实躯干位姿漂移——**「地面」在动**。堆叠任务 1–2mm 的系统偏差就足以毁掉第二只杯子的放置。
-- **支撑面/站位变化**：评测机位、站位偏移、场地地面软硬差异——N1 的 torso 系不变量已覆盖「静态站位」，本轮补「pivot 移位后的振荡镇定」这一动态缺口。
-- **可观测性审计优先**：数据集同时给 base/torso 双系 EE + recomputed_ee_valid → 可直接量化「晃动」是否可观测、量级多大。**用消融思维先做廉价证伪再决定投入**（N7a → N7b/N7c 的 go/no-go 闸门）。
+**直觉**：比赛按 32 任务平均成功率 + 步骤分排序；训练配比决定模型容量花在哪——**配比就是「你想在哪里得分」的显式声明**。
+- **任务轴先验地「无聊」**：每任务 969–1.53k episodes，尺寸差仅 1.6×，均匀采样 ≈ 按任务均匀。所以真正的杠杆是**难度轴**：$w_i \propto n_i^{\alpha}\cdot(1-\hat{s}_i)^{\beta}$，$\hat{s}_i$ 为回放/WMA-0 代理成功率——头部空间大且可学的任务加权。这是 DoReMi（loss 重加权）/RegMix（配比回归）思想在计分约束下的变体：我们优化的不是 val loss，而是 **min-task 与 avg 代理成功**（与「平均成功率」计分对齐）。
+- **来源轴（四个旋钮）**：真实演示 vs WMA-0 合成（≤25%）vs **位姿抖动增广**（位置泛化场景的直接对策，clean:perturbed ≈ 1:1，幅度用 N12 实测位姿散布 σ_i 而非拍脑袋）vs 指令复述（1:≤3 封顶 + 原句 dropout，防模板过拟合）。
+- **课程轴**：两段式即可（先均匀铺广度，再按难度热点加权）；RegMix-D 的动态配比在单机预算下降级为静态两段（PRUNE 项）。
+- **推理轴（最妙的交叉）**：N8 R2P 的 $\mathrm{softmax}(sim/\tau)$ 本质是**推理期的配比**——τ 就是检索混合温度。训练配比与推理配比共享同一套数学，「配比治理」贯穿两期，一个框架两处生效。
+- **负迁移监控**：单 LoRA 吃 32 任务，逐任务 val loss 回归监控；某簇回退 → 先修配比，不上任务条件化 adapter（单模型合规风险，冻结入 PRUNE）。
 
-**关键技术判断**：若审计发现双系 EE 残差 ≈ 0（纯运动学重算、无柔性信息），则评测期同样不可观测 → 转向 **N7c chunk 重锚定**：以每步新观测做闭环阻尼修正，吸收「模型开环误差 × 躯干漂移 × 机器个体差异」的复合偏差。这是地形适应「反馈镇定」思想在操作里的等价物——legged 机器人靠足底反馈在未知地形上镇定，我们靠 EE 观测反馈在「漂移的基座」上镇定。control_space=ee 时动作本身就是目标位姿，修正零模型改动。
+### 1.2 「论文创新点」→ 把清单折算成三个 claim，用 claim 反向修剪清单
 
-### 1.2 「少样本学习」→ 评测期不能训练，但 k 条演示可以做「非参数外挂」
+**直觉**：榜单 Coming Soon + 头部方案零公开信息（本轮已检索证实）= **首个公开分析位空缺**。参赛技术点若能各自立住一个可辩护的 claim，比赛与论文同路；立不住的就是纯工程，进附录或修剪。
+- **Claim A（方法，主论文）**：权重冻结适配栈——R2P（检索→低维执行参数）+ 会话内标定 + 闭环重锚定，用于人形双臂操作的评测期适应。**与检索-IL 一族的差异锚点（本轮文献核实）**：2210.11435 / 2408.16944 / 2509.01657 / DARP(2606.09758) 全部检索数据/样本进训练或上下文；R2P 检索**标量执行参数**注入护栏中间件——零权重改动、策略无关、失败模式温和；会话标定是 k≈1 的测试期适应。
+- **Claim B（系统）**：软基座补偿（把人形躯干当操作系统的扰动源显式建模）+ 可信度感知服务（恒定延迟、动作良构）——N7+N2 的合体表述。
+- **Claim C（基准/数据）**：首个 Unibot-v1 数据集公开审计（双系 EE 一致性 E6、8 簇统计、初始位姿散布）+ 32 任务人形 VLA 小型配比律研究（E10）；Ego-MINT 佐证该方向活跃。
+- **反向修剪规则（N11）**：清单项必须映射到 Claim A/B/C 之一，否则标「纯工程」进附录候选；N2/N5/N6 属于工程地板（保排名），不冒充创新。
 
-**直觉**：5 类泛化场景（位置/干扰物/背景/未见物/人为干扰）本质是 few-shot 泛化考题，而官方公开的 3.2 万条演示就是现成的「支持集（support set）」。评测期权重冻结，但**检索是推理不是训练**：
-- **R2P（Retrieval-to-Parameters，检索→执行参数）**：以指令+首帧嵌入检索 top-k 演示，提取**低维执行参数**（夹爪闭合宽度 w_c、闭合时刻偏移 τ_g、接近高度 Δz、预抓取偏移、重试预算），按当前检测物体位姿重定向到 torso 系，只覆盖参数、不覆盖轨迹——不与策略对抗，失败模式温和。「未见物」由开放词汇检测映射到最近 seen 类别再取参数：检索解决「见过类似物体怎么办」，VLM 底座解决「完全没见过怎么办」，两者正交。
-- **会话内在线标定（k≈1–5 的元学习）**：评测开始后最初几个 episode 的观测是免费信息：夹爪实际闭合 stall 宽度、腕相机外参偏差、延迟画像——在线更新每端口标定向量。这是「k=1 的地形适应」：把机器个体差异当作需要 few-shot 适应的「地形」。
-- 与 N4 的 WMA-0 合成互补：合成数据在训练期解决分布覆盖，检索在推理期解决实例级对齐。
+### 1.3 「创新点挖掘」→ 把挖掘从灵感升级为管道，本轮产出四类矿
 
-### 1.3 「消融实验」→ 从论文仪式升级为「实验预算治理」
-
-**直觉**：评测名额稀缺、规则手册未读全、三个关键假设（pivot 保持值接受度 / 步分计分规则 / 晃动量级）全部未验证——消融不是论文收尾动作，而是**赛前的主要信息获取手段**：
-- **本地因子化消融流水线**：在 example_env 桩 + 数据回放 + WMA-0 rollout 上跑预注册 2^k 因子矩阵，先在本地杀掉伪创新，再花真机名额。
-- **校准型提交（N9）**：第一次真机提交设计成信息最大化实验——多数任务跑全配置保排名，少数任务按因子矩阵切开关；obs 的 language 指令即任务身份，逐任务切换配置技术上可行（合规性注册后核对）。
-- **清单治理**：每个创新点必须写明 kill-metric（什么消融结果会导致删掉它）——用消融纪律修剪清单本身，防止灵感循环只增不减。
+- **规则矿**：得分点 100 + 步骤分 → 「廉价得分点（接近/抬起）vs 昂贵得分点（放置精度）」分解——精确化需注册后读规则手册（挂起项）。
+- **数据矿（本轮主矿）**：32 任务名可枚举 → **8 簇分类**：插拔连接 3（PlugCharger/PlugInEthernet/DisconnectEthernet）、堆叠排列 10（StackBowls/PaperCupStacking/ArrangePlates/ArrangeTestTubes/ColorArrangement/OrganizeBookshelf/OrganizePencilCase/OrganizeStationery/OrganizeTools/SpellRobot）、收纳悬挂 6（StoreCups/StoreEarphones/StorePaddle/ToolboxStorage/PlacePhotoFrame/HangCup）、打包封口 4（PackDoll/PackBag/PackPhone/ZipUp）、分拣拾取 4（ConveyorSorting/FruitCollection/FruitSorting/PickOutBatteries）、柔性物 2（FoldTowel/RemovePinnedNote）、液体传递 2（SyringeWaterTransfer/PourOutMedicine）、锁具 1（Unlock）。episode 级矿：接触前停顿/抖动段（难点热点）、初始位姿散布 σ_i、按物体夹爪闭合统计。
+- **文献矿**：配比方法菜单（DoReMi/RegMix/RegMix-D/Skill-It/DML）+ R2P 差异化锚点（DARP 族）。
+- **缺口矿**：头部方案的配比在榜单上不可见（没人知道别人怎么混的）→ 系统性配比研究既是比赛优势也是 Claim C。
 
 ### 1.4 三词交叉产物
 
-- 地形 × 少样本 = **会话内标定**（k=1 的在线地形适应）；
-- 消融 × 少样本 = E7（检索参数是否优于全局均值参数，一次 A/B 定生死）；
-- 地形 × 消融 = **E6 晃动可观测性审计**（N7 的立项闸门）；
-- 三者共同指向一个执行顺序：**先证伪、再提交、后堆能力**——这正是第 4 轮「最小可提交模型 + 一次真机校准优先」的形式化升级。
+- 配比 × 挖掘 = **挖掘喂配比**：热点/位姿散布/夹爪统计成为权重来源，而不是拍脑袋 α；
+- 配比 × 论文 = **Claim C**（配比律小研究）；
+- 挖掘 × 论文 = **数据集审计**（首个公开 Unibot-v1 分析）；
+- 三词共同指向：**清单从「点子列表」升级为「claim 组合」，训练从「统一混入」升级为「治理过的配比」，挖掘从「灵感」升级为「管道」——但执行次序不变：N9 证伪闸门 > N2 地板 > 一切能力堆叠。**
 
 ## 2. 本轮结论
 
-SOfA 层 = 「软基座补偿（N7：审计→镇定→重锚定）+ 少样本非参数外挂（N8：R2P + 会话标定）+ 消融治理（N9：校准型提交 + kill-metric）」，叠加在 SLIM-MB 之上。优先级重排：**N9（执行顺序元规则）> N2（可信度地板）> N1 + N7c（分解 + 重锚定）> N8（R2P/标定）> N3 > N4 > N7b > N5/N6**。一句话押注见产物区结尾。
+MCM 层 = 「配比治理（N10：四轴 + E10 网格）+ Claim 折算（N11：A/B/C + 反向修剪）+ 挖掘管道（N12：8 簇 + episode 级热点）」，叠加在 SOfA 之上。优先级：**N9 > N2 > N8（押注，差异化已锚定）> N10（首提交不阻塞，二版增强）> N1+N7c > N12（燃料管道，成本≈0）> N3 > N4 > N7b > N5/N6**。一句话押注见产物区结尾。
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 5 轮：创新点清单 v5（SOfA：软基座 × 少样本 × 消融治理）
+# 产物区 · 第 6 轮：创新点清单 v6（MCM：配比治理 × Claim 折算 × 挖掘管道）
 
-> 检索日期 2027-01-01，来源同想法区 §0，全部当日核验：[官网](https://unibot.unitree.com) · [挑战赛页](https://unibot.unitree.com/challenges.html) · [提交模板](https://github.com/unitreerobotics/unibot_submission) · [数据集集合](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset) · [G1_Dex1_HangCup 卡片](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup) · [UnifoLM-VLA-Base](https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base) · [UnifoLM-WMA-0-Base](https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base)。承接第 4 轮 SLIM-MB（v4 清单）；本轮以「叠加 N7/N8/N9 + kill-metric 治理」为主，冻结项维持冻结。
+> 检索日期 2027-01-01，全部当日核验：[官网](https://unibot.unitree.com) · [挑战赛页](https://unibot.unitree.com/challenges.html) · [提交模板](https://github.com/unitreerobotics/unibot_submission) · [数据集集合](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset) · [G1_Dex1_HangCup](https://huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup) · [UnifoLM-VLA-Base](https://huggingface.co/unitreerobotics/UnifoLM-VLA-Base) · [UnifoLM-WMA-0-Base](https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base) · 文献 arXiv:2403.16952 / 2305.10429 / 2407.01492 / 2606.18663 / 2307.14430 / 2210.11435 / 2408.16944 / 2509.01657 / 2606.09758 / 2612.19892。承接第 5 轮 SOfA（v5 清单）；本轮叠加 N10/N11/N12 + claim 反向修剪；冻结项维持冻结并新增两条。
 
 ## 0. 创新点清单（持续迭代；状态：NEW / DEEPEN / KEEP / PRUNE）
 
 ### N1（DEEPEN）Torso 系动作分解 + 事件触发底盘重定位
-- 继承 v4 全部内容（torso 系不变量、事件触发式 pivot、近似 FK 恢复）。本轮深化两点：
-  ① **control_space 定为 `ee`**（README 允许 joint/ee 二选一）：动作即 base 系 EE 目标位姿，为 N7c 重锚定提供可直接修正的动作形态，也为 R2P 的 torso 系重定向提供自然接口；
-  ② **kill-metric**：E2 站位平移 5cm 重放中 torso 系动作误差无优势 → 降级为「随机站位偏移增广」兜底。
-- 风险不变：pivot 保持值接受度需首测（N9 假设 H2）。
+- 继承 v4/v5 全部（control_space=ee、torso 系不变量、事件触发 pivot、E2 kill-metric）。
+- 本轮增量：**增广幅度由数据说话**——「随机站位偏移」的分布取 N12 实测初始位姿散布 σ_i，不再拍 5cm。
 
-### N2（DEEPEN，仍为地板）可信度工程：恒定延迟 + 动作良构
-- 继承 v4（chunk 摊销 T_a=8、CUDA Graph 固定步时、超时返回上帧动作×0.98、护栏中间件、Approach 2 端口分桶队列）。
-- 本轮新增论据：**恒定延迟是消融可比性的前提**——延迟不稳定会让 A/B 读数混杂执行时间差异，N9 因子矩阵必须跑在 N2 之上。
+### N2（KEEP，地板）可信度工程：恒定延迟 + 动作良构
+- 不变（chunk 摊销 T_a=8、CUDA Graph 固定步时、超时返回上帧×0.98、护栏中间件、Approach 2 端口分桶队列、恒定延迟 = 消融可比性前提）。
 
-### N3（DEEPEN）步分最大化行为策略（永不空转 / 时间盒 / 恢复）
-- 继承 v4（保守接近、腕相机确认×3 帧失败即注入回退子目标、重试预算）。
-- 本轮深化：R2P（N8）为重试逻辑提供**按物体类别的参数化**——小件（电池/试管）与易倾倒物（药水/水杯）的重试阈值、闭合速度、回退子目标不同，由检索参数区别对待。
+### N3（DEEPEN）步分最大化行为策略
+- 继承 v4/v5（永不空转/时间盒/恢复、R2P 按类别重试参数化）。
+- 本轮增量：N12 的**接触前停顿/抖动段统计**直接参数化回退子目标触发阈值（哪些任务在哪一阶段容易卡，用数据定阈值）。
 
-### N4（DEEPEN）低成本基座路线：官方数据 + UnifoLM-VLA-Base LoRA + WMA-0 增强
-- 继承 v4（LeRobot v3.0 管道 → LoRA SFT → WMA-0 合成干扰数据 ≤20% 混入 → 蒸馏小动作头保延迟 → 首版锁先发）。
-- 本轮新增：训练语料做**指令复述增广**（同任务 3–5 种说法模板），对冲评测指令措辞漂移（few-shot 精神，成本≈0）。
-- 许可更新：VLA-Base 正文确认 CC BY-NC-SA 4.0；**WMA-0-Base 徽章 apache-2.0 与正文 CC BY-NC-SA 4.0 矛盾** → 注册时书面确认，备选 π0 / OpenVLA 系。
+### N4（DEEPEN）低成本基座路线：官方数据 + VLA-Base LoRA + WMA-0 增强
+- 继承 v4/v5（LeRobot v3.0 管道 → LoRA SFT → 合成 ≤25% → 蒸馏小动作头保延迟 → 首版锁先发）。
+- 本轮增量：**首版用「均匀 + 难度两段式」直接训，不被 E10 阻塞**；E10 结论只影响第二版。指令复述增广维持（1:≤3 + 原句 dropout）。
+- 许可：VLA-Base CC BY-NC-SA 4.0 确认；WMA-0-Base 现 gated + 徽章/正文矛盾 → 注册时书面确认，备选 π0/OpenVLA 系。
 
 ### N5 / N6（KEEP）动作护栏层 / 五泛化场景对策映射
-- 不变（N5 并入 N2 中间件；N6 的场景映射保持）。N6 一处更新：人为干扰场景追加「**重锚定冻结窗口**」——干扰瞬间暂停 N7c 闭环修正（防止把外部推扰「修正」进动作），干扰消退后恢复。
+- 不变（含 N6 人为干扰场景的「重锚定冻结窗口」）。
 
-### N7（NEW · 地形适应）软基座补偿三层：审计 → 镇定 → 重锚定
-- **动机**：双臂的基座（躯干+腿）是柔性可动结构；插拔/负载转移/放置类任务中 base 系 EE 相对真实躯干位姿漂移；堆叠/插拔精度是 <30% 成功率的主要失分面之一。legged 地形适应方法论（扰动观测、移位镇定、反馈镇定）直接移植。
-- **与现有方案差异**：头部方案把整身当刚体端到端学；本方案显式处理「基座非刚性」，且先审计再立项。
-- **N7a 审计（先做，≈0.5 天，CPU）**：在 32 任务数据上计算 $T_{base\leftarrow torso} = \mathrm{EE}_{base} \circ \mathrm{EE}_{torso}^{-1}$ 的残差分布及其与 lower_body 速度/夹爪负载的相关性；若残差≈0（纯运动学重算）→ N7b 降级，N7c 照做（漂移在评测期来自机器个体/控制器差异，反馈修正仍有效）。
-- **N7b settle guard**：pivot 重定位后监视 lower_body 速度，超阈值期间冻结臂 chunk，防振荡期抓取。
-- **N7c chunk 重锚定（主推）**：每控制步 $a_t \leftarrow a_t + K\cdot\Pi_{\varepsilon}(\mathrm{EE}^{cmd}_{k} - \mathrm{EE}^{meas}_{t})$（仅平移分量；$K\in[0, 0.3]$ 阻尼、ε 限幅 5mm、单侧），吸收开环模型误差与躯干漂移；EE 空间下零模型改动。
-- **kill-metric**：E8 消融中重锚定使动作误差/成功率代理恶化 → 删。
-- **风险**：修正与策略意图冲突产生震荡 → K 随误差自适应衰减 + 单侧限幅；干扰场景需冻结窗口（见 N6）。
+### N7（KEEP）软基座补偿三层：审计 → 镇定 → 重锚定
+- N7a 审计（E6）/N7b settle guard/N7c chunk 重锚定全部继承，E6/E8 闸门不变。
 
-### N8（NEW · 少样本学习；**本轮押注**）检索增强执行参数 R2P + 会话内在线标定
-- **动机**：评测期不能训练，但官方 3.2 万条演示是现成支持集；<30% 格局下丢分大项是「未见物/位置泛化」——R2P 用「见过类似物体」的低维执行先验直接补这块；会话内标定用 k≈1–5 episodes 对冲评测机个体差异（夹爪 stall 宽度、腕相机外参、延迟画像）。
-- **与现有方案差异**：头部方案把一切烧进权重；本方案权重冻结、参数热插拔。检索只输出**低维执行参数**（不覆盖轨迹，不与策略对抗）：闭合宽度 $w_c$、闭合时刻偏移 $\tau_g$、接近高度 $\Delta z$、预抓取偏移、重试预算；参数融合 $\theta_{exec} = \sum_j \mathrm{softmax}(sim(q, d_j)/\tau)\,\theta(d_j)$，$\theta(d_j)$ 从演示 $d_j$ 的夹爪/EE 轨迹统计提取；「未见物」经开放词汇检测映射到最近 seen 类别；会话标定 $w_c^{(m+1)} = \lambda w_c^{(m)} + (1-\lambda)\,\mathrm{stall}(\mathrm{ep}_m)$（λ≈0.7，抓取成功帧触发）。
-- **技术可行性**：FAISS + SigLIP/DINOv2 索引 32k episodes（首帧+指令嵌入）构建一次（单 GPU 数小时）；查询 <20ms（每 reset 一次，零稳态延迟负担）；参数提取为数据统计脚本；会话标定为标量 EMA。
-- **kill-metric**：E7 中 R2P 参数在 held-out 扰动验证集上不优于全局均值参数 → 删，退回 N5 全局阈值。
-- **风险**：开放词汇检测错配 → 置信度加权、低置信回退全局值；「检索改行为」合规性 → 同一模型权重仅推理配置，注册后核对。
+### N8（DEEPEN，**连续第 2 轮押注**）R2P 检索执行参数 + 会话内在线标定
+- **动机**：继承 v5（未见物/位置泛化两大丢分项、权重冻结、k≈1–5 会话适应）。
+- **与现有方案差异（本轮文献核实后锐化）**：检索-IL 一族（PriorDataAssisted arXiv:2210.11435、FlowRetrieval arXiv:2408.16944、Importance-Weights arXiv:2509.01657、DARP arXiv:2606.09758）检索的是**数据/样本**进训练或上下文；R2P 检索的是**标量执行参数**（w_c、τ_g、Δz、预抓取偏移、重试预算）注入护栏中间件——权重冻结、策略无关、失败模式温和；会话标定是 k≈1 测试期适应。这是 Claim A 的核心差异句。
+- **燃料管道（N12）**：按簇参数先验——C1 插拔（Δz/侧向偏移/重试）、C5 小件分拣（w_c 精细）、C7 液体（倾倒时机），从对应簇 episodes 的夹爪/EE 统计提取。
+- **推理轴配比**：检索温度 τ 纳入 E10 网格（与训练配比同一治理框架）。
+- **kill-metric 不变**：E7 不优于全局均值参数 → 删。**风险不变**：开放词汇错配回退、检索合规性核对。
 
-### N9（NEW · 消融实验；战略元规则）校准型提交：预注册因子化消融
-- **动机**：评测名额稀缺 + 三个未验证假设（pivot 保持值接受度 / 步分计分规则 / 晃动可观测性）→ 第一次真机提交应设计成信息最大化实验，而不是「跑一遍看分数」。
-- **设计**：全配置跑多数任务保底；选 8 个任务按 2³ 因子矩阵切换 {护栏 on/off} × {重锚定 on/off} × {pivot HOLD vs 零}（同族任务两两配对各吃一个组合）；预注册假设：**H1** 重锚定使放置类任务步骤分 +≥5；**H2** pivot HOLD 无 ACTION REJECTED；**H3** 护栏关闭 → 动作统计异常率显著上升。obs 的 language 指令即任务身份，逐任务切换技术上可行。
-- **清单治理**：每个创新点必须写 kill-metric（N1: E2；N7a: E6；N7c/N2/N3: E8；N8: E7）——用消融纪律修剪清单本身。
-- **风险**：按任务切配置若违反规则 → 退化为跨次提交逐因子校准；per-task 结果可见性未知 → 自记录日志与官方步骤分交叉对账。
+### N9（DEEPEN，战略元规则）校准型提交：预注册因子化消融
+- 继承 v5（H1 重锚定 +≥5 步分 / H2 pivot HOLD 无 REJECTED / H3 护栏关闭→异常率上升）。
+- 本轮升级：8 个因子任务改为**每簇一个代表**（覆盖全部机制族）：{PlugCharger(C1), StackBowls(C2), PlacePhotoFrame(C3), PackBag(C4), FruitSorting(C5), FoldTowel(C6), PourOutMedicine(C7), Unlock(C8)} 吃 2³ 组合。
+
+### N10（NEW · 数据配比）MixGov：四轴配比治理
+- **动机**：平均成功率计分 → 容量应流向「头部空间 × 可学性」最大的任务；任务尺寸近均匀（969–1.53k），数量轴杠杆小，难度轴才是主杠杆；四个来源（真实/合成/抖动/复述）各有独立旋钮。
+- **与现有方案差异**：DoReMi/RegMix 优化 val loss；本方案优化与计分对齐的 min-task/avg 代理成功，且把推理期检索温度纳入同一治理框架（训练×推理双期配比）。
+- **技术可行性**：权重公式 $w_i \propto n_i^{\alpha}(1-\hat{s}_i)^{\beta}$；代理 $\hat{s}_i$ 来自回放 + WMA-0 rollout（单 GPU 数小时/配置）；网格 ≤12 配置 × 3 seeds，rank-robust（平均秩）选择。
+- **所需资源**：32k episodes 本地 + 单张 24–48GB GPU；无真机。
+- **落地步骤**：E12 挖掘产出 ŝ_i/σ_i/热点 → E10 网格 → 若 min-task ≥3pt 立项精调，否则退回「均匀+两段式」→ 结论进 N4 第二版。
+- **kill-metric**：E10 网格平坦（无配置稳定优于均匀）→ 砍掉 β/来源精调，只留两段式。
+- **风险**：代理与真机脱钩 → 小网格 + rank-robust + 不阻塞首版。
+
+### N11（NEW · 论文创新点）Claim 三角 + 反向修剪规则
+- **动机**：榜单 Coming Soon、头部方案零公开信息（本轮检索证实）→ 首个公开分析位空缺；比赛技术点折算成 claim 才能区分「创新」与「工程」。
+- **设计**：Claim A（方法）= 权重冻结适配栈（N8+N7c+会话标定）；Claim B（系统）= 软基座 + 可信度感知服务（N7+N2）；Claim C（基准/数据）= Unibot-v1 审计（E6+E12）+ 配比律小研究（E10）。反向修剪：清单项必须映射到 A/B/C，否则标「纯工程」进附录候选（N2/N5/N6 属地板，不冒充创新）。
+- **所需资源**：≈0（治理规则）；写作时间盒 ≤10% 总工时，首提交前不动笔。
+- **kill-metric**：E11 评审中无 claim 支撑且非地板者 → 附录候选/冻结。
+- **风险**：论文导向挤占比赛 → 时间盒硬约束。
+
+### N12（NEW · 创新点挖掘）Mining 管道（成本≈0，全离线）
+- **动机**：把「找创新点」从灵感变成可复跑流程；本轮矿：32 任务名全集（HF 集合页）→ 8 簇。
+- **产出四类**：①簇表（C1 插拔 3 / C2 堆叠排列 10 / C3 收纳悬挂 6 / C4 打包封口 4 / C5 分拣拾取 4 / C6 柔性物 2 / C7 液体传递 2 / C8 锁具 1）喂 N9 因子分配与 R2P 簇级先验；②episode 级热点（接触前停顿/抖动段）喂 N10 β 权重与 N3 阈值；③初始位姿散布 σ_i 喂 N1 增广幅度与 N10 抖动比；④按物体夹爪闭合统计喂 R2P θ 提取；另有双系 EE 残差（=E6）喂 N7 闸门。
+- **kill-metric**：挖掘产物经 E8/E12 交叉验证无效（热点≠难点、σ_i 无关增广收益）→ 对应软信号降权为 0。
+- **风险**：停顿≠难（可能是稳）→ 热点只作软权重，不做硬过滤。
 
 ### PRUNE（本轮）
-- π_base 的「RL 重定位双实现」降级为「脚本式预设站位失败后才立项」（第 4 轮预留 → 本轮降成本）。
-- 「WMA-0 物体移植合成」标记为探索性，不入主路线（sim-to-real 裂缝未量化前不动）。
-- 维持第 4 轮冻结：IASN 演示压缩、HRT 独立实时调度、自建 10k 对抗数据集。
+- **新增冻结**：「任务条件化 adapter / 按指令切换双 LoRA」（单模型合规风险 + 配比可解）；「RegMix-D 式动态配比」（单机预算下降级为静态两段课程）。
+- 维持冻结：IASN 演示压缩、HRT 独立实时调度、自建 10k 对抗数据集、π_base RL 双实现（脚本式预设站位失败后才立项）、WMA-0 物体移植合成（探索性）。
 
-## 1. 核心伪代码：SOfA Policy 主循环（v4 SLIM 基础上的增量）
+## 1. 核心伪代码（v5 SOfA 增量：离线挖掘管道 + 训练侧 MixSampler；推理主循环不变）
 
 ```
-# 会话级（每端口独立，N8b + N2 状态隔离）
-on reset(task_id, instruction):
-    θ_exec   ← R2P.retrieve(embed(instruction), embed(cam_head_left))   # k=5，<20ms
-    θ_session ← 默认标定向量（w_c、外参偏差、延迟画像）
-    obs_hist.clear()；重锚定状态清零
+# ── 离线挖掘管道（N12，一次构建，CPU/单 GPU）──
+for task_i in 32任务:                       # LeRobot v3.0，apache-2.0
+    eps  ← load(task_i)
+    ŝ_i  ← 回放成功率代理 ∪ WMA-0 rollout 代理
+    H_i  ← {接触前停顿/抖动段}（速度阈值 + EE 残差窗口）
+    σ_i  ← 初始位姿散布（首帧 base 系 EE 协方差）
+    g(o) ← 按物体的夹爪闭合宽度/时刻统计      # → R2P 索引 θ(d)
+resid ← ‖EE_base ∘ EE_torso⁻¹‖ 分布          # = E6 审计，N7 闸门
 
-# 每步（N2 恒定节奏，T_a=8，CUDA Graph 固定步时）
-每 8 控制步：
-    x_t ← Normalize(obs) ∪ FK_torso(lower_body)      # N1：恢复 torso 系量
-    chunk ← VLA_LoRA(x_t, Q)                          # 输出双臂 EE(base 系) + 夹爪
-    for k in 0..7:
-        e ← EE_cmd(chunk[k]) − EE_meas                # N7c 重锚定（仅平移）
-        a_arm ← clip(chunk[k] + K·e, [−ε, +ε])
-        a_arm ← Guard(a_arm, θ_exec, θ_session)       # N2/N5/N8：限幅/NaN/w_c/τ_g
-        if 刚发生 pivot 且 ‖q̇_lower‖ > 阈值:
-            freeze chunk（N7b 镇定期，重锚定同样冻结）
-        elif ReachMargin(torso_ee_k) < δ_reach:
-            a_pivot ← π_base(q_lower)                 # N1 事件触发（低频）
-        else:
-            a_pivot ← HOLD
-        yield a_arm ∪ a_pivot
-    # N8b：腕相机确认抓取成功 → 用夹爪停滞值 EMA 更新 w_c（每端口隔离）
+# ── 训练侧 MixSampler（N10，两段课程）──
+w_i ← n_i^α · (1−ŝ_i)^β ; w_i ← normalize(w_i)
+stage1（铺广度）: 采样配比 p(real)=1−ρ_s, p(synth)≤0.25,
+                  p(jitter)=0.5（幅度~σ_i）, p(paraphrase)≤0.75（1:≤3）
+stage2（攻热点）: w_i ·= 1[task_i ∈ hot(H)]^β2
+E10 网格：{α∈{0,0.5}}×{β∈{0,1}}×{ρ_s∈{0,0.2}}×{jitter∈{0,0.5}} 取 ≤12 配置
+         × 3 seeds → 按 (avg, min-task) 平均秩选择；min-task ≥3pt 才立项精调
 
-异常分支：
-    推理超时 → 上帧动作 × 衰减 0.98（N2 良构、N3 不空转）
-    腕相机目标缺失 ×3 帧 → 注入 R2P 回退子目标，重试预算 θ_exec.retry（N3+N8）
-    外部干扰检测（N6）→ 冻结重锚定窗口，干扰消退后恢复
+# ── 推理主循环：与 v5 完全一致 ──
+# on reset: θ_exec ← R2P.retrieve(instr, head_L)，τ 取自 E10 推理轴网格
+# 每步: N1 torso 分解 → N7c 重锚定 → N2/N5/N8 护栏 → N1 事件触发 pivot → N8b 会话标定
 ```
 
-## 2. 实验设计（E1–E9；E6–E9 为本轮新增，全部可本地先行）
+## 2. 实验设计（E1–E12；E10–E12 为本轮新增，全部本地先行）
 
 | 实验 | 内容 | 判据 |
 |---|---|---|
-| E1 接口基线 | ExamplePolicy 双终端全流程 | token 逐步通过、无 ACTION REJECTED、延迟分布 |
-| E2 torso 系消融（N1 kill-metric） | base vs torso 同数据同预算 | 站位平移 5cm 重放动作误差 |
-| E6 晃动可观测性审计（N7a 闸门） | 32 任务上 ‖EE_base ∘ EE_torso⁻¹ 残差‖ 分布，及其与 lower_body 速度/夹爪负载的相关 | 残差 >1mm 且相关显著 → N7b 立项；否则 N7b 降级、N7c 照做 |
-| E7 R2P 离线 A/B（N8 kill-metric） | held-out 扰动验证集：R2P 参数 vs 全局均值参数 | 动作误差与成功判据代理改善 ≥2pt |
-| E8 因子消融矩阵（N9 本地版） | {护栏, 重锚定, torso 系, R2P, T_a∈{4,8,16}} 在回放桩 2^k | 每因子对步骤分代理的边际贡献；剔除负贡献因子 |
-| E9 probe 评审 | N9 提交前 checklist | 假设预注册、回滚配置、逐任务日志齐全 |
-| E3/E4/E5/首次真机 | 继承 v4：护栏影响 / WMA-0 增强对比 / 3 端口压测 / 最小可提交模型 | 同 v4 |
+| E10 配比网格（N10 kill-metric） | 代理模型 × ≤12 配置 × 3 seeds，逐任务代理成功率 | 最优混合 vs 均匀：min-task ≥3pt → 立项精调；平坦 → 退回均匀+两段式 |
+| E11 claim 映射评审（N11） | 清单项 ↔ Claim A/B/C 逐项映射 | 无 claim 且非地板 → 附录候选/冻结 |
+| E12 数据集审计（N12 产出，兼 Claim C 素材） | 8 簇表 + ŝ_i + σ_i + 夹爪统计 + E6 残差 | 汇成审计报告；热点/散布/统计进入 w_i 与 R2P 索引 |
+| E1–E9 | 继承 v5：E1 接口基线 / E2 torso 消融 / E6 晃动审计 / E7 R2P A/B / E8 因子矩阵 / E9 probe 评审 / E3–E5 | 同 v5 |
 
-## 3. 部署拓扑（不变，引自 v4）
+## 3. 部署拓扑（推理侧不变，引自 v4/v5；训练侧新增离线层）
 
 ```
-评测器 ──8765/8766/8767──> [轻量端口进程 ×N]（独立 obs 环形缓冲 / reset 隔离 / θ_session 每端口一份）
-                                   │ 并发队列（按端口分桶）
-                                   ▼
-                        [共享推理后端 ×1]（VLA-LoRA，CUDA Graph，恒定节奏）
-                                   │
-                        [护栏中间件]（限幅/NaN/夹爪守卫/重锚定/pivot 保持）
-                                   ▲
-                        [R2P 索引（FAISS）+ 会话标定器]（reset 时查询，每端口隔离）
+[离线层] 32任务挖掘(N12) → 配比权重(N10) → LoRA SFT(N4) → 蒸馏动作头
+                                                       ↓
+评测器 ──8765/8766/8767──> [端口进程 ×N]（reset/θ_session 隔离）
+                                │ 并发队列（按端口分桶）
+                                ▼
+                     [共享推理后端 ×1]（VLA-LoRA，CUDA Graph，恒定节奏）
+                                │
+                     [护栏中间件]（限幅/NaN/夹爪守卫/重锚定/pivot 保持）
+                                ▲
+                     [R2P 索引（FAISS，簇级参数先验）+ 会话标定器]
 ```
 
-## 4. 风险表（增量；继承 v4 全部条目）
+## 4. 风险表（增量；继承 v4/v5 全部条目）
 
 | 风险 | 触发条件 | 缓解 |
 |---|---|---|
-| 按任务切配置被判定违规 | N9 首测 | 注册后核对规则；退化为跨次提交逐因子校准 |
-| WMA-0 许可徽章与正文矛盾 | 采用官方基座 | 注册时书面确认；备选 π0/OpenVLA |
-| 开放词汇检测错配致参数污染 | E7 | 置信度加权 + 低置信回退全局值 |
-| 重锚定与策略意图冲突（震荡） | E8 | K 自适应衰减 + 单侧限幅 + 干扰冻结窗口 |
-| 通用搜索渠道受限（新闻盲区） | 持续 | 每轮直查官方四页；注册后跟踪 Discord/飞书手册 |
-| 继承 v4：pivot 接受度 / 计分规则 / 并发阻塞 / CC BY-NC-SA 合规 | 同 v4 | 同 v4 表 |
+| E10 代理指标与真机脱钩，网格结论不可迁移 | E10 | 网格 ≤12、3 seeds 平均秩、首版不被阻塞（均匀+两段式先发） |
+| 复述/抖动增广过拟合模板分布 | E10/E7 | 复述 1:≤3 封顶 + 原句 dropout；抖动幅度取实测 σ_i |
+| 挖掘热点标签噪声（停顿≠难） | E12/E8 | 热点只作软权重 β，不做硬过滤，E8 交叉验证 |
+| 检索-IL 文献撞车（DARP arXiv:2606.09758 等） | 论文期 | Related Work 显式差异化（参数 vs 数据、权重冻结 vs 半参数、真机评测设定）；E7 消融支撑 |
+| 论文导向挤占比赛时间 | 持续 | 写作时间盒 ≤10%，首提交前不动笔 |
+| 继承：按任务切配置合规 / WMA-0 许可矛盾（现 gated）/ 开放词汇错配 / 重锚定震荡 / 搜索渠道轮测 | 同 v4/v5 | 同 v4/v5 表 |
 
-## 5. 本轮最大风险
+## 5. 本轮最大风险 + 一句话押注
 
-**三个灵感词都指向「先获取信息再投入」：E6/E7/E8 的结果会重塑 N7/N8 的形态甚至删掉它们；在审计未完成前不要为 N7/N8 写任何真机代码。最大风险仍然是把未验证假设（pivot 接受度、计分规则、晃动量级）当事实堆叠技术栈——N9 校准型提交就是为此而设的闸门。**
+**三个词都把「训练与清单本身」变成被研究对象；最大风险是 E10 消耗 GPU 却产出与真机脱钩的结论——配比网格必须小步、rank-robust、且绝不阻塞首版先发（N4 首版用均匀+两段式）；其次最大风险仍是把未验证假设（pivot 接受度、计分规则、晃动量级）当事实堆叠——N9 闸门地位不因本轮任何新点而动摇。**
 
-**一句话押注：本轮最值得押注的是 N8 的低风险子集——R2P 检索执行参数 + 会话内在线标定：唯一同时吃「未见物/位置泛化」两个丢分大项、权重零改动、且可经 N9 校准型提交低成本验证的创新点；N2 仍是地板，N7c 重锚定是免费顺手的第二杠杆。**
+**一句话押注：本轮最值得押注仍是 N8——它现在是「Claim A 权重冻结适配栈」的主件：对 DARP/检索-IL 一族的差异化已锚定（检索参数而非检索数据）、燃料由 N12 挖掘管道按簇供给、检索温度 τ 与 N10 推理轴配比打通；N2 地板与 N9 闸门的执行次序不变。**
 <!-- ARTIFACT:END -->
