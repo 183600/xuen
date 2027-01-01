@@ -1424,9 +1424,9 @@ class RoundGuard:
                 continue
             parts = line.split(None, 2)
             if len(parts) < 2:
+                # 只有候选 id、没有分数的行不进入映射（_parse_verdict_line
+                # 对这种行返回 (None, "")，语义等同「未评分」）
                 continue
-            cid, raw_score, comment = parts[0], parts[1], (
-                parts[2].strip() if len(parts) > 2 else "")
             cid = parts[0]
             score, comment = _parse_verdict_line(line)
             if score is None and cid in out and out[cid][0] is not None:
@@ -1657,8 +1657,9 @@ def _last_comment(text: str, max_lines: int = 5) -> str:
              if ln.strip() and not any(p.search(ln) for p in _SCORE_PATTERNS)]
     return " / ".join(lines[-max_lines:])[:300]
 
+
 def _parse_verdict_line(line: str) -> Tuple[Optional[float], str]:
-    """从 verdicts.txt 行为解析评分与评语。
+    """从 verdicts.txt 的单行解析评分与评语。
 
     返回 (score, comment)；若无法解析或分数非有限值，score 为 None。
     格式：<候选id> <0-10分> [评语]

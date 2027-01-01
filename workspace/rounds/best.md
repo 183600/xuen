@@ -2,205 +2,286 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 7 轮（灵感词：多任务学习 / 模型蒸馏 / 快速原型）
+# 灵感循环 · UniBot 世界挑战赛 · 第 5 轮（灵感词：仿真到现实 / 鲁棒性 / 自主导航）
 
-> 检索日期：2027-01-01，全部来源当日复核。用户提示模板写「第 1 轮」，按状态文件连续轮次处理：本轮为第 7 轮，承接 MCM（第 6 轮），**不推翻、只叠加 + 修剪**。本轮叠加层命名 **PDX**（**P**robe × **D**istill × e**X**press）。歧义复核：官网/GitHub/HF 三渠道本轮检索全部指向 unibot.unitree.com 赛事本体，**无其他 UniBot**。
+> 检索日期：2027-01-01。本轮承接 CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE-VCDFC-D^4RTC-FSTAR，在其上叠加「分布鲁棒置信集适配、信任阶梯单调升降级、移动即辨识与自主探试调度」，合称 **ASTRA**（Autonomous & distributionally-robust Sim-to-real Trust-ladder Adaptation）。**不推翻 FSTAR 的「分解-探试-门控」骨架，仅把点估计信任升级为集合信任 + 分级授权，并把辨识范围扩展到移动底盘。**
 
-## 0. 本轮检索核实的关键事实（含来源与日期）
+## 0. 一句话判断
 
-1. 官网四页复核（**新坑：裸 curl 返回 567 WAF 防护页，须带浏览器 UA**）：首页/挑战赛页 200，内容与第 6 轮一致——32 任务 / 32000 episodes / 169h、「得分点（满分 100）」+ 步骤分、注册→提交→预约→评测系统连你的 API 上真机→实时榜单；**排行榜与运行记录正文仍「Coming Soon」**（leaderboard.html 与 runs.html 本次成功抓取，表体均为 Coming Soon）。[https://unibot.unitree.com（index/challenges/leaderboard/runs.html），2027-01-01]
-2. 提交模板复核：README 与第 6 轮一致（control_space joint/ee 互斥；obs 双系 EE + state_torso；动作含共享 gripper + pivot[7]；N 个连续端口 8765 起、Approach 2 须并发 + 状态隔离；§6 逐步延迟/方差与动作统计规律被记录并计入可信度）。GitHub API 显示 repo 最后 push 2026-08-21 =「**version 2, support observation-based frame-skipping stacking**」——**模板 v2 的跳帧堆叠是第 6 轮漏记的接口事实**：观测端允许 frame-skipping + 帧堆叠，与 obs_delta_indices/image_resize 同属接口可调项，N2 延迟预算与 N14 影子评测器都必须支持该开关。[https://github.com/unitreerobotics/unibot_submission，2027-01-01]
-3. **本轮新发现①（官方模型新增两个）**：UnifoLM-WLA-1.0-Base（2026-09-28 创建、**apache-2.0、非 gated、270 下载**，但 README 仅 license 行 28B、**用途未知**）；UnifoLM-VLA-Libero（2026-01-28、非 gated，卡片即 UnifoLM-VLA-0 技术卡，**官方自己在 LIBERO 多任务基准上微调的示范**）。WMA-0-Base 维持 gated:auto + 许可矛盾；WMA-0-Dual 非 gated apache-2.0。WLA-1.0 的用途列入挂起项（待 UnifoLM 技术报告），**若 WLA 是长程/world 系模型且许可干净，可能替代 WMA-0 成为合成数据 teacher**。[https://huggingface.co/api/models?author=unitreerobotics + /unitreerobotics/UnifoLM-WLA-1.0-Base、/UnifoLM-VLA-Libero，2027-01-01]
-4. 头部方案检索：DuckDuckGo 本轮被人机验证拦截（返回选鸭子验证码页，与第 5 轮「受限」结论一致——该渠道按轮实测，不可依赖）；Bing 检索 `"UniBot-V1" challenge solution OR leaderboard OR results` 无任何有效命中（首位命中五金店 Menards）。**头部方案继续零公开信息**，「榜首 <30%」维持用户简报工作假设。第三方仍只有 kineticblocks 数据集转售页，无增量。[Bing/DDG，2027-01-01]
-5. 32 任务数据集全集复核：HF API 列出 52 个 unibot 相关数据集，32 任务 + DiverseManip/Sim 系全部在列（apache-2.0）；集合页 episode 分布与第 6 轮一致（969–1.53k）。[https://huggingface.co/api/datasets?author=unitreerobotics，2027-01-01]
-6. **本轮新发现②（MTL/蒸馏文献锚点，arXiv API https 通道核实）**：PCGrad「Gradient Surgery for Multi-Task Learning」（arXiv:2001.06782，负迁移的梯度视角）、task affinity 一族（arXiv:2409.xxxx Scalable Multitask… Task Affinity、2026-02 Ensemble Prediction of Task Affinity）、**RLDG（arXiv:2412.09858，通才策略 RL 蒸馏——方向是通才→专家，与我们相反，关键差异化锚点）**、**WAM-OPD（arXiv:2609.34250，world action model on-policy 蒸馏，2026-09）+ Flash-WAM（2026-06）+ ForeTime-VLA（2026-06）——WAM 蒸馏是 2026 年活跃前沿**、**OpenVLA-OFT（arXiv:2502.19645「Fine-Tuning VLA Models: Optimizing Speed and Success」——速度与成功率兼得的微调标准引用，支撑 N4 蒸馏动作头）**、multi-teacher distillation 一族（SigLino 2025-12 等，CV 域成熟、机器人动作域未见）、LIBERO（arXiv:2306.03310，UnifoLM-VLA-Libero 所用基准）。[https://export.arxiv.org/api/query，2027-01-01]
-7. 检索渠道说明：官网需浏览器 UA（567 防护页按轮实测）；DDG 验证码拦截、Bing 无效、arXiv 仅 https；规则手册（飞书）仍需注册后读取。
+**本轮聚焦：封堵 FSTAR 的「高置信度错误适配」风险——把部署信任从点估计 ξ̂ 升级为 Fisher 置信椭圆 C_α 上的 min-max 分布鲁棒适配，以显式最坏情况性能退化界 Δ_worst 驱动四级信任阶梯（L0 sim 先验 → L1 鲁棒适配 → L2 名义适配 → L3 全量适配）的不对称迟滞升降级；同时借「自主导航」把辨识域扩展到移动底盘（Ξ 16→24 维），用「移动即辨识」的被动巡航数据（经 PE 检验）替代近半主动探试，并把「探试 vs 作业 vs 导航到探试位」交给 lookahead-2 贝叶斯信任域调度器，实现无演示长时程自主作业。**
 
-## 1. 思考过程（三个灵感词的碰撞）
+---
 
-### 1.1 「多任务学习」→ N10 管「容量去哪」，本轮补「负迁移在哪」的测量仪
+## 1. 思考过程（直觉 → 形式化）
 
-**直觉**：通才赛道（单模型吃 32 任务）本质是 MTL 实战；MTL 文献（PCGrad 2001.06782、task affinity 一族）的核心教训是**任务间既有迁移也有负迁移**，而负迁移必须被测量才能被治理。
-- 第 6 轮 N10（MixGov）从**数据配比**角度管容量分配（w_i ∝ n_i^α(1−ŝ_i)^β），但它的代理 ŝ_i 来自回放 + WMA-0 rollout——**回放代理测的是「数据可模仿度」，不是「模型在簇间的相互拖累」**。
-- 最便宜的负迁移测量仪：**簇专家探针**——8 簇各训一个 LoRA（共享 VLA-Base 底座，单 GPU <1 天/簇，可并行），簇内任务上的探针成功率 vs 通才模型同任务成功率，gap_c > 0 显著即负迁移证据。这是 task affinity 思想在「簇级 LoRA + 影子评测」下的廉价实例化（32 任务全量探针被修剪——8 簇粒度已够）。
-- **探针即原型**（与灵感词 3 交叉）：每个探针同时产出 ①簇上界（负迁移证据）②更贴近成功率的 ŝ_i（反哺 N10，替换低质回放代理）③簇内富集的高质量 rollout 样本（喂 R2P 参数提取）④蒸馏 teacher（见 1.2）——**一物四吃，总成本 ≈ 2–3 GPU·天**。
-- 梯度冲突监控（PCGrad 思想）降级为**日志级**：训练时按簇记录梯度余弦相似度，只作 E13 的旁证与 N10 的配比调整信号；PCGrad/CAGrad 全量优化器实现被修剪（LoRA 小参数量场景收益低、工程重）。
+### 1.1 直觉与动机：保险本身也要保险
 
-### 1.2 「模型蒸馏」→ 三个方向分辨，真正的杠杆是「专家→通才的能力回注」
+三个灵感词拼在一起的反应：**FSTAR 解决了「怎么适配」，但它的信任模型是单点赌注；鲁棒性要求把赌注变成保险；自主导航同时提供「更大的风险面」和「免费的辨识数据」。**
 
-**直觉**：蒸馏在比赛语境有三种完全不同的用法，必须分辨：
-- ①**动作头压缩**（N4 已有）：大 VLA → 小动作头保延迟，OpenVLA-OFT（2502.19645）证明「速度与成功率」可兼得。本轮升级：小动作头的蒸馏目标与 ③ 统一——**多教师 KL**（通才 + 簇专家）一步到位，不再是单纯自蒸馏。
-- ②**WAM 蒸馏族**（外部趋势，挂起）：WAM-OPD/Flash-WAM/ForeTime-VLA 显示 2026 年「从 world action model 蒸馏 VLA」很热；若 WLA-1.0-Base 许可干净且是世界系模型，它可能成为比 WMA-0 更好的合成数据/蒸馏 teacher。但在官方用途未明前不动手（挂起项）。
-- ③**EXPro：簇专家 → 通才的多教师蒸馏回注（本轮主矿）**：比赛只许单模型（control_space 互斥、单策略类），簇专家**不能上场**——那就把专家当 teacher：对同 batch 的动作 chunk 做 KL（student=通才 LoRA，teacher=该样本所属簇的专家 LoRA + 通才自身自蒸馏项），把 8 簇专家的能力**蒸馏回一个通才模型**，推理时零 MoE、零 adapter 切换、恒定延迟——完全合规。
-  - **与 RLDG（2412.09858）的差异化**：RLDG 是通才 teacher → 任务专家 student 的 RL 蒸馏（能力分散方向）；EXPro 是簇专家 teachers → 通才 student 的**监督 KL 回注**（能力聚合方向），无 RL、同底座 LoRA（teacher 几乎免费）、训练期完成、推理单模型。Related Work 可写：「我们反转蒸馏方向，用评测赛制约束（单模型）作为聚合蒸馏的动机」。
-  - **与 multi-teacher distillation 一族（CV 域）的差异化**：域不同（机器人动作 chunk vs 图像表征），且我们的 teacher 是「簇专家策略」而非「不同架构/规模的同任务模型」。
-  - **合规注意**：蒸馏产物是 CC BY-NC-SA 4.0 底座（VLA-Base）的衍生物——比赛部署（非商业评测）应可用，但**公开权重受限** → Claim C 论文只发方法 + 审计数据，不发蒸馏权重；或整体迁到 apache-2.0 底座（π0 系/OpenVLA 系）后再开源。注册时书面确认。
+1. **鲁棒性视角的缺口**：FSTAR 的门控 λ_t 只看后验方差 U_t = tr(Σ_ξ·diag(w))——这是「参数估计的离散度」，不是「适配后性能的保证」。第 4 轮风险表已预言失败模式：若真实域差不在 Ξ + 低秩残差的结构假设内，后验会自信地收敛到错误 ξ̂，U_t 变小、λ_t→1，系统全速冲向错误适配。**方差小 ≠ 性能好**——必须直接对性能定义最坏情况界。
+2. **自主导航的双刃**：无演示自主作业使探索空间不再被演示方案 DS 约束，域差暴露面更大更不可预测，鲁棒层从「可选」变「必需」；但移动底盘每次转向激励地面摩擦、每次加减速激励质量/惯量——巡航轨迹天然满足 PE，是免费探试，可大幅替代 K≤20 的主动探试预算。
+3. **调度缺口**：FSTAR 的探试由 HRT 在空闲相位机会主义分配，本质仍是任务驱动的。真正自主的系统要自己回答：何时停下作业去探试？去哪里探试（导航目标即探试位点）？信任到什么程度才允许升级？——这是决策问题，不是估计问题。
 
-### 1.3 「快速原型」→ 把「首版锁先发」从口号升级为回路
+### 1.2 三个新创新点（C5–C7，叠加 C1–C4）
 
-**直觉**：真机评测要注册→预约→排队（天级），而标准化 API 是唯一接口——**接口标准化本身就是可模拟的**。
-- **N14 ShadowBench 影子评测器**：按 README §2/§3 的 obs schema（4 相机、双系 EE、state_torso(6)、lower_body(15)、Dex1 夹爪）从 LeRobot v3.0 数据集回放 32 任务初始状态 → 模型出动作 → 用录制真值帧做伪环境推进（开环 + 容差判定）→ 产出影子成功率、步骤分模拟、§6 延迟记录。支持模板 v2 的 frame-skipping stacking 开关。
-- **定位纪律**：影子分是「回归测试 + 排序参考」，不预测真机绝对值（开环漂移 vs 真机闭环有本质差距）；kill-metric 是影子-真机秩相关（E15）。
-- **时间盒节奏**：D0–D7 首版（均匀+两段式 LoRA 过影子环后立即预约真机锁先发）；D8–D14 R2P + E13 探针并行；D15–D28 E10 配比网格 + E14 蒸馏回注；此后双周一个可提交版本。**每个改动先过影子环再占真机预约**——把稀缺的真机时段留给已经过回归的候选。
-- 「探针即原型」：E13 的 8 个簇探针本身就是影子环上的第一批快速原型负载。
+- **C5 分布鲁鲁棒适配（DR 门控）**：维护 ξ 的 Fisher 置信椭圆 C_α(K)（含有限样本校正因子 c_χ），残差修正不是针对 ξ̂ 计算而是对 C_α 内最坏 ξ 的 min-max 闭式解（S-lemma）；门控指标从 U_t 升级为最坏情况性能退化界 Δ_worst——「不确定时退回 sim 先验」从启发式变为显式保证。
+- **C6 信任阶梯（Trust Ladder）**：L0 sim 先验 / L1 DRO 保守适配 / L2 名义适配 / L3 全量适配；升级需连续 N_stable 周期满足最坏界阈值（迟滞），降级单次触发（不对称迟滞，升级难降级易）；安全不变量：当前级授权的适配幅值 ≤ 该级已证明的最坏情况余量。
+- **C7 移动即辨识 + 自主探试调度**：Ξ 扩展至 p=24（+底盘质量/惯量/轮地摩擦/坡度/耦合柔顺 8 维）；巡航期被动数据经滑窗 PE 检验（λ_min 门槛 + 接触事件剔除）计入 Fisher 信息；「continue / probe-here / navigate-to-probe / recal」由 UCB 型信任域调度器（lookahead-2）决策，探试位点 = 最优激励位。
 
-### 1.4 三词交叉产物
+### 1.3 与第 4 轮的衔接
 
-- MTL × 蒸馏 = **N13 EXPro**（探针诊断负迁移 → 专家当 teacher → 蒸馏回注单模型）；
-- MTL × 快速原型 = **探针即原型**（簇 LoRA 是影子环首批负载，上界/代理/teacher 三用）；
-- 蒸馏 × 快速原型 = **多教师蒸馏小动作头**（N4 升级，一次训练同时解决压缩与能力回注）；
-- 三词共同指向：**「先测负迁移、再聚合能力、全程影子回归」——训练管线从单向流水线变成「诊断→回注→回归」的闭环；执行次序不变：N9 证伪闸门 > N2 地板 > 一切能力堆叠。**
+- FSTAR 的 EKF / D-最优探试 / 残差超网络 g_ψ / DriftGuard 全部保留；ASTRA 只改「信任的计算方式」（点→集合）、「授权的方式」（标量门控→分级阶梯）、「数据的来源」（纯主动→主动+被动）。
+- 第 3 轮对抗增强样本的角色升级：从 meta 分布的「尾部覆盖」升级为 DRO 内层 max 的「最坏情况 ξ 代理采样」。
+- HRT 预算从四维 (α_VLA, α_col, α_hc, α_cal) 扩为五维输入（+信任等级 L_t），fallback 枚举不变（recal 语义由信任阶梯承载）。
 
-## 2. 本轮结论
+---
 
-PDX 层 = 「簇专家探针（N13 前半：诊断）+ 多教师蒸馏回注（N13 后半：聚合）+ 影子评测器（N14：回归基建）」，叠加在 MCM 之上；N10 的 ŝ_i 升级为探针级代理；N4 蒸馏目标升级为多教师 KL；N2/N14 纳入 frame-skipping 开关。修剪新增四条（PCGrad 全量、32 任务全量探针、on-policy 蒸馏、多层特征蒸馏）。优先级：**N9 > N2 > N13-E13（探针半步，本轮闸门）> N8（押注池，连续第 3 轮核心）> N4 > N10 > N14 > N7c+N1 > N3 > N12 > N11 > N7b > N5/N6**。一句话押注见产物区结尾。
+## 2. 形式化定义（叠加 FSTAR 符号）
+
+### 2.1 分布鲁鲁棒适配
+
+Fisher 置信椭圆（有限样本校正）：
+$$\mathcal{C}_\alpha(K) = \{\xi : (\xi-\hat\xi_K)^\top F_K (\xi-\hat\xi_K) \le \rho_\alpha\}, \quad \rho_\alpha = \chi^2_{p,1-\alpha}\cdot c_\chi(K)$$
+
+最坏情况性能退化界与 DRO 修正：
+$$(\Delta_{worst},\ \Delta a^{rob}) = \Big[\max_{\xi \in \mathcal{C}_\alpha} L(\xi) - L(\hat\xi)\Big]_+,\quad L(\xi) = \|\pi_{sim}(\cdot;\xi) + g_\psi(z; W(\xi)) - a^*\|^2$$
+
+损失对 ξ 局部二次化后由 S-lemma 得闭式最坏点（见命题 65）：$\xi_w = \hat\xi + \sqrt{\rho_\alpha/\lambda_{max}}\, F_K^{-1/2} v_{max}$。
+
+### 2.2 信任阶梯
+
+$$L_t \in \{0,1,2,3\}：\quad \text{Upgrade: 连续 } N_{stable} \text{ 周期 } \Delta_{worst} \le \tau_\Delta^{(L)} \text{ 且 ECE 达标}；\quad \text{Downgrade: 单次违规信号}$$
+
+门控改为最坏界驱动：$\lambda_t = \sigma\big((\tau_\Delta(L_t) - \Delta_{worst,t})/\kappa\big)\cdot s(\alpha_{cal})$；各级适配幅值授权 $B(L_0) = 0 < B(L_1) < B(L_2) < B(L_3)$。
+
+### 2.3 移动即辨识
+
+底盘参数族 ξ_nav ∈ R^8 并入 Ξ（p: 16→24）；巡航被动观测 (u_t, y_t) 经滑窗 PE 检验后计入 Fisher：
+$$\lambda_{min}\Big(\textstyle\sum_{t \in \mathcal{W}} H_t^\top \Sigma_y^{-1} H_t\Big) \ge \alpha_{PE} \Rightarrow \text{EKFUpdate 吸收}；\quad k_{eff} = \frac{\log\det F_{累计} - \log\det F_0}{\Delta_{logdet}^{avg}(\text{主动单步})}$$
+
+### 2.4 自主调度
+
+UCB 型信任域：$Score(s) = \hat g_{info}(s) + c\sqrt{\ln T / n_s} - c_r\, Risk(s) + c_g\, Gain_{task}(s)$，s ∈ {continue, probe-here, navigate(u_best), recal}；navigate 的信息增益用 lookahead-2（到达后单步探试的预期 logdet 增量）；u_best = 最优激励位（λ_min(F) 特征方向）。
+
+---
+
+## 3. 当前最大风险（一句话）
+
+**鲁棒层自身的过度自信：DRO 置信椭圆在小样本（K≤20）与非高斯后验下的真实覆盖率无法先验保证，若有限样本校正 c_χ 仍偏乐观，「最坏情况保证」本身会成为新的单点故障，且 min-max 解的保守性会侵蚀名义性能——该风险的暴露依赖事后覆盖率审计闭环，但其上限由元训练分布决定，部署前无法彻底验证。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 7 轮：创新点清单 v7（PDX：簇专家探针 × 蒸馏回注 × 影子原型环）
+# 产物区 · 第 5 轮设计产物（ASTRA：分布鲁棒信任阶梯的自主仿真-现实适配层，承接 FSTAR）
 
-> 检索日期 2027-01-01，全部当日核验：[官网](https://unibot.unitree.com)（需浏览器 UA，裸 curl 567） · [提交模板](https://github.com/unitreerobotics/unibot_submission)（v2，最后 push 2026-08-21） · [HF 模型列表](https://huggingface.co/api/models?author=unitreerobotics) · [数据集集合](https://huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset) · [UnifoLM-WLA-1.0-Base](https://huggingface.co/unitreerobotics/UnifoLM-WLA-1.0-Base) · [UnifoLM-VLA-Libero](https://huggingface.co/unitreerobotics/UnifoLM-VLA-Libero) · [UnifoLM-WMA-0-Base](https://huggingface.co/unitreerobotics/UnifoLM-WMA-0-Base) · 文献 arXiv:2001.06782 (PCGrad) / 2412.09858 (RLDG) / 2609.34250 (WAM-OPD) / 2502.19645 (OFT) / 2306.03310 (LIBERO)。承接第 6 轮 MCM（v6 清单）；本轮叠加 N13/N14 + N10/N4 增量 + 模板 v2 接口事实；冻结项维持并新增四条。
+## 0. 算法伪代码
 
-## 0. 创新点清单（持续迭代；状态：NEW / DEEPEN / KEEP / PRUNE）
-
-### N1（KEEP）Torso 系动作分解 + 事件触发底盘重定位
-- 不变（control_space=ee、torso 系不变量、事件触发 pivot、E2 kill-metric、增广幅度取 N12 实测 σ_i）。
-
-### N2（KEEP，地板）可信度工程：恒定延迟 + 动作良构
-- 不变（chunk 摊销 T_a=8、CUDA Graph 固定步时、超时返回上帧×0.98、护栏中间件、端口分桶队列）。
-- 本轮增量：**支持模板 v2 的 observation-based frame-skipping stacking**（跳帧堆叠作为延迟预算的合法手段之一，影子评测器 N14 同步实现该开关；跳帧只用于把预算让给推理，不改变恒定节奏）。
-
-### N3（KEEP）步分最大化行为策略
-- 不变（永不空转/时间盒/恢复、R2P 按类别重试、N12 热点统计参数化触发阈值）。
-
-### N4（DEEPEN）低成本基座路线：官方数据 + VLA-Base LoRA + WMA-0 增强
-- 继承 v6 全部（LeRobot v3.0 管道 → LoRA SFT 均匀+两段式先发 → 合成 ≤25% → 蒸馏动作头保延迟）。
-- 本轮增量①：**蒸馏动作头的目标函数升级为多教师 KL**（通才 + 所属簇专家，见 N13），压缩与能力回注一次训练完成；不再用纯自蒸馏。
-- 本轮增量②：**许可路径明确**——蒸馏产物为 CC BY-NC-SA 衍生物：比赛部署可用；论文若需开源权重，须书面确认或整体迁 apache-2.0 底座（π0 系/OFT 系）。
-- WMA-0-Base 维持 gated 挂起；**WLA-1.0-Base（apache-2.0、非 gated、用途未知）列为潜在替代 teacher，待官方技术报告**。
-
-### N5 / N6 / N7（KEEP）动作护栏层 / 五泛化场景对策 / 软基座补偿三层
-- 不变（含 N6 人为干扰重锚定冻结窗口；N7a 审计 E6 / N7b settle guard / N7c chunk 重锚定，E6/E8 闸门不变）。
-
-### N8（KEEP，**连续第 3 轮核心押注池**）R2P 检索执行参数 + 会话内在线标定
-- 不变（检索标量执行参数而非数据——与 DARP/检索-IL 一族差异化已锚定；簇级先验由 N12 供给；τ 纳入 N10 推理轴网格；E7 kill-metric 不变）。
-- 本轮定位调整：让出「唯一主押注」位置给 N13-E13 闸门——**N8 管「推理期参数调对」，N13 管「训练期能力做上去」，两者互补不竞争**；若 E13 证实负迁移，N13 升主押注，N8 维持次押注。
-
-### N9（KEEP，战略元规则）校准型提交：预注册因子化消融
-- 不变（8 因子任务 = 每簇一代表：PlugCharger/StackBowls/PlacePhotoFrame/PackBag/FruitSorting/FoldTowel/PourOutMedicine/Unlock 吃 2³ 组合；H1–H3 不变）。
-- 本轮增量：因子矩阵的**每轮迭代先过 N14 影子环**，真机预约只留给影子回归通过的候选。
-
-### N10（DEEPEN）MixGov 四轴配比治理
-- 继承 v6 全部（w_i ∝ n_i^α(1−ŝ_i)^β、四来源旋钮、两段式课程、E10 网格 ≤12×3 seeds rank-robust）。
-- 本轮增量①：**ŝ_i 代理升级**——E13 簇探针影子成功率（若 E13 完成）> 回放+WMA-0 rollout 代理；配比网格用探针级代理重跑。
-- 本轮增量②：**梯度余弦日志**（PCGrad 思想日志化）：按簇记录梯度余弦相似度，作为 E13 负迁移旁证与 β 调整信号；不做梯度手术全量实现（PRUNE）。
-
-### N11（KEEP）Claim 三角 + 反向修剪规则
-- Claim A（方法）= 权重冻结适配栈（N8+N7c+会话标定）；Claim B（系统）= 软基座 + 可信度感知服务（N7+N2）；Claim C（基准/数据）= Unibot-v1 审计（E6+E12）+ **32 任务人形 VLA 多任务训练小研究（E10 配比律 + E13 负迁移 + E14 蒸馏回注——本轮扩充，MTL/蒸馏证据全部落入 Claim C）**。
-- 反向修剪规则不变；写作时间盒 ≤10% 不变。
-- 本轮明确：**蒸馏权重因 CC BY-NC-SA 传染不进 Claim C 的开源包**，只发方法+审计数据。
-
-### N12（KEEP）Mining 管道（成本≈0，全离线）
-- 不变（8 簇表 / episode 级热点 / σ_i / 夹爪统计 / E6 残差）；继续为 N13 探针的簇划分与 R2P 先验供给燃料。
-
-### N13（NEW · 本轮主矿）EXPro：簇专家探针 → 多教师蒸馏回注
-- **动机**：通才赛道 = MTL 实战，负迁移必须被测量（PCGrad/task affinity 教训）；比赛只许单模型（control_space 互斥），簇专家不能上场——**但可以当 teacher**。榜首 <30%（工作假设）意味着头部空间在「能力缺口」，探针是唯一能同时回答「缺在哪 + 值不值 + 教给通才」的工具。
-- **设计两半**：
-  - **诊断半（E13 探针）**：8 簇各训一个 LoRA（共享 VLA-Base 底座，单 GPU <1 天/簇、可并行，簇内均匀 + σ_i 抖动增广），在 N14 影子环测簇上界 s_c；gap_c = s_c − 通才影子分（同簇任务）>0 显著 → 负迁移证据 → 聚合半立项；gap 平坦 → 探针降级为 ŝ_i 代理（反哺 N10），蒸馏层不立项。
-  - **聚合半（E14 回注）**：多教师蒸馏——L = CE(student, a*) + λ·KL(student_chunk ‖ teacher_chunk)，teacher = 样本所属簇的专家 LoRA + 通才自身（自蒸馏项）；推理仍是单模型，零 MoE、零 adapter 切换、恒定延迟，完全合规。
-- **与现有方案差异**：RLDG（arXiv:2412.09858）是通才→专家的 RL 蒸馏（能力分散）；EXPro 是簇专家→通才的监督 KL 回注（能力聚合），同底座 LoRA teacher 近零成本、训练期完成；multi-teacher distillation 一族在 CV 域，未进机器人动作域；WAM-OPD（2609.34250）蒸馏对象是 world action model 本体——三条边界都清晰。
-- **所需资源**：8×LoRA 探针 ≈ 2–3 GPU·天（24–48GB 单卡并行/串行）+ 蒸馏 1–2 GPU·天；无真机（影子环先行，E14 终验用 N9 因子任务真机预约）。
-- **落地步骤**：影子环就绪（N14）→ E13 探针 → gap 判定 → E14 蒸馏 → 影子回归 → N9 因子任务真机验证 → 结论进 Claim C。
-- **kill-metric**：E13 平均 gap < 2pt → 蒸馏层不立项（探针仅作代理）；E14 蒸馏回注在影子+因子任务上无稳定增益 → 保留探针诊断、砍掉蒸馏。
-- **风险**：探针过拟合簇内数据分布（与通才同数据同增广，公平比较）；KL 蒸馏把专家的错误先验也教进去（teacher 影子分低于通才的样本不进蒸馏 batch——按样本过滤而非按簇）；CC BY-NC-SA 传染（见 N4）。
-
-### N14（NEW · 快速原型基建）ShadowBench 影子评测器
-- **动机**：真机评测天级排队 vs 标准化 API 完全可模拟——把「改动→验证」从天级压到小时级，稀缺真机预约只给回归通过的候选。
-- **设计**：按 README §2/§3 obs schema（4 相机、双系 EE、state_torso(6)、lower_body(15)、Dex1 夹爪）从 LeRobot v3.0 数据集回放 32 任务初始状态 → 被测模型出动作 → 录制真值帧做伪环境开环推进 + 容差判定 → 产出影子成功率、步骤分模拟、§6 延迟记录；支持 frame-skipping stacking 开关（与 N2 同步）。
-- **定位纪律**：影子分 = 回归测试 + 排序参考，**不预测真机绝对值**（开环漂移 ≠ 真机闭环）。
-- **所需资源**：纯本地，≈1 天工程；复用 N12 加载管道。
-- **kill-metric**：E15 影子-真机秩相关 < 0.5 → 影子分降级为「接口回归测试」；接口回归（schema/端口/延迟契约）通过率必须 100%，不通过 = 一票否决。
-- **风险**：开环漂移导致影子分失真（容差阈值按 E15 校准；影子分只做相对排序）。
-
-### PRUNE（本轮）
-- **新增冻结**：PCGrad/CAGrad 全量优化器实现（LoRA 场景收益低，降级为梯度余弦日志）；32 任务全量单任务探针（8 簇粒度已够，全量边际信息低）；on-policy 蒸馏（WAM-OPD 式，需真机/高保真 rollout，不可得）；多层特征蒸馏（动作 chunk KL 已够，特征层匹配工程重收益不确定）。
-- **挂起（不冻结）**：WLA-1.0-Base 作为合成数据/蒸馏 teacher（用途待官方报告）；WAM 蒸馏族跟进（趋势观察）。
-- 维持冻结：任务条件化 adapter / 双 LoRA 切换、RegMix-D 动态配比、IASN 演示压缩、HRT 独立实时调度、自建 10k 对抗数据集、π_base RL 双实现、WMA-0 物体移植合成。
-
-## 1. 核心伪代码（v6 增量：探针 → 蒸馏回注 → 影子环；推理主循环不变）
+### 算法 12：ASTRA 部署主循环
 
 ```
-# ── E13 簇专家探针（N13 诊断半；8 簇，单 GPU 并行，各 <1 天）──
-for c in 8簇:                                # C1 插拔/C2 堆叠/C3 收纳/C4 打包/C5 分拣/C6 柔性/C7 液体/C8 锁
-    LoRA_c ← SFT(VLA-Base, eps_c, jitter~σ_i)      # 簇内均匀 + 实测抖动，与通才同增广（公平）
-    s_c    ← ShadowBench(LoRA_c, tasks_c)          # 簇上界（N14 影子环）
-s_gen  ← ShadowBench(通才LoRA, tasks_all)
-gap_c  = s_c − s_gen[tasks_c]                        # >0 显著 → 负迁移证据
-# 旁证：训练日志按簇记录梯度余弦 cos(g_i, g_j)（PCGrad 日志化，不做手术）
+输入：D^4RTC 全栈（VLA_θ, IASN, HRT, CollisionCheck, HybridCtrl），
+     FSTAR 产物（辨识编码器 r_ω, 残差超网络 g_ψ, 先验 p(ξ)），
+     ASTRA 增量（DR 求解器 A7、信任阶梯 A8、移动即辨识+调度器 A9），
+     置信水平 1−α、有限样本校正 c_χ(K)，阈值 {τ_Δ^{(1)}, τ_Δ^{(2)}, τ_Δ^{(3)}}，
+     N_stable=200（≈2 s @100 Hz），PE 门槛 α_PE，驻留时间 T_dwell=1 s
+输出：τ_t^{final}, (ξ̂_t, Σ_ξ,t), L_t ∈ {0,1,2,3}, Δ_worst,t,
+     (α_VLA, α_col, α_hc, α_cal), λ_t, drift_flag
 
-# ── E14 多教师蒸馏回注（N13 聚合半；kill-metric: E13 gap≥2pt 才执行）──
-for batch (x, task_i) in 32k eps:
-    t      ← cluster(task_i)
-    teach  ← LoRA_t.action(x)                    # 簇专家 teacher
-    if ShadowBench(LoRA_t) ≤ s_gen[task_i]: skip # 影子分低于通才的样本不进 batch（防错误先验）
-    L      = CE(student, a*) + λ·KL(student_chunk ‖ teach_chunk)
-student ← 通才LoRA + 回注                            # 推理仍单模型：零 MoE/零切换/恒定延迟
-# 小动作头（N4）同一目标函数联合蒸馏（多教师 KL，压缩+回注一步）
+// ── 阶段 1：会话启动（一次性，同算法 11 骨架）──
+ 1: (ξ̂_0, Σ_ξ,0) ← r_ω(I_{0:w}, f̂_{ext,0:w})              // FSTAR 零样本热启动
+ 2: F_0 ← Σ_ξ,0^{-1}；K ← 0
+ 3: for k = 1 to K_max do                                   // 主动探试（复用 A5）
+ 4:     仅自由空间相位；u_k ← D-OptimalExcite(ξ̂_{k-1}, F_{k-1}, C_exc)
+ 5:     EKFUpdate → (ξ̂_k, Σ_ξ,k, F_k)；logdet 增益 < ε_g 则 break
+ 6: ρ_α ← χ²_{p,1−α} · c_χ(K)                               // 命题 69 有限样本校正
+ 7: C_α ← {ξ : (ξ−ξ̂_K)ᵀ F_K (ξ−ξ̂_K) ≤ ρ_α}
+ 8: (·, Δ_worst,0) ← WorstCaseResidual(z_0, C_α, F_K, g_ψ)  // 算法 A7
+ 9: L_0 ← TrustLadder.init(Δ_worst,0, ECE_0)                // 算法 A8，通常落 L0/L1
 
-# ── N14 ShadowBench（快速原型回路，≈1 天工程）──
-def ShadowBench(model, tasks):
-    for eps in replay(tasks, obs_schema, frame_skipping=v2开关):
-        a   = model(obs)                          # 经护栏中间件
-        env ← env.step(真值帧, a, 容差)            # 开环伪环境推进
-    return 影子成功率, 步骤分模拟, §6延迟记录       # 回归测试+排序参考，不预测绝对值
-
-# ── 推理主循环：与 v5/v6 完全一致 ──
-# on reset: θ_exec ← R2P.retrieve(instr, head_L)；每步: N1 分解 → N7c 重锚定 → N2/N5/N8 护栏 → N1 pivot → N8b 会话标定
+// ── 阶段 2：部署主循环（每控制周期 100 Hz）──
+10: State_t ← EstimateState(·)；d_t ← DriftGuard(力残差滑窗)   // 复用 A6
+11: (α_VLA, α_col, α_hc, α_cal, fallback) ← π_HRT(State_t ⊕ d_t ⊕ L_t)  // 五维输入
+12: τ_t^{sim} ← D4RTC_Cycle(I_t, Q_t, q_t, T_ee,t, f̂_ext,t; α_VLA, α_col, α_hc)
+13: 每 0.5 s（慢时标）：z_t ← r_ω^{enc}(·)；
+    (Δa^rob, Δ_worst,t) ← WorstCaseResidual(z_t, C_α, F_K, g_ψ)          // A7
+14: L_t ← TrustLadder(L_{t−1}, Δ_worst,t, ECE_t, d_t, margin_t)          // A8
+15: Δa_t ← 按 L_t 取值：L0→0；L1→Δa^rob；L2/L3→Δa^{nom}=g_ψ(z_t; W(ξ̂))
+    并限幅 ‖Δa_t‖∞ ≤ B(L_t)                                              // 等级幅值授权
+16: λ_t ← σ((τ_Δ(L_t) − Δ_worst,t)/κ) · s(α_cal)            // 门控由最坏界驱动
+17: τ̃_t ← λ_t·(τ_t^{sim} + Jᵀ·Δa_t) + (1−λ_t)·τ_t^{sim}
+18: τ_t^{final} ← QP_Project_{τ,col}(τ̃_t, C_safe, h_col)     // 幂等投影（继承命题 62）
+19: if 导航相位 and PE-Check(滑窗 H_t) ≥ α_PE then           // 移动即辨识（A9a）
+20:     EKFUpdate 吸收巡航被动观测；接触事件窗整窗丢弃
+21: (s*, k_eff) ← π_sched(信息增益估计, Risk, 任务进度; lookahead=2)      // A9b
+22: if s* ≠ continue and 相位允许 then 将 probe/navigate 动作入相位队列
+23: if drift_flag and fallback == recal then 降级至 L_{t}−1 并排队再探试（K'≤5）
+24: return τ_t^{final}, (ξ̂_t, Σ_ξ,t), L_t, Δ_worst,t, λ_t, drift_flag
 ```
 
-## 2. 实验设计（E1–E15；E13–E15 本轮新增，影子环先行）
+### 算法 A7：WorstCaseResidual（DRO 最坏情况求解，慢时标 2 Hz）
 
-| 实验 | 内容 | 判据 |
+```
+输入：z_t, (ξ̂, F_K), 椭圆半径 ρ_α, 残差超网络 g_ψ, 保守插值系数 μ=0.5
+输出：Δa^rob, Δ_worst
+
+ 1: L(ξ) ← ‖π_sim(·;ξ) + g_ψ(z_t; W(ξ)) − a_ref‖²          // 对 ξ 泰勒二次化
+ 2: g ← ∇_ξ L(ξ̂)；H_ξ ← ∇²_ξ L(ξ̂)                           // 自动微分
+ 3: // S-lemma：椭圆约束下二次型的 max ⟺ 广义特征值问题
+ 4: M ← F_K^{-1/2} H_ξ F_K^{-1/2}；v_max, λ_max ← eig_max(M)
+ 5: ξ_w ← ξ̂ + sqrt(ρ_α/λ_max) · F_K^{-1/2} v_max            // 最坏点在椭圆边界上
+ 6: Δ_worst ← max(0, L(ξ_w) − L(ξ̂))
+ 7: W̄ ← μ·W(ξ_w) + (1−μ)·W(ξ̂)；Δa^rob ← g_ψ(z_t; W̄)        // 保守侧插值
+ 8: return Δa^rob, Δ_worst
+```
+
+### 算法 A8：TrustLadder（不对称迟滞升降级）
+
+```
+输入：L_{t−1}, Δ_worst,t, ECE_t, d_t, 碰撞裕度 margin_t
+输出：L_t
+
+// 升级：需连续 N_stable=200 周期满足（迟滞）
+ 1: if L=0 and Δ_worst ≤ τ_Δ^{(1)} and ECE < 0.1: 升级计数+1 else 清零
+ 2: 计数满 → L←1（启用 DRO 保守适配）
+ 3: if L=1 and 名义残差 ‖r_t‖ 连续达标: L←2（启用名义适配）
+ 4: if L=2 and 配对验证增益显著（Wilcoxon, p<0.05）: L←3（全量适配）
+// 降级：单次触发（不对称）
+ 5: if margin_t < τ_margin or d_t > τ_drift or ECE > 0.15: L←max(L−1, 0)
+ 6: if 碰撞/硬停事件: L←0（直接回 sim 先验）
+// 最小驻留：距上次切换 < T_dwell 则保持 L_{t−1}（防抖）
+ 7: return L_t
+```
+
+### 算法 A9：IdentifyWhileMoving + 自主探试调度
+
+```
+// A9a 移动即辨识（导航相位，每周期摊销）
+ 1: 滑窗 W=64：F_W ← Σ_{t∈W} H_tᵀ Σ_y^{-1} H_t（H_t 来自底盘动力学 f_sim(·;ξ_nav)）
+ 2: if λ_min(F_W) ≥ α_PE and 窗内无接触事件: EKFUpdate 吸收；else 整窗丢弃
+ 3: k_eff ← (logdet F_累计 − logdet F_0) / Δlogdet_avg(主动单步)   // 等效探试数
+// A9b UCB 型信任域调度（lookahead=2）
+ 4: 动作集 S = {continue(作业), probe-here, navigate(u_best), recal}
+ 5: u_best ← argmax_u 预期 λ_min(F) 增量（探试位点 = 最优激励位）
+ 6: Score(s) = ĝ_info(s) + c·sqrt(ln T / n_s) − c_r·Risk(s) + c_g·Gain_task(s)
+ 7: navigate 的 ĝ_info 用 lookahead-2：到达后执行单步探试的预期 logdet 增量
+ 8: s* ← argmax Score；若 s* ≠ continue 且相位允许 → 入相位队列（不抢力控环）
+ 9: return s*, k_eff
+```
+
+---
+
+## 1. 可辨识参数子空间 Ξ 扩展规格（16 → 24 维）
+
+| 参数族 | 符号 | 维度 | 范围 | 影响通路 |
+|---|---|---|---|---|
+| （第 4 轮原 16 维：质量/摩擦/柔顺/延迟/光照/噪声） | ξ | 16 | 不变 | 不变 |
+| 底盘质量/载荷偏心 | ξ_mb | 3 | ±40% | 底盘动力学、ZMP、基座姿态 |
+| 轮地摩擦（纵/横） | ξ_μ | 2 | ±50% | 打滑锥约束、导航速度 |
+| 地面坡度/不平度标度 | ξ_t | 2 | 连续 | 足端/轮端接触、IMU 偏置 |
+| 底盘-臂耦合柔顺 | ξ_j | 1 | ±30% | 基座振动、力控前馈 |
+| **合计** | ξ | **p=24**（配置化） | — | — |
+
+**可辨识性预检**：移动操作强耦合场景下，先算联合 Gram 矩阵条件数；κ(F) > κ_max 时冻结 ξ_nav 分支（参数不动、只用残差适配），避免病态辨识。
+
+---
+
+## 2. 符号表（第 5 轮新增）
+
+| 符号 | 定义 | 取值范围 |
 |---|---|---|
-| E13 簇探针与负迁移（N13 诊断半） | 8 簇 LoRA 影子上界 s_c vs 通才影子分；梯度余弦日志旁证 | 平均 gap ≥2pt → E14 立项；<2pt → 探针降级为 ŝ_i 代理，蒸馏层不立项 |
-| E14 多教师蒸馏回注（N13 聚合半） | 通才+回注 vs 通才，影子环 + N9 八因子任务真机 | 影子稳定增益 + 因子任务真机不回退 → 并入 N4 主线；无增益 → 保留诊断、砍蒸馏 |
-| E15 影子-真机校准（N14 kill-metric） | 影子分 vs 真机分秩相关（因子任务 8 点） | 秩相关 ≥0.5 → 影子分作排序参考；<0.5 → 降级为接口回归测试 |
-| E10 配比网格（N10） | ≤12 配置 × 3 seeds；代理升级为探针级 ŝ_i（E13 完成后重跑） | 同 v6（min-task ≥3pt 立项精调，平坦退回两段式） |
-| E11 claim 映射 / E12 审计 / E1–E9 | 继承 v6 | 同 v6 |
+| $\mathcal{C}_\alpha(K)$ | Fisher 置信椭圆（有限样本校正） | $\mathbb{R}^{p}$ 内凸集 |
+| $\rho_\alpha$ | 椭圆半径 $= \chi^2_{p,1-\alpha}\, c_\chi(K)$ | $\mathbb{R}_+$ |
+| $c_\chi(K)$ | 有限样本扩张因子（命题 69） | $[1, 3]$ |
+| $\Delta_{worst}$ | 最坏情况性能退化界 | $\mathbb{R}_+$ |
+| $\xi_w$ | 椭圆边界最坏点 | $\mathcal{C}_\alpha$ |
+| $L_t$ | 信任等级 | {0,1,2,3} |
+| $B(L)$ | 等级幅值授权 | $B(0){=}0 < B(1){<}B(2){<}B(3)$ |
+| $\tau_\Delta^{(L)}$ | 等级 L 的最坏界阈值 | $\mathbb{R}_+$ |
+| $N_{stable}, T_{dwell}$ | 升级迟滞窗 / 最小驻留 | 200 周期 / 1 s |
+| $\xi_{nav}$ | 底盘参数族 | $\mathbb{R}^8$ |
+| $\alpha_{PE}$ | 滑窗 PE 门槛（λ_min 下界） | $\mathbb{R}_+$ |
+| $k_{eff}$ | 被动数据等效探试数 | $\mathbb{R}_+$ |
+| $s \in \mathcal{S}$ | 调度动作 | {continue, probe, navigate, recal} |
+| $\pi_{sched}$ | UCB 信任域调度器 | lookahead=2 |
 
-## 3. 部署拓扑（推理侧不变；训练侧新增「诊断→回注→回归」闭环）
+---
 
-```
-[离线层] 32任务挖掘(N12) → 影子环(N14) ←——回归——┐
-              ↓                                  │
-        E13 簇探针 ×8 ──gap──> E14 多教师蒸馏回注(N13) → 多教师KL小动作头(N4)
-              ↓ (ŝ_i 探针级代理)                  │
-        E10 配比网格(N10) → 通才LoRA ──────────────┘
-                                ↓
-评测器 ──8765/8766/8767──> [端口进程 ×N]（reset/θ_session 隔离，并发队列）
-                                ▼
-                     [共享推理后端 ×1]（VLA-LoRA，CUDA Graph，恒定节奏，frame-skipping 开关）
-                                │
-                     [护栏中间件]（限幅/NaN/夹爪守卫/重锚定/pivot 保持）
-                                ▲
-                     [R2P 索引（FAISS，簇级参数先验）+ 会话标定器]
-```
+## 3. 复杂度分析（含每周期延迟预算）
 
-## 4. 风险表（增量；继承 v4–v6 全部条目）
+| 模块 | 时间 | 空间 | 部署 |
+|---|---|---|---|
+| WorstCaseResidual (A7) | O(p³)，p=24，≈1.4e4 flops | O(p²) | Edge，2 Hz 慢时标 |
+| TrustLadder (A8) | O(1) | O(1) | Edge |
+| PE 检验 (A9a) | O(W·p²)/周期摊销，W=64 | O(W·p²) | Edge |
+| 调度器 (A9b) | O(|S|·2·C_est)=O(8·C_est) | O(|S|·T_hist) | Edge，1 Hz |
+| EKF（p=24） | O(p²)=O(576) | O(p²) | Edge |
+| FSTAR 原有（A4–A6、D^4RTC） | 不变 | 不变 | Edge |
 
-| 风险 | 触发条件 | 缓解 |
-|---|---|---|
-| 探针与通才不同增广导致 gap 虚高 | E13 | 探针与通才同数据同增广同影子协议，公平比较 |
-| 蒸馏把专家错误先验注入通才 | E14 | 按样本过滤：teacher 影子分 ≤ 通才的样本不进蒸馏 batch |
-| 影子分与真机脱钩，误导迭代方向 | E15 | 秩相关校准；影子分只做相对排序与回归测试，不做绝对预测 |
-| 蒸馏产物 CC BY-NC-SA 传染，公开权重受限 | 论文期 | 比赛部署可用；论文只发方法+审计数据，或迁 apache-2.0 底座后开源；注册时书面确认 |
-| WLA-1.0 用途不明，押错 teacher | N4/N13 | 挂起不冻结；默认 teacher 链不依赖 WLA（回放+WMA-0 兜底） |
-| 官网 WAF（567）+ DDG 验证码，检索渠道不稳定 | 持续 | 官网带浏览器 UA；渠道按轮实测并记录 |
-| 继承：代理-真机脱钩（E10）/ 增广模板过拟合 / 热点噪声 / 检索-IL 撞车 / 论文挤占 / 按任务切配置合规 / WMA-0 gated 矛盾 / 开放词汇错配 / 重锚定震荡 | 同 v4–v6 表 | 同 v4–v6 表 |
+**每周期新增延迟（100 Hz，10 ms 截止）**：PE 检验摊销 < 0.05 ms + TrustLadder < 0.01 ms + 等级混合/限幅 < 0.02 ms ≈ **0.08 ms**；A7 的 O(p³) 在 2 Hz 慢时标执行，折合每周期 < 0.05 ms；调度器 1 Hz。**合计新增 < 0.15 ms/周期**，叠加第 4 轮的 1.15 ms 仍 < 13% 截止，不破坏 HRT 实时性；高负载时 α_cal→0、L→0 可整体旁路 ASTRA。
 
-## 5. 本轮最大风险 + 一句话押注
+---
 
-**PDX 把训练管线变成「诊断→回注→回归」闭环，最大风险是影子环的开环漂移让所有本地结论失真——所以 E15 校准必须先于影子分被采信，且一切影子结论只做排序不做绝对值；其次最大风险仍是把未验证假设（pivot 接受度、计分规则、晃动量级）当事实堆叠——N9 闸门地位不因本轮任何新点而动摇。**
+## 4. 正确性论证（命题 65–69）
 
-**一句话押注：本轮最值得押注是 N13-E13「簇专家探针」这个半步——8 个 LoRA、约 2–3 GPU·天的成本，同时回答负迁移是否存在（E13 gap）、给 N10 供给最贴近成功率的 ŝ_i、给 E14 蒸馏回注备好 teacher、给 N14 影子环提供首批负载；gap 成立则蒸馏回注顺理成章，gap 不成立则我们只花了三天买断「均匀配比已够」的安心——N8 押注池地位与 N2 地板、N9 闸门的执行次序不变。**
+**命题 65（DRO 最坏情况闭式解）**：设 L 对 ξ 在 ξ̂ 附近二次化：$L(\xi) \approx L(\hat\xi) + g^\top(\xi-\hat\xi) + \frac{1}{2}(\xi-\hat\xi)^\top H_\xi(\xi-\hat\xi)$。约束 $(\xi-\hat\xi)^\top F(\xi-\hat\xi) \le \rho$ 下，由 S-lemma（或 Lagrange 对偶），当 $M = F^{-1/2} H_\xi F^{-1/2}$ 的最大特征对 $(\lambda_{max}, v_{max})$ 满足 $\lambda_{max} > 0$ 时，最坏点为 $\xi_w = \hat\xi + \sqrt{\rho/\lambda_{max}}\, F^{-1/2} v_{max}$（落在椭圆边界），且 $\Delta_{worst} = \frac{\rho\,\lambda_{max}}{2} + \|F^{-1/2}g\|\sqrt{\rho} + o(\cdot)$。二次化误差由信赖域半径控制：椭圆半径 ρ_α 本身随 K 收敛，故局部化误差 O(ρ_α^{3/2}) 可忽略。
+
+**命题 66（信任阶梯安全不变量）**：各级动作集按幅值授权嵌套：$\mathcal{A}(L_0) \subset \mathcal{A}(L_1) \subset \mathcal{A}(L_2) \subset \mathcal{A}(L_3)$，且 B(L) 单调；凸混合 + 幂等投影保持 $\mathcal{C}_{safe}$（继承命题 62）。升降级规则保证任意 t：$\|\Delta a_t\|_\infty \le B(L_t) \le$ 该级已证明的最坏余量，故任意时刻性能下界 ≥ L0 性能 − Δ_worst(L_t)——**每一级授权都有显式最坏界背书，降级路径永远存在且单步可达**。
+
+**命题 67（自主探试调度的信息-遗憾界）**：UCB 型调度在 T 步内的贝叶斯遗憾 $\mathcal{R}_T \le O(\sqrt{|\mathcal{S}| T \ln T})$（标准 UCB 分析）；单步信息增益部分继承 logdet 的单调次模性（命题 61），故每步增益 ≥ (1−1/e)·单步最优；lookahead-2 对 navigate 动作的增益估计偏差由 Lipschitz 假设界定为 O(L_g·d_{nav})。
+
+**命题 68（移动即辨识换算律）**：若巡航轨迹的激励矩阵滑窗满足 PE（λ_min(F_W) ≥ α_PE），则 T 步巡航的 Fisher 增量 $\log\det F_T - \log\det F_0 \ge T_{pe} \cdot \log\det(I + \alpha_{PE} \Sigma_y^{-1}/p)$ 型下界；定义 $k_{eff}$（A9a 第 3 行）后，操作上「巡航 D 米 ≈ 等效 k*(D) 步主动探试」，k* 与轨迹曲率/加减速丰富度成正比。转向与加减速动作天然激励 ξ_μ、ξ_mb——这是几何事实而非附加假设。
+
+**命题 69（有限样本椭圆校正）**：K ≤ 20 时 χ² 渐近半径偏乐观（Wishart 尾部更重）。用贝叶斯自助（B=200）估计 F_K 的不确定性，扩张因子 $c_\chi(K) = 1 + z_{1-\alpha} \cdot \mathrm{CV}(F_K)$（CV 为集成/自助估计的变异系数）；事后覆盖率审计（滚动窗口内真实残差落入椭圆预测带的频率）要求经验覆盖 ≥ 1−α−ε_c，不满足则在线增大 c_χ（保守方向），构成覆盖率的自校正闭环。
+
+---
+
+## 5. 实验设计
+
+**平台**：Isaac Lab / MuJoCo 双后端；7-DoF 臂 + 平行夹爪 + 六维 F/T + RGB-D（继承第 4 轮）+ **差速底盘（移动操作平台）**；真机同构。
+
+**任务**：
+- T1（继承）：D^4RTC-TaskSuite 5×5×3 网格 × 12 种连续材料参数；
+- T2（新增 OOD）：第 13 种未见材料 + 未建模坡道/地毯，专测 DRO 保命能力；
+- T3（新增自主）：8 h 无演示自主巡逻-抓取（目标点集 + 操作任务随机到达）；
+- T4（新增移动操作）：边走边抓（底盘-臂强耦合，专测 ξ_nav 联合辨识）。
+
+**K-shot 曲线**：K ∈ {0, 5, 10, 20} × L ∈ {L1, L2, L3}；记录适配墙钟与覆盖率。
+
+**基线**：
+- B0–B5：第 4 轮全套（B5 = FSTAR 完整，即本轮 SOTA 对照）；
+- B6 = ASTRA 去 DRO（点门控，退回 FSTAR 门控）；
+- B7 = ASTRA 去信任阶梯（单级授权）；
+- B8 = ASTRA 去移动即辨识（纯主动探试）；
+- B9 = ASTRA 完整。
+
+**指标**：任务成功率、OOD 成功率衰减比、力跟踪 RMSE、适配墙钟、探试时间/能量、ECE、**椭圆经验覆盖率**、**信任阶梯误升级率/误降级率**、**k_eff/K_max**（被动替代率）、24 h 无人工干预率。
+
+**消融**：C5（去 DR）、C6（去阶梯）、C7（去移动即辨识）逐项关闭。
+
+**预注册假设**：
+- H1'：OOD 材料（T2）上 B9 成功率 ≥ B5 + 10 pt；
+- H2'：信任阶梯误升级率 < 5%（事后审计口径）；
+- H3'：移动即辨识使同精度下主动探试需求减少 ≥ 40%（k_eff ≥ 0.4·K_max 等效）；
+- H4'：全程安全违规 = 0（含 T3/T4）；
+- H5'：8 h 自主任务（T3）无人工干预率 ≥ 80%；
+- H6'：椭圆经验覆盖率 ≥ 90%（名义 1−α = 0.9）。
+
+---
+
+## 6. 风险表（含监控指标）
+
+| 风险 | 触发条件 | 监控指标 | 缓解 |
+|---|---|---|---|
+| DRO 椭圆小样本覆盖不足 | K≤20、非高斯后验 | 滚动经验覆盖率 | 命题 69 自助校正 + 在线增大 c_χ + 集成 Wishart |
+| min-max 过保守 | 名义性能下降 > x% | L1 vs L2 成功率差 | 双模式阶梯 + 升级迟滞，名义/鲁棒按证据切换 |
+| 移动即辨识数据污染 | 巡航期意外接触 | 窗内接触事件计数 | 接触检测整窗剔除 + PE 门槛双保险 |
+| 自主调度震荡/死锁 | 信息-风险权衡振荡 | 动作切换频率、任务停滞时长 | 不对称迟滞 + lookahead-2 + 人工介入兜底 |
+| 底盘-臂参数耦合不可辨识 | T4 强耦合、κ(F) 病态 | Gram 条件数 | 可辨识性预检 + ξ_nav 分支冻结回退 |
+| 等级频繁切换 | 阈值边界抖动 | 切换频率 | 不对称迟滞 + 最小驻留 T_dwell |
+| （继承）模型偏差 | 残差能量不降 | 残差能量斜率 | 第 4 轮结构审计闭环保留 |
+
+---
+
+## 7. 当前最大风险
+
+**鲁棒层自身的过度自信：DRO 置信椭圆在小样本（K≤20）与非高斯后验下的真实覆盖率无法先验保证，若命题 69 的有限样本校正仍偏乐观，「最坏情况保证」本身会成为新的单点故障——错误适配不再以「高置信度的点估计」出现，而是以「覆盖不足的置信集」出现，min-max 解在过小的椭圆上照样自信；同时 min-max 的保守性会侵蚀名义性能。该风险依赖事后覆盖率审计闭环来暴露，但校准上限由元训练分布决定，部署前无法彻底验证——本轮把第 4 轮的「点估计过度自信」封堵后，风险下沉到了「集合校准可靠性」这一层，研究即如此逐层剥洋葱。**
 <!-- ARTIFACT:END -->

@@ -231,7 +231,8 @@ def main(argv=None) -> int:
         cfg.words.pick = args.pick
     if args.iterations is not None:
         v = args.iterations.strip().lower()
-        # 合法值：inf/.inf/+.inf/infinite/∞ 表示无限；-1 表示 1 轮（即只运行 1 轮）
+        # 以下取值（含 -1）都映射为无限循环：None 会让 runner 走
+        # itertools.count 的无限分支
         if v in ("inf", ".inf", "+.inf", "infinite", "∞", "-1"):
             cfg.loop.iterations = None
         else:

@@ -17,8 +17,6 @@ from typing import Any
 
 import yaml
 
-from typing import Any as _Any
-
 __all__ = [
     "Config",
     "AgentConfig",
@@ -127,7 +125,7 @@ def load_config(path: str) -> Config:
     return cfg
 
 
-def _load_config_from_dict(data: dict[str, _Any]) -> Config:
+def _load_config_from_dict(data: dict[str, Any]) -> Config:
     """从字典填充 Config dataclass（会做 YAML 类型归一化）。"""
     # --- agent ---
     agent_data = data.get("agent", {}) or {}
@@ -548,7 +546,6 @@ def _has_valid_placeholder(command: str, placeholder: str) -> bool:
     占位符必须是完整词（不被单词字符包围）。
     placeholder 应为 "prompt_file" 或 "prompt"（不含 $ 前缀）。
     """
-    import re
     _WORD_CHAR = re.compile(r"[A-Za-z0-9_]")
     # 占位符名称（不含 $）
     name = placeholder[1:] if placeholder.startswith("$") else placeholder
@@ -564,7 +561,7 @@ def _has_valid_placeholder(command: str, placeholder: str) -> bool:
         if end < n and _WORD_CHAR.match(command[end]):
             i += 1
             continue
-# 检查左边界：name 前必须是 $，且 $ 的个数为奇数
+        # 检查左边界：name 前必须是 $，且 $ 的个数为奇数
         if i == 0 or _WORD_CHAR.match(command[i - 1]):
             i += 1
             continue
