@@ -228,7 +228,7 @@ def _readable_section(text: str, name: str) -> Optional[str]:
     规整后的内容永远不相等——每轮都会误判为「仍有差异」并重复还原。"""
     if not text:
         return None
-    content = state._first_section(text, name)
+    content = state.first_section(text, name)
     if content is None:
         return None
     return state.sanitize_section_content(content)
@@ -247,8 +247,8 @@ def _structure_intact(text: str) -> bool:
     """
     if not text:
         return False
-    return (state._first_section(text, state.SECTION_IDEA) is not None
-            and state._first_section(text, state.SECTION_ARTIFACT) is not None)
+    return (state.first_section(text, state.SECTION_IDEA) is not None
+            and state.first_section(text, state.SECTION_ARTIFACT) is not None)
 
 
 @dataclass

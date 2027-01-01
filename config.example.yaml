@@ -3,51 +3,50 @@
 #
 # 快速开始：
 #   1. cp config.example.yaml config.yaml
-#   2. 修改 agent.command，让它调用你实际使用的外部 agent
+#   2. 修改 agent.command 为你实际使用的外部 agent 命令
 #   3. python main.py "你的研究任务"
 #
-# 配置查找顺序：
-#   -c/--config 指定的路径 → ./config.yaml
+# 配置查找顺序（优先级由高到低）：
+#   -c/--config 指定路径 → ./config.yaml
 #
-# 配置文件自身必须存在；除 agent.command 外，其余字段均可省略。
-# 命令行参数的优先级高于配置文件。
+# 配置文件必须存在；除 agent.command 外其余字段可省略。
+# 命令行参数优先级 > 配置文件 > 内置默认值。
 #
-# xuen 不调用任何 LLM。它只负责循环组织、状态持久化、
-# TUI 展示与轮次守卫。每一轮的思考由外部 agent 根据提示词完成。
+# xuen 不调用任何 LLM。仅负责循环组织、状态持久化、
+# TUI 展示与轮次守卫。每轮思考由外部 agent 完成。
 # ============================================================
 
 
 # ============================================================
 # 一、外部 agent（唯一必填项）
 # ============================================================
-# 唯一必填项：agent.command，用于指定每轮外部 agent 的执行命令。
-# 命令模板中必须包含一个会被实际替换的占位符（$prompt 或 $prompt_file）。
+# agent.command：指定每轮外部 agent 的执行命令模板。
+# 模板必须包含一个会被实际替换的占位符（$prompt 或 $prompt_file）。
 
 agent:
-  # 命令模板必须包含一个会被实际替换的提示词占位符：
-  #
-  #   $prompt       整段提示词按当前 shell 语境转义后替换
-  #                 （受系统单参数长度限制，约 128KB）
-  #   $prompt_file  提示词写入工作区内本次运行唯一的 .prompt.XXXXXX.md
-  #                 ，占位符替换为该文件路径，运行结束后自动清理
+  # 占位符说明：
+  #   $prompt       整段提示词按 shell 语境转义后直接替换
+  #                 （受系统单参数长度限制，Linux 约 128KB）
+  #   $prompt_file  提示词写入工作区 .prompt.XXXXXX.md 临时文件，
+  #                 占位符替换为文件绝对路径，运行后自动清理
   #
   # 推荐使用 $prompt_file：
-  #   - 不受系统单参数长度限制
+  #   - 不受单参数长度限制
   #   - 跨平台（Windows/macOS/Linux）行为一致
-  #   - 提示词随轮次增长时更稳定
-  #   - 避免因提示词过长导致命令执行失败
+  #   - 提示词随轮次增长更稳定
   #
-  # 占位符必须位于会被实际执行的命令位置。若仅出现在注释、heredoc
-  # 正文或其他无法安全解析的展开语境中，配置校验会报错。
+  # 占位符必须位于实际执行命令的位置。仅出现在注释、heredoc
+  # 正文或其他无法安全展开的语境会导致配置校验报错。
+
   command: 'opencode run "$prompt_file"'
 
-  # 其它常见 agent 的示例（取消注释后只保留一条 command）：
+  # 其它 agent 示例（取消注释并仅保留一条）：
   # command: 'opencode run "$prompt"'
   # command: 'claude -p "$prompt"'
   # command: 'aider --message-file "$prompt_file"'
 
-  # 单次外部调用超时（秒）。
-  # 超时后会终止整个进程树；TUI 中按 q / Ctrl+C 也会先终止 agent。
+  # 单次外部调用超时（秒）。超时后终止整个进程树。
+  # TUI 中按 q / Ctrl+C 也会先终止 agent。
   timeout: 1800
 
 
@@ -55,17 +54,16 @@ agent:
 # 二、提示词
 # ============================================================
 
-# 额外的全局说明，会拼进每轮提示词开头。
-# 用于描述研究风格、输出要求或长期约束；如不需要可删除。
+# 额外全局说明，拼进每轮提示词开头。
+# 用于描述研究风格、输出要求或长期约束；不需要可删除。
 extra_notes: |
   请像一位严谨的跨学科研究者一样思考；
   先给出直觉解释，再给出严谨定义；
   每轮结尾用一句话指出当前方案的最大风险。
 
-# prompt.max_state_chars 控制传给 agent 的提示词副本的最大字符数。
-# 超过此限制时，只保留首尾内容并标注「省略 N 字符」；
-# 工作区里的完整内容不变。0 表示不限制（不推荐，以免提示词过长
-# 导致命令执行失败或触达系统单参数长度上限）。
+# prompt.max_state_chars：传给 agent 的提示词副本最大字符数。
+# 超限时只保留首尾并标注「省略 N 字符」；工作区完整内容不变。
+# 0 表示不限制（不推荐，易触达系统单参数长度上限）。
 prompt:
   max_state_chars: 60000
 
@@ -74,8 +72,8 @@ prompt:
 # 三、领域词库与循环
 # ============================================================
 
-# 首次运行时由外部 agent 分批生成词库，保存至 <workspace>/words.txt。
-# 每轮从词库中纯随机抽取灵感词，抽样过程不调用模型。
+# 首次运行由外部 agent 分批生成词库，保存至 <workspace>/words.txt。
+# 每轮从词库纯随机抽取灵感词，抽样不调用模型。
 words:
   # 目标词库规模（正整数）；生成时的目标词数
   count: 1000
@@ -83,17 +81,17 @@ words:
   batch: 100
   # 每轮抽取的灵感词数量（>= 0；0 = 不使用灵感词）
   pick: 2
-  # words.txt 已存在时是否直接复用；false 强制重新生成
-  # （--regen-words 同样会忽略旧词库）
+  # words.txt 存在时是否直接复用；false 强制重新生成
+  # （--regen-words 同样忽略旧词库）
   #
-  # 复用旧词库可避免每次都重新让 agent 生成，但若词库已过时或
-  # 研究方向偏离，应设为 false 并配合 --regen-words 重新生成。
+  # 复用可避免重复生成，但词库过时或方向偏离时应设为 false
+  # 并配合 --regen-words 重新生成。
   reuse: true
 
 
 loop:
   # 循环轮数（正整数）；写 inf 表示无限循环。
-  # TUI 下输入框为空时按 q 结束；纯终端模式用 Ctrl+C 中断。
+  # TUI：输入框为空按 q 结束；纯终端：Ctrl+C 中断。
   iterations: 5
 
 
@@ -101,53 +99,45 @@ loop:
 # 四、轮次守卫
 # ============================================================
 
-# 外部 agent 每轮会整体覆盖想法区/产物区。守卫在覆盖后保存
-# 候选快照，只有通过验证的内容才晋升为「当前最佳」；验证失败
-# 或待评分的候选会将 research.md 还原为最佳。
+# 外部 agent 每轮整体覆盖想法区/产物区。守卫在覆盖后保存
+# 候选快照，仅验证通过的内容晋升为「当前最佳」；失败或待评分
+# 则还原 research.md 为最佳。
 #
-# 如不需要守卫，可将 enabled 设为 false，或在运行时添加 --no-rounds。
+# 不需要守卫：enabled 设为 false 或运行时加 --no-rounds。
 
 rounds:
   # 启用轮次守卫
   enabled: true
 
-  # 守卫目录（相对 workspace）。
+  # 守卫目录（相对 workspace）
   dir: rounds
 
   # 候选验证方式：
-  #
-  #   auto  有可运行的测试套件则执行测试；无可用套件时使用
-  #         fallback 指定的评分者（user / ai）
-  #
-  #   tests  仅运行测试；无套件或套件无法运行时，候选挂起等待用户评分
-  #
-  #   user   仅使用用户评分：在 <workspace>/rounds/verdicts.txt 里异步
-  #          补分，「<候选id> <0-10分> [评语]」
-  #
-  #   ai     仅使用 AI 评分：复用外部 agent 作为评审员
-  #
-  #   off    不进行验证：快照照存，最新即最佳（退化为「防丢失」模式）
+  #   auto   有可运行测试套件则跑测试；否则用 fallback 指定评分者
+  #   tests  仅跑测试；无套件或无法运行时挂起等待用户评分
+  #   user   仅用户评分：在 <workspace>/rounds/verdicts.txt 异步补分
+  #   ai     仅 AI 评分：复用外部 agent 作为评审员
+  #   off    不验证：快照照存，最新即最佳（退化为「防丢失」模式）
   verify: auto
 
-  # auto 模式在没有可用测试套件时使用的兜底评分者：user / ai。
+  # auto 模式无可用测试套件时的兜底评分者：user / ai
   fallback: ai
 
-  # 评分达到该阈值才采纳候选为最佳（0-10）。
+  # 评分达此阈值才采纳候选为最佳（0-10）
   adopt_score: 7
 
-  # 单次测试套件运行超时（秒）。
+  # 单次测试套件运行超时（秒）
   verify_timeout: 600
 
-  # 测试验证的目标目录。留空表示自动探测：
-  # 从工作区向上查找 git 仓库根；非 git 环境则使用工作区本身。
+  # 测试验证目标目录。留空自动探测：
+  # 从工作区向上找 git 仓库根；非 git 环境用工作区本身。
   repo: ""
 
-  # AI 评审命令模板（ai / auto+fallback=ai 使用）。
-  # 留空表示复用 agent.command。
+  # AI 评审命令模板（ai / auto+fallback=ai 用）。留空复用 agent.command。
   # 必须包含 $prompt 或 $prompt_file。
   judge_command: ""
 
-  # AI 评审单次调用超时（秒）。
+  # AI 评审单次调用超时（秒）
   judge_timeout: 600
 
 
@@ -156,12 +146,11 @@ rounds:
 # ============================================================
 
 # 启用 TUI：想法区/产物区面板 + 输出日志 + 状态栏 + 底部输入框。
-# --no-tui 可关闭；未安装 textual 或 stdin/stdout 非终端时，
-# 自动降级为纯终端输出。
+# --no-tui 可关闭；未安装 textual 或非终端时自动降级为纯终端。
 tui: true
 
-# 纯终端输出（--no-tui）时是否使用颜色；--no-color 可关闭。
+# 纯终端输出（--no-tui）时是否用颜色；--no-color 可关闭。
 color: true
 
-# research.md、words.txt、write_section.py 与 rounds/ 都放在这里。
+# research.md、words.txt、write_section.py 与 rounds/ 均放于此。
 workspace: ./workspace
