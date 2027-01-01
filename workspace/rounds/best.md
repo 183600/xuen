@@ -2,215 +2,197 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 6 轮（灵感词：轮足机器人 / 力觉传感 / 自主导航）
+# 灵感循环 · UniBot 世界挑战赛 · 第 7 轮（灵感词：通用操作 / 抓取 / 多轮对话）
 
-> 检索日期：2027-01-01。注：用户消息称「第 1 轮」，但状态文件已含第 5 轮成果；按「迭代优先、不推倒重来」原则，本轮记为**第 6 轮**，承接 CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE-VCDFC-D^4RTC-FSTAR-ASTRA。本轮先做**事实重锚定**（§0，全部一手来源），据此**修剪**第 5 轮的底盘超配，再叠加「API 内力觉重构、自主恢复状态机、重定位即探试」，合称 **FORGE**（Force-reconstruction, Operational Recovery & Guided-repositioning Engine）。**不推翻 ASTRA 的 DRO 门控与信任阶梯，只把它们的信号源换成 API 内可得的力觉重构量，并把「移动即辨识」从底盘域搬到基座重定位域。**
+> 检索日期：2027-01-01。注：用户消息再次称「第 1 轮」，状态文件已含第 6 轮（FORGE）成果；按「迭代优先、不推倒重来」原则，本轮记为**第 7 轮**，承接 CEPH-G-H-S-ST-SML-UMLI-CRTM-DP-IL-FSE-VCDFC-D^4RTC-FSTAR-ASTRA-FORGE 全栈。本轮先做**事实重锚定**（§0），本轮检索带来三个此前未掌握的一手事实（**静态语言通道、rectified 双目、gripper_controls 双语义**），据此把灵感词落成 **STAGE**（Stereo-depth, grAsp-verification, Event-dialogue Engine）：**不推翻 FORGE 的 KFR/SRS/RAP，只把 SRS 升格为事件总线中枢，新增深度、抓取验证、内部对话三个增量**；同时轻修剪 RAP 的辨识项。
 
-## 0. 事实核查（本轮一手检索，日期 2027-01-01）
+## 0. 本轮事实重锚定（一手来源，检索日期 2027-01-01）
 
-| 事实 | 来源 |
-|---|---|
-| 赛事：32 项真机桌面任务（抓取/放置/双手协调），32000 episodes，169 h 数据，按平均成功率+步骤分综合排名 | unibot.unitree.com 首页/挑战赛页 |
-| 榜单页与运行记录页均显示「Coming Soon」——**「榜首成功率 <30%」无法从官网核实**，按用户侧情报作为工作假设采用 | unibot.unitree.com/leaderboard.html, /runs.html |
-| 提交接口：obs 目录 = 4 相机（头双目 L/R + 双腕，480×640）+ 双臂 7 关节状态 + EE 位姿(6) + 夹爪开度(1) + lower_body(15) + 语言；**无任何力/力矩/触觉/电流/速度通道**；action = joint 或 ee + 双夹爪 + **pivot(7)**（vx,vy,angle_z,…,height——基座可动）；obs 支持任意负偏移帧堆叠；每步延迟被记录并可能随成绩公示；N 台机器人需暴露 N 个连续端口 | github.com/unitreerobotics/unibot_submission（README.md、example_policy.py、example_env.py） |
-| 数据：LeRobot v3.0，30 fps，AV1；任务含大量接触密集型（PlugCharger / PlugInEthernet / DisconnectEthernet / ZipUp / FoldTowel / PourOutMedicine / SyringeWaterTransfer / StackBowls…32 项，每项约 1k episodes）；数据集 action 目录含 base_command/pivot/torso | huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup 及 unibot-v1-challenge-dataset 集合页 |
-| 硬件与基座：Dex1-1 = 单 M4010 电机平行夹爪（DDS 状态含力矩但 API 不透传）；官方开源 UnifoLM-VLA-0（2026-01，训练/推理/权重）与 UnifoLM-WMA-0（2025-09，世界模型+动作头）——榜单头部方案大概率是其微调变体 | github.com/unitreerobotics/dex1_1_service、unifolm-vla、unifolm-world-model-action |
-| 详细规则手册在飞书（JS 门禁，curl 无法抓正文）——5 类泛化场景等细节沿用用户给定描述，标注「待核实」 | scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh |
+| # | 事实 | 来源 |
+|---|---|---|
+| F1 | `observation.language` 为**整回合不变**的静态字符串（"unchanged throughout, no time axis"）——评测框架内**不存在外部对话轮**；语言是策略输入而非交互接口 | github.com/unitreerobotics/unibot_submission README §2（本轮重读） |
+| F2 | 官方数据集 README 完整 schema：头双目为 **rectified stereo**（可在线立体匹配）；状态含 state_torso(6)/state_d435(6)/waist_state_joint(3)/recomputed_ee_valid(1)；动作含 action_torso(6)、**base_command(4: vx,vy,angle_z,height)**、**pivot(7: vx,vy,angle_z,pivot_3..5,height)**、**gripper_controls(4: left/right_trigger + left/right_squeeze)**；每轨迹带 task_index；LeRobot v3.0，30 fps，AV1，480×640 | huggingface.co/datasets/unitreerobotics/G1_Dex1_HangCup README |
+| F3 | API 透传目录 ⊊ 数据集 schema：obs 仅 4 相机 RGB + 双臂 7 关节 + EE(6) + 夹爪开度(1) + lower_body(15)；**gripper_controls 的 trigger/squeeze 双语义、torso/d435 通道均未透传**——API 是数据集的有损视图，离线数据里的富通道可作在线量的监督/蒸馏目标 | F1 与 F2 对照 |
+| F4 | UnifoLM-WMA-0 = 视频生成世界模型（DynamiCrafter 谱系）+ 动作头（Diffusion Policy/ACT/HPT 谱系），官方定位即「世界模型预测未来交互过程以增强决策」；另有 G1_Dex1_DiverseManip 128/256 同源数据 | github.com/unitreerobotics/unifolm-world-model-action README |
+| F5 | UnifoLM-VLA-0（2026-01-29 发布训练/推理/权重）骨干 Qwen2.5-VL，代码谱系 openvla-oft/Isaac-GR00T/InternVLA-M1——**单目 RGB + 静态语言条件，无深度、无力觉**（榜单头部方案的代理画像） | github.com/unitreerobotics/unifolm-vla README |
+| F6 | 挑战赛页：32 任务 / 32000 episodes / 169 h；每任务「得分点（满分 100）」步骤分结构（明细 JS 渲染不可抓取，结构确认、明细待核实）；参赛流程 = 注册→提交模型→预约测试→真机自动连→实时上榜 | unibot.unitree.com/challenges.html |
+| F7 | 榜单页与运行记录页**仍为 Coming Soon**（本轮复查）——「榜首 <30%」继续按用户侧情报作工作假设 | unibot.unitree.com/leaderboard.html, /runs.html |
+| F8 | 第三方数据档案：33,276 episodes / 169 h / 2026-06（kineticblocks）；开源 2026-10-15（superdata）——与官网 32,000 有出入，以官网口径为准 | kineticblocks.com/open-data/unitree-unibot-v1-challenge；superdata-robotai.com/en/datasets/unibot-v1-challenge/ |
+| F9 | 32 任务全名单（集合页逐项核实）：HangCup / ArrangePlates / ArrangeTestTubes / ZipUp / ColorArrangement / Unlock / DisconnectEthernet / ConveyorSorting / FruitCollection / FoldTowel / OrganizeBookshelf / FruitSorting / SpellRobot / OrganizePencilCase / OrganizeStationery / StackBowls / StoreCups / OrganizeTools / PackDoll / PackBag / PackPhone / StoreEarphones / StorePaddle / PaperCupStacking / PickOutBatteries / ToolboxStorage / PlugCharger / SyringeWaterTransfer / PlugInEthernet / PlacePhotoFrame / RemovePinnedNote / PourOutMedicine——**约 24/32 任务以抓取开局** | huggingface.co/collections/unitreerobotics/unibot-v1-challenge-dataset |
+| F10 | 规则手册在飞书（JS 门禁），5 类泛化场景细节继续标「待核实」 | scnhkkqlu12w.feishu.cn/docx/Uz7OdFBcDoqP1dxgH62cHW1CnMh |
 
 ## 1. 思考过程（直觉 → 修剪 → 形式化）
 
 ### 1.1 三个灵感词的诚实映射
 
-1. **轮足机器人 → 修剪而非堆叠**：宇树的轮足谱系（如 B2-W，公开资料）并不在评测平台上；UniBot-V1 的 G1-Dex1 是「双足底盘 + 可 pivot 重定位」的桌面作业体。第 5 轮为移动底盘扩的 ξ_nav 8 维、navigate-to-probe 调度、T3/T4 巡逻任务对本届赛事是**超配**——果断修剪，保留其解耦原则（策略提意图、稳定交底层）与「被动运动即激励」思想，搬家到基座重定位域。
-2. **力觉传感 → 最大的信息差即最大的机会**：观测目录里没有任何力通道，但我们在闭环里**同时握有命令与状态**——这正是「无传感器力估计」的经典条件。命令-状态残差（API 只回位置 ⇒ q̇ 由帧堆叠差分）+ 夹爪开度残差「力签名」+ 腕相机视触线索，三者可重构可用的力/接触/滑动观测器；纯视觉 VLA 方案（榜单主流≈UnifoLM-VLA-0 微调）大概率完全没用它。32 项任务里插入、倾倒、拉链、叠碗等接触密集类恰是 <30% 成功率的主要失分点（工作假设）。
-3. **自主导航 → 回合内自主性**：评测不考导航，考回合内的失败检测→重试→干扰恢复→重定位。第 5 轮 UCB 调度器骨架保留，动作集从 {continue, probe, navigate, recal} 改写为 {continue, re-perceive, reposition(u*), recover}。
+1. **多轮对话 → 反转：评测里没有对话，所以要自己造对话**。F1 判死「与评测器多轮交互」的幻想：语言整回合静态。但 get_action(obs) 每次都把 obs 交给**我们的策略服务**——喂给 VLA 的语言条件是内部自由组装的。把「多轮对话」内化为 IMD（Inner Multi-turn Dialogue）：维护内部对话状态 {原始指令, 子目标栈, 事件日志}，事件（抓取失败/滑动/干扰/子目标完成）触发子目标重写，以**指令后缀注入**（不改原句）更新 VLA 条件。这是 Inner Monologue（Huang et al., CoRL 2022, arXiv:2207.05608）的本地化改写：把「人类给的成功/失败反馈」换成 KFR+视觉+GVP 自重构的反馈——第 6 轮 SRS 检测事件，本轮 IMD 解释事件。
+2. **抓取 → 第一漏斗的显式化**。F9 显示约 24/32 任务以抓取开局；若「<30%」成立，抓取段是最大的步骤分漏斗。F2 的 gripper_controls(trigger/squeeze) 双语义提示官方采集端本就区分「闭合到位」与「持续夹紧」——**抓取成败有免费监督可挖**。GVP（Grasp-Verification Prefix）：三重证据从 32k episodes 自动标注抓取成败，训轻量验证头，推理时 p_grip 低 → 交 SRS。
+3. **通用操作 → 技能词表 + 立体深度两个结构杠杆**。32 任务 = 共享技能词表（reach/grasp/lift/transfer/place/insert/pour/deform/zip/bimanual）的组合；task_index + 分段器可免费产出阶段标注，用于课程加权与技能跟踪（C1 深化）。另一个被榜单忽视的杠杆是 F2 的 **rectified 双目**：单目 VLA（F5）没有深度，我们有两路头相机——240×320 下轻量立体匹配即得近场深度先验，直接加强「未见物品」轴与抓取定位（SDP）。
 
-### 1.2 三个新创新点（C8–C10；清单全表见产物区 §0）
+### 1.2 三个新创新点（C11–C13；清单全表见产物区 §0）
 
-- **C8 力觉重构（KFR, Kinematic Force Reconstruction）**：以我方 action chunk 的命令 q_c 与回传 q、q̇ 重构内环力矩 τ_cmd，喂入广义动量观测器得 τ̂_ext → 末端 wrench 估计 ŵ（旋转分量因位置残差法秩亏而只保平动+标量强度）；叠加夹爪力签名做抓取确认/滑动检测；腕相机小网络以本地 F/T 台标签蒸馏出视触代理。融合为力 token（FiLM）注入 VLA 动作头，并把接触置信 p^c 输出给 C9/C10。
-- **C9 自主恢复状态机（SRS）**：抓起后「力签名 + 视觉核验」双重验证；失败即按签名从重试库切换（换抓点/加闭合/重感知/重定位）；人为干扰 = 外力分类器（推撞 vs 任务接触）触发让步-复归。步骤分视角：每一步失败的自动回收都是步骤分的直接增益。
-- **C10 重定位即探试（RAP）**：pivot/base_command 合法（评测 API action 目录 + 官方数据集 action 目录双重实证），基座平移/升降/转角同时改善 IK 余量、视角与到达性，自由空间还构成对臂端负载/柔顺的激励——「移动即辨识」的固定基座版；是否允许大幅移动待规则手册核实，预案为小幅调整。
+- **C11 SDP 立体深度先验**：头双目 rectified → GPU SGBM/轻量蒸馏网络（240×320，10 Hz 节流）→ 桌面平面 RANSAC 自检 → 稀疏深度 token 注入 VLA + 为 GVP 提供目标距离 z*。与 KFR 互补：KFR 管接触期（近场力），SDP 管接近期（远场几何）。标定不可信时自动降级单目（命题 74）。
+- **C12 GVP 抓取验证前缀（+GPC 抓取优先课程）**：三重证据（夹持签名 e1/EE 上升 e2/腕相机目标消失 e3）自动标注 32k episodes 抓取成败 → 轻量验证头（≤5M，蒸馏）输出 p_grip；低 p_grip 触发 SRS 重试库；训练期抓取段上采样。监督全免费、推理 <1 ms。
+- **C13 IMD 内部多轮对话**：事件总线（Event(type,payload,conf)）订阅 SRS/KFR/GVP/SDP 输出；事件触发子目标重写（受约束解码：技能词表 V_s ∪ 恢复短语 R_s，|V_s∪R_s|≈64；小 LLM 或 VLA 骨干文本头，异步线程、下一 chunk 生效）；**后缀注入保原句**；退化预案 = 纯查表（事件→短语），LLM 只做泛化增强。训练期必须做同轨迹多后缀增强，否则推理期注入是分布外。
 
-### 1.3 与第 5 轮的衔接
+### 1.3 与第 6 轮的衔接与修剪
 
-- Ξ 参数族**瘦身**：删除 ξ_nav 8 维，新增内环增益（K_p, K_d）与有效负载质量 3 维 → p: 24 → 19；FSTAR 的 EKF / D-最优探试 / 残差超网络 g_ψ、ASTRA 的 DRO 椭圆与信任阶梯原样保留，只是输入信号从「假设存在的 F/T」换成 KFR 重构量。
-- HRT 实时层**重锚**：API 主循环 ≈30 Hz（数据集口径）+ 网络逐调用延迟，第 4 轮 100 Hz 内环假设失效；快反应改为「自适应 chunk」——自由空间大 chunk、接触相位自动缩到 T_a≈1–2 并以力门控提前截断。
-- 第 3 轮对抗增强样本新角色：为 KFR 接触分类器与 SRS 重试策略提供域内对抗训练数据（推撞/遮挡/未知物体/滑动）。
+- **SRS 升格为事件总线中枢**：KFR（力签名）、GVP（p_grip）、SDP（平面自检）的异常输出统一为 Event；重试库条目升级为「运动恢复动作 ⊕ 语义恢复后缀」对——运动层与语义层恢复同发。
+- **RAP 轻修剪**：删除 β·Δlogdet F 主动辨识目标（KFR 已在线辨识，保留为监控指标），调度目标回归任务收益+风险。
+- **延迟零加性**：三个增量全部异步或 <5 ms 同步（命题 77），主循环延迟预算不变，信誉审计安全。
+- **C2 转产方向更新**：为 IMD 产「干扰事件→子目标短语」语料、为 GVP 产抓取失败段增广、为 SDP 产渲染双目对。
 
-## 2. 形式化定义（叠加 FSTAR/ASTRA 符号）
+## 2. 形式化设定（命题 74–77，详证见产物区 §3）
 
-### 2.1 KFR 动量观测器（C8）
+- 命题 74（短基线立体深度近场误差界）：z=fb/d，σ_z=z²σ_d/(fb)；设 f≈320 px、b≈8 cm（均待实测）、σ_d≈0.2 px → z∈[0.5,0.8] m 内 σ_z≈2–5 mm，满足抓取预定位；平面自检失败即降级。
+- 命题 75（GVP 三重证据标签噪声界）：证据按物体类别分桶后每证据误标 ε_i≤0.15，两票一致标签 η≈3ε²≈7%；500 段人工抽检校准 + 鲁棒损失。
+- 命题 76（IMD 有界语义漂移）：受约束解码 u∈V_s∪R_s、|E|≤E_max=10/回合、L⊕u 分布内（训练期后缀增强）→ 条件输出漂移有界且逐事件可审计。
+- 命题 77（延迟零加性）：SDP 2–4 ms@10 Hz 节流 + GVP <1 ms + IMD 异步 0 ms → 同步增量 <5 ms ≪ VLA 推理（数十 ms）。
 
-命令重构力矩（内环 PD 假设，增益入 Ξ 在线辨识）：
-$$\hat\tau^{cmd}_t = K_p(q^c_t - q_t) + K_d(\dot q^c_t - \dot q_t) + \hat G(q_t)\quad(\dot q\ 由帧堆叠差分)$$
+## 3. 当前最大风险与本轮押注
 
-广义动量观测器（无 F/T 传感器版，输入用 τ̂^cmd）：
-$$r_t = K_O\Big(p_t - \int_0^t (\hat\tau^{cmd}_s + C^\top\dot q_s - r_s)\,ds\Big),\quad p_t = \hat M(q,\xi_m)\dot q_t;\qquad \hat w_t = J^{+\top}\,\mathrm{LPF}(r_t)\in\mathbb{R}^{3+1}$$
+**风险：GVP 自动标签的系统性偏差——「夹持成功」的代理证据（开度带内 + EE 上升 + 腕相机目标消失）在变形物（FoldTowel）、透明物、小物（电池）上系统性失效；若验证头学到的是「代理证据」而非「真实抓持」，真机上失效且评测侧无真值可察觉。缓解链：按物体类别分桶校准 ε_i → 集成分歧度作不确定度输出 → 低置信只记录不触发重试 → 本地 F/T 真值校验集复核——把第 6 轮「KFR 校准传递性」的洋葱再剥一层：这次是「免费标签的可信度」。**
 
-夹爪力签名（Dex1-1 单电机位置控制 ⇒ 载荷造成开度残差）：
-$$s^{grip}_t = c^{cmd}_t - o_t;\quad \text{夹持确认}: s^{grip}\in[s_{lo},s_{hi}] \wedge \dot o_t\approx 0;\quad \text{滑动}: \dot o_t > \nu_s \wedge s^{grip}\downarrow$$
-
-力 token 与门控注入：$z^f_t = \mathrm{MLP}(\hat w_t, s^{grip}_t, v^{tact}_t)$（FiLM）；$p^c_t = \sigma(w_f^\top z^f_t)$，低置信时 token 置零。
-
-### 2.2 自适应 chunk（F2）
-
-$$T_a(t) = T_{free}=8\ (p^c_t<\epsilon_c),\ \text{否则}\ \mathrm{clamp}(\lceil T_c(1-p^c_t)\rceil, 1, 4)；\ \text{chunk 内 } \Delta\hat w_t \text{ 越带即作废余量并上抛}$$
-
-接触反应延迟上界 = chunk 剩余长度/f_api + RTT（命题 72）。
-
-### 2.3 重定位效用与外力分类（C10/C9）
-
-$$Score(s)=\hat g_{task}(s)+\hat g_{info}(s)+c\sqrt{\ln T/n_s}-c_r Risk(s),\ s\in\{continue, re\text{-}perceive, reposition(u^*), recover\}$$
-$$u^*=\arg\max_u\big[\Delta P_{succ}(u;\text{IK余量},\text{视角})+\beta\,\Delta\log\det F(u)\big];\quad (\hat w,\dot{\hat w},\text{空间位置})\to\{free, task\text{-}contact, push, slip\}$$
-
-## 3. 当前最大风险（一句话）与本轮押注
-
-**风险：KFR 的校准传递性——动量观测器依赖的内环增益、传动刚度与滤波特性只能在本地同构 G1-Dex1 台上带 F/T 真值标定，评测机器人上没有任何真值可供校验；若内环参数漂移或命令通道有未知低通，τ̂_ext 系统性偏差且方向部分不可观测，偏置的力 token 会同时污染策略、外力分类与调度。缓解链 = Ξ 在线辨识内环增益 → ASTRA DRO 椭圆鲁棒化 → 低置信门控自动降权 → 每步自由空间自洽性自检；本质是把第 5 轮的「集合校准可靠性」问题搬进了力觉域，剥洋葱仍在继续。**
-
-**本轮押注：C8 力觉重构——它是唯一同时命中接触密集失分点、人为干扰轴与步骤分，且头部纯视觉方案大概率不具备的信息差。**
+**本轮押注：C12 GVP（抓取验证前缀）+ C11 SDP 深度先验注入其输入——32 任务共享的抓取第一漏斗，监督全免费、信息差最硬（立体深度 + 夹持力签名双通道，纯单目 VLA 榜单主流均不具备）、推理近零成本，同时兑现成功率与步骤分。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 6 轮设计产物（FORGE：API 内力觉重构 × 自主恢复 × 重定位调度，承接 ASTRA）
+# 产物区 · 第 7 轮设计产物（STAGE：Stereo-depth × Grasp-verification × Event-dialogue，承接 FORGE）
 
-## 0. 持续迭代的创新点清单（第 6 轮版：3 新增、2 修剪/搬家、5 保留）
+## 0. 持续迭代的创新点清单（第 7 轮版：3 新增、2 深化、1 简化、7 保留）
 
 | # | 创新点 | 状态 | 动机（与现有方案差异） | 可行性 | 资源（数据/算力/接口） | 落地步骤 | 风险 |
 |---|---|---|---|---|---|---|---|
-| C1 | 元域差通才底座（CEPH/VCDFC/D^4RTC 全栈） | 保留 | 榜单头部≈官方基座微调（UnifoLM-VLA-0），泛化轴无系统设计 | 栈内已验证 | 官方 32 任务集 + 生成增强 | 按第 1–4 轮管线微调 | 数据分布偏移 |
-| C2 | 对抗增强泛化样本 | 保留→转产 | 干扰/未见物品轴需尾部覆盖 | 成熟 | 渲染+域随机化 | 产出 KFR/SRS 训练料 | 仿真-真实缝隙 |
-| C3 | 分层实时保障 HRT | **修剪重锚** | 原 100 Hz 假设失效（API≈30 Hz+网络逐调用） | 需重测 | — | 按 §2 延迟预算重划层 | 网络抖动 |
-| C4 | FSTAR 分解-探试-门控 | 保留 | sim2real 适配骨架 | 已验证 | — | 输入信号换 KFR 重构量 | 结构外域差 |
-| C5 | DRO 门控 | 保留 | 集合信任防高置信错误适配 | 已验证 | — | 直接复用于 ŵ | 椭圆覆盖 |
-| C6 | 信任阶梯 | 保留 | 分级授权 | 已验证 | — | 与 SRS 事件对接升降级 | 误升级 |
-| C7 | 移动即辨识 + 探试调度 | **修剪/搬家** | 底盘参数族与导航探试对桌面评测超配 | — | — | ξ_nav(8 维)删除、p 24→19；调度器骨架移交 C10 | — |
-| C8 | KFR 力觉重构 | **新增** | 观测目录无力通道，但闭环握有命令+状态——纯视觉方案无此信息差 | 高（经典观测器+蒸馏） | 本地 G1-Dex1 + F/T 标定夹具；单卡可训 | 见算法 F1/F2 | 校准传递性（§6） |
-| C9 | SRS 自主恢复状态机 | **新增** | 步骤分=部分分；纯 VLA 无失败回收 | 高 | C2 对抗数据 | 见算法 F3 | 误检死循环 |
-| C10 | RAP 重定位即探试 | **新增** | pivot 合法（API+数据集双重实证）；同时改善作业与辨识 | 中 | IK/可达性模型 | 见算法 F4 | 规则限制待核实 |
+| C1 | 元域差通才底座（CEPH/VCDFC/D^4RTC 全栈） | **保留+深化** | F9/F2 免费结构：32 任务=技能词表组合；task_index+分段器产阶段标注 → 技能条件化训练与课程加权 | 栈内已验证 | 官方 32k episodes + 阶段标注管线 | 分段器→词表聚类→人工校 1k 段→课程训练 | 词表粒度选择 |
+| C2 | 对抗增强泛化样本 | 保留→转产（更新） | 干扰/未见物品轴尾部覆盖 | 成熟 | 渲染+域随机化 | 产 IMD 事件语料、GVP 失败段、SDP 双目对 | 仿真-真实缝隙 |
+| C3 | 分层实时保障 HRT | 保留（重锚完成） | API≈30 Hz 口径 | 已验证 | — | — | 网络抖动 |
+| C4 | FSTAR 分解-探试-门控 | 保留（输入域+SDP） | sim2real 适配骨架 | 已验证 | — | 深度通道+深度不确定度进 DRO 椭圆 | 结构外域差 |
+| C5 | DRO 门控 | 保留 | 集合信任防高置信错误适配 | 已验证 | — | 覆盖 ŵ 与深度双输入 | 椭圆覆盖 |
+| C6 | 信任阶梯 | 保留 | 分级授权 | 已验证 | — | 与事件总线对接升降级 | 误升级 |
+| C7 | 移动即辨识 + 探试调度 | 已搬家关闭 | 已并入 C10 | — | — | — | — |
+| C8 | KFR 力觉重构 | 保留 | 第 6 轮押注继续；e1 证据供 GVP | 高 | 本地 G1-Dex1 + F/T 台 | 见第 6 轮 F1 | 校准传递性 |
+| C9 | SRS 自主恢复状态机 | **深化（升格事件总线中枢）** | KFR/GVP/SDP 异常统一为 Event；重试库=运动动作⊕语义后缀对 | 高 | C2 数据 | 见算法 14/F7 | 误检死循环 |
+| C10 | RAP 重定位即探试 | **简化** | KFR 已在线辨识，Δlogdet F 降为监控项；调度回归任务收益+风险 | 中 | IK/可达性模型 | Score 去辨识项 | 规则限制待核实（F10） |
+| C11 | SDP 立体深度先验 | **新增** | F2 rectified 双目；榜单主流单目 VLA（F5）无深度——接近期信息差 | 高（CUDA SGBM 现成） | 4 相机 API（双目在 obs 内）+ 下采 240×320 | 见算法 F5 | 在线标定未知；基线短 |
+| C12 | GVP 抓取验证前缀 + GPC 课程 | **新增** | F9 第一漏斗；F3 trigger/squeeze 双语义提示免费监督；纯 VLA 把抓取当隐式子问题 | 高（标签自动挖掘） | 32k episodes 回放标注 + 本地 F/T 校验集 | 见算法 F6 | 标签系统性偏差（§6） |
+| C13 | IMD 内部多轮对话 | **新增** | F1 静态语言 → 对话内化；事件触发子目标后缀注入；Inner Monologue 的自重构反馈版 | 中（需训练期后缀增强） | C2 事件语料；VLA 骨干文本头或 3B LLM | 见算法 F7 | 后缀 OOD/敏感度不足 |
 
 ## 1. 算法伪代码
 
-### 算法 13：FORGE 部署主循环（UniBot-V1 API 原生，≈30 Hz）
+### 算法 14：STAGE 部署主循环（FORGE 算法 13 的增量视图，≈30 Hz）
 
 ```
-输入：D^4RTC+ASTRA 全栈（VLA_θ, HRT 重锚版, g_ψ, DRO 椭圆, 信任阶梯），
-     FORGE 增量（KFR F1、自适应 chunk F2、SRS F3、RAP F4），
-     内环先验 (K_p0, K_d0)、T_free=8、接触阈值 ε_c
-输出：每步 action chunk {action.left_arm/right_arm（或 ee 位姿）, action.*_gripper, action.pivot}
+输入：FORGE 全栈（VLA_θ, KFR, SRS, RAP, HRT, DRO, 信任阶梯）+ STAGE 增量
+     （事件总线 B、SDP F5、GVP F6、IMD F7）、T_free=8、阈值 {τ_g, τ_cal, ε_c}
+输出：每步 action chunk {action.*_arm 或 *_ee, action.*_gripper, action.pivot}
 
- 1: reset(): 清空环形缓冲 q/q̇/q_c/ŵ/s_grip；SRS 置 IDLE；信任阶梯 L=0（继承 A8）
- 2: loop 每次 evaluator 调用 get_action(obs):
- 3:   缓冲更新：q ← obs.state.*_arm, o ← obs.state.*_gripper
-      （obs_delta_indices 申报 [-12,-8,-4,0] 等宽窗堆叠，q̇ 由差分得到）
- 4:   (τ̂_ext, ŵ, s_grip, p^c) ← KFR(q, q̇, q_c, o; K̂_p, K̂_d)               // 算法 F1，O(n=14)
- 5:   每 N_e=10 步：Ξ 在线辨识（EKFUpdate 吸收 K_p/K_d/载荷；DRO 椭圆与 L_t 更新，继承 A7/A8）
- 6:   c_t ← 外力分类(ŵ 历史, p^c, 阶段) ∈ {free, task, push, slip}
- 7:   if c_t == push: 即时返回 T_a=1 让步动作 Δa^yield ∝ −ŵ                  // 干扰让步最高优先级
- 8:   (phase, retry) ← SRS(任务图状态, 夹持签名, 视觉核验, c_t)               // 算法 F3
- 9:   (α_VLA, α_col, α_hc, α_cal, fallback) ← π_HRT(State ⊕ L_t ⊕ phase)     // 继承，输入重锚
-10:   z_f ← 力token(ŵ, s_grip, v^tact)（FiLM 注入动作头；低置信自动置零）
-11:   T_a ← AdaptiveChunk(p^c, phase)                                          // 算法 F2
-12:   chunk ← VLA_θ(I, 状态, 语言; z_f) 截断至 T_a
-13:   if retry 或 reposition 被调度: chunk ← SRS/RAP 覆写（继任动作 + pivot 指令）
-14:   q_c ← 正运动学展开(chunk)（供下一轮 KFR 残差；ee 模式先 IK）
-15:   return chunk（含 meta.token）
+ 1: reset(): 清空缓冲（继承 13）；GVP 缓存清零；
+    IMD 状态 s_0 = {L:=obs.language（只读原句）, U:=parse(L)→技能词表子目标栈, E:=∅}；u_next:=ε
+ 2-4: 缓冲更新 + KFR(q,q̇,q_c,o) → (ŵ, s_grip, p^c)                    // 继承 13
+ 4b: chunk 交界或每 ⌈f_api/10⌉ 步：depth ← SDP(head_L, head_R)        // 算法 F5
+     平面自检失败 → depth:=None 且 B.publish(Event(depth_degraded))
+ 5-9: Ξ 在线辨识、外力分类、push 让步、SRS、HRT                        // 继承 13；SRS 输入新增 p_grip 与 depth 质量
+10b: if phase ∈ {approach, close}: p_grip ← GVP(I_wrist, q, s_grip, z*)  // 算法 F6；transfer 相位跳过
+11-12: T_a ← AdaptiveChunk(p^c, phase)；chunk ← VLA_θ(I, 状态, L ⊕ sep ⊕ u_next; z_f, depth_token)
+12b: 事件汇总 → B.publish：
+     grasp_fail(p_grip<τ_g 持续 k 帧) / push·slip(KFR) / subgoal_done(阶段分段器) / depth_degraded
+12c: if B 有新事件 e：IMD 异步改写 u_next ← F7(s, e)（主循环不等待，下一 chunk 生效）；
+     SRS 同步选「运动恢复动作 ⊕ 语义恢复后缀」对
+13-15: SRS/RAP 覆写、q_c 展开、返回 chunk（含 meta.token）              // 继承 13
 ```
 
-### 算法 F1：KFR 力觉重构（每步 O(n)，n=14）
+### 算法 F5：SDP 立体深度先验（接近期远场几何）
 
 ```
- 1: τ̂_cmd ← K̂_p⊙(q_c − q) + K̂_d⊙(q̇_c − q̇) + Ĝ(q)            // 命令重构力矩
- 2: p ← M̂(q, ξ_m)·q̇（含载荷参数的回归式惯量）；r ← K_O(p̂ − p)  // 经典动量观测器闭环
- 3: τ̂_ext ← LPF(r)；ŵ ← J^{+T} τ̂_ext（3 平动 + 标量强度；旋转分量秩亏，掩码标记不可观测）
- 4: s_grip ← c_cmd − o；滑动 ← (d o/dt > ν_s) ∧ (s_grip 递减)；夹持确认 ← s_grip 带内 ∧ 开度稳定
- 5: v^tact ← 腕相机中心裁剪 224×224 → 微型 CNN（训练期以本地 F/T 台标签蒸馏）
- 6: p^c ← σ(MLP([ŵ, s_grip, v^tact]))；置信不足 → 力 token 置零（门控注入）
- 7: return τ̂_ext, ŵ, s_grip, p^c
+ 1: I_L, I_R ← 头双目 RGB 下采 240×320（INTER_AREA）
+ 2: d ← CUDA_SGBM(I_L, I_R)（SAD 窗 5，亚像素插值；或 RAFT-Stereo arXiv:2210.04478 蒸馏小网络）
+ 3: z(x,y) ← f·b/(d+ε)（f,b 在线标定值，初始化自本地同构台）
+ 4: P ← RANSAC 拟合桌面平面；median|res| > τ_cal → 返回 None（降级单目）+ Event(depth_degraded)
+ 5: z* ← 腕相机 ROI 投影深度图的 25% 分位（去离群）；输出 z 稀疏 token（ROI 8×8 分位网格）+ z*
+ 6: 消费方：VLA（FiLM/前缀注入）、GVP（z* 输入）、RAP（IK 余量评估）
 ```
 
-### 算法 F2：自适应 chunk（接触门控）
+### 算法 F6：GVP 抓取验证前缀（离线标注 + 在线验证）
 
 ```
- 1: T_a ← 8 if p^c < ε_c else clamp(⌈T_c·(1−p^c)⌉, 1, 4)
- 2: chunk 执行期：ŵ 突变越带（新接触/脱力）→ 即时作废余量并上抛 SRS
- 3: 接触相位反应延迟 ≤ T_a/f_api + RTT；自由相位大 chunk 保持延迟平滑（README §6 信誉审计口径）
+离线（一次性，全 32k episodes 回放）：
+ A1: 分段：夹爪开合事件 + EE 速度拐点 + s_grip 拐点 → 阶段序列（reach/close/lift/transfer/place/…）
+ A2: 抓取段末标签：e1 夹持签名带内稳定 ∧ e2 Δz_EE>δ 后保持 ∧ e3 腕相机目标面积变化>ρ
+     ≥2 证据一致 → y=1，否则 y=0；按物体类别分桶统计 ε_i
+ A3: 500 段人工抽检校准 ε_i 与阈值 {δ, ρ}；本地 F/T 台真值集季度复核
+在线：
+ B1: p_grip ← Head([I_wrist 224², q, s_grip, z*, 任务嵌入])（≤5M，可蒸馏自 20M 教师头）
+ B2: p_grip < τ_g 持续 k 帧 → Event(grasp_fail, payload=失败签名∈{空夹, 滑落, 偏抓})
+ B3: 训练：抓取段上采样 λ=2；损失 = 对称CE + label smoothing 0.1；集成 3 头分歧度作不确定度 u_g
+     u_g > τ_u → p_grip 只记录不触发（低置信防误检）
 ```
 
-### 算法 F3：SRS 自主恢复状态机
+### 算法 F7：IMD 内部多轮对话（事件触发 + 受约束解码 + 查表兜底）
 
 ```
-状态: IDLE → APPROACH → GRASP? → LIFT? → TRANSFER → PLACE? → DONE
- 1: GRASP?: s_grip 带内 ∧ 视觉核验（目标自场景消失/腕相机在握）→ 通过进入 LIFT?
- 2: 失败: 重试库 R = {换抓点(±2cm 网格), 加大闭合行程, re-perceive, reposition(u*)}
-    按 (失败签名, 历史尝试) 选 R 项；上限 n_retry=3；超限 → re-perceive 重启子任务
- 3: c_t == push: 让步 Δa^yield → 平静窗 0.5 s → 从最近验证点复归
- 4: c_t == slip: 闭合增益 + 减速；视觉核验失败 → 回 GRASP? 重试
- 5: 每次事件写入 epi 日志（复盘步骤分损失来源；离线反事实统计重试库收益）
+状态：s = {L（原句，只读）, U（子目标栈，V_s 短语）, E（事件日志，≤10）}
+ 1: 订阅总线：{grasp_fail, push, slip, subgoal_done, depth_degraded}
+ 2: 事件 e 到达 → 异步线程：
+    a) u' ← LLM_constrained(s)（系统提示=任务模板；输出空间=V_s∪R_s；beam≤4；超时 200 ms）
+       失败/超时 → u' ← LOOKUP[e.type, 当前阶段]（查表覆盖全部事件类型，100% 兜底）
+    b) 校验：u'∈V_s∪R_s ∧ |E|<10 ∧ 距上次改写 ≥ Δt_min → U 压栈/替换；E.append(e,u')
+    c) 原子写 u_next（单写者；主循环 chunk 边界读取，无竞态）
+ 3: VLA 语言条件 = L ⊕ sep ⊕ u_next（后缀注入，原句永在——任务指代不被破坏）
+ 4: 训练期配套（必须）：同轨迹随机后缀增强 {子目标短语 / ε / 干扰短语} → 保证 L⊕u 分布内；
+    消融预检：VLA 对后缀敏感度不足 → IMD 降级为 SRS 语义日志 + 查表动作对，不硬注入
 ```
 
-### 算法 F4：RAP 重定位调度（承接 A9b 改写）
+## 2. 接口工程与延迟预算（零加性论证）
 
-```
- 1: 动作集 S = {continue, re-perceive, reposition(u*), recover}
- 2: u* ← argmax_u [ΔP_succ(u; IK余量, 视角) + β·Δlogdet F(u)]      // 作业+辨识双目标
- 3: Score(s) = ĝ_task + ĝ_info + c√(lnT/n_s) − c_r·Risk；lookahead=2
- 4: reposition = 小步幅 pivot 序列 {vx, vy, angle_z, height}，每步后 KFR 继续吸收激励
- 5: 触发绑定 SRS：不可达 / 低视角 / 连续失败 n≥2 时强制入队；每回合 reposition ≤ n_rep 次
-```
+| 组件 | 策略 | 同步延迟 | 依据/合规 |
+|---|---|---|---|
+| SDP | 10 Hz 节流（每 chunk ≤1 次）+ chunk 交界执行 | 2–4 ms（CUDA SGBM@240×320，待实测） | README §6：延迟平稳；节流防方差 |
+| GVP 头 | 仅 approach/close 相位 | <1 ms（≤5M 前向） | 蒸馏保精度 |
+| IMD | 事件触发 + 异步线程（利用两次调用间网络等待）+ 预取 | ≈0 ms（读缓存） | 单写者原子缓存 |
+| KFR/SRS/RAP/HRT | 继承第 6 轮 | <0.5 ms | 算法 13 |
+| 总计 | — | **<5 ms ≪ VLA 推理（数十 ms）** | 命题 77；KS 检验 p>0.05 |
 
-## 2. 接口工程事实与延迟预算
+部署口径继承 README §5：N=3 连续端口 8765–8767，共享后端 + 连续批处理，状态按端口严格隔离（IMD/GVP/SDP 状态全部入端口隔离的状态对象）。
 
-| 项 | 事实/取值 | 来源 |
-|---|---|---|
-| 主循环频率 | ≈30 Hz（数据集 30 fps 口径；逐调用延迟被记录） | unibot_submission README/example_env（Hz 未明示，按数据口径假设，待核实） |
-| obs 帧堆叠 | 任意负偏移窗口（如 [-12,-8,-4,0]），正好承载 KFR 滑窗与差分求 q̇ | README §2 |
-| chunk | T_a≥1 自由申报；接触期缩至 1–2 | 算法 F2 |
-| 端口 | N 台机器人 = N 个连续端口（8765+i）；共享后端需并发 + 每端口状态隔离 | README §5 |
-| 信誉审计 | 每步延迟与动作统计可能随成绩公示——禁止用不稳定行为换分 | README §6 |
+## 3. 正确性论证（命题 74–77）
 
-**每步新增延迟**：KFR O(14) < 0.02 ms + 分类器 < 0.1 ms + SRS O(1) + 力 token MLP < 0.3 ms + 调度 1 Hz 摊销 ≈ **< 0.5 ms**，远小于 VLA 推理（数十 ms 量级）——推理才是主瓶颈：3 端口共享后端 + 连续批处理，状态按端口严格隔离。
+**命题 74（短基线立体深度近场误差界）**：z = fb/d ⇒ σ_z = z²σ_d/(fb) + 校准项。取 f≈320 px（240×320，FOV≈90° 量级）、b≈8 cm（G1 头双目基线，**待实测**）、SGBM 亚像素 σ_d≈0.2 px：z=0.5 m → σ_z≈2 mm；z=0.8 m → σ_z≈5 mm。桌面工作距（0.4–0.9 m）内满足抓取预定位（夹爪开口 cm 级）。桌面平面 RANSAC 残差中位数 > τ_cal 即判标定失效，降级单目——深度只作先验/门控不作唯一信号，误差被上界吸收；深度不确定度并入 DRO 椭圆（C4/C5 扩展）。
 
-## 3. 正确性论证（命题 70–73）
+**命题 75（GVP 三重证据标签噪声界）**：证据按物体类别分桶后每证据误标 ε_i ≤ 0.15（人工抽检校准），两票一致标签下 η ≤ 3ε²(1−ε)+ε³ ≈ 7%；对称 CE + LS(0.1) 对 η≤10% 噪声鲁棒（常规配置）；集成 3 头分歧度 u_g 作不确定度，低置信不触发重试，误检代价被 SRS 重试上限兜底（第 6 轮 F3）。
 
-**命题 70（命令重构力矩的误差界）**：设真实内环 τ* = K_p*(q_c−q) + K_d*(q̇_c−q̇) + G*(q) + δ（δ=未建模项）。自由空间中，动量观测器输入误差 ‖K̂−K*‖ 有界时输出 τ̂_ext = τ_ext^true + O(e^{−λ_O t}) + O(‖δ‖)；接触准静态时 O(‖δ‖) 成常值偏置，由 Ξ 在线辨识（EKF 吸收 K_p/K_d/ξ_m）压缩至可门控水平。位置残差法对力方向秩亏（n 个测量对 n 个参数），故只保 3 平动 + 标量强度，旋转分量标记不可观测并交由视觉。
+**命题 76（IMD 有界语义漂移）**：受约束解码 u ∈ V_s∪R_s（|·|≈64，训练分布内短语）；后缀注入不改原句 ⇒ 条件嵌入在原句邻域内，KL(π(·|L) ‖ π(·|L⊕u)) ≤ L_g·d_emb(u,∅) 有界；E_max=10 事件/回合 + Δt_min 间隔 ⇒ 漂移次数有限且逐事件写入 epi 日志可审计；查表兜底覆盖 100% 事件类型 ⇒ LLM 故障不阻断。
 
-**命题 71（夹爪签名检测界）**：Dex1-1 单电机位置控制下，夹持力 f 使开度残差 s_grip ≈ f/k_g（k_g=传动刚度，本地 F/T 台标定）。滑动准则（F1 行 4）在开度白噪声 σ_o 下检测概率 ≥ 1−β、误报率 ≤ α，阈值 ν_s 由 Neyman–Pearson 给定。
-
-**命题 72（自适应 chunk 的接触反应界）**：chunk 内开环执行使接触反应延迟 ≤ T_a/f_api + RTT；T_a(p^c) 单调下降保证接触相位延迟 ≤ T_c/f_api ≈ 2 控制周期；申报的 chunk 分布（自由 8 / 接触 1–2）保持延迟平滑，属规则允许的自适应行为。
-
-**命题 73（RAP 调度遗憾界）**：继承命题 61（logdet 次模）与命题 67（UCB 遗憾 O(√(ST ln T))）；ΔP_succ 由本地遍历标定（IK 余量→成功率单调性经验验证）；lookahead-2 偏差 O(L_g·d_rep)。
+**命题 77（延迟零加性）**：同步路径新增 = SDP（2–4 ms，10 Hz 节流摊销 <0.5 ms/步）+ GVP（<1 ms，相位门控）+ 总线/查表（<0.1 ms）< 2 ms/步均值；IMD 异步不占主循环。延迟分布 vs B0 做 KS 检验（H10）。信誉审计口径（README §6）：无不稳定行为、无异常动作模式。
 
 ## 4. 实验设计（锚定官方基准）
 
-**平台**：本地同构 G1-Dex1 台（自购；夹爪串口侧加 F/T 标定夹具，仅训练期用）；评测侧无传感器（KFR 纯 API 信号）；仿真 Isaac/MuJoCo 双后端（第 4 轮继承）。
+**平台/数据**：继承第 6 轮——本地同构 G1-Dex1 + F/T 标定夹具 + Isaac/MuJoCo；官方 32 任务集（32k episodes，LeRobot v3.0，30 fps）。
 
-**数据**：官方 32 任务集（32000 episodes，LeRobot v3.0，30 fps，4 相机）微调 C1 底座；C2 对抗增强产 KFR/SRS 训练料（推撞、遮挡、未知物体；滑动标签由 F/T 夹具自监督）。
-
-**基线**：B0 = UnifoLM-VLA-0 官方权重微调（预期榜单主流）；B1 = WMA-0 微调；B2 = B0+D^4RTC+ASTRA（第 5 轮全栈）；B3 = B2+FORGE 去力觉；B4 = 去 SRS；B5 = 去 RAP；B6 = FORGE 完整。
-
-**评测**：5 泛化轴（位置/干扰物/背景/未见物品/人为干扰）× 分任务类（插入/变形/双手/拾放）成功率矩阵；官方双指标（平均成功率+步骤分）；滑动检出 AUC、干扰恢复率、重定位耗时占比、每步延迟均值/方差。
+**基线**：B0 = UnifoLM-VLA-0 官方权重微调（榜单主流代理）；B1 = WMA-0 微调；B2 = 第 5 轮全栈；B3 = B2+FORGE；B7a = B3+SDP；B7b = B3+GVP；B7c = B3+IMD（查表）；B7d = B3+IMD（LLM）；B7 = B3+STAGE 完整；B8 = B7 去立体（单目降级）；B9 = B7 GVP 标签去 KFR 证据（纯视觉两票）；B10 = B7 去后缀增强（检验命题 76 前提）。
 
 **预注册假设**：
-- H1：接触密集子集（插入/变形类 ≥10 项）B6 ≥ B0 + 12 pt（力觉信息差主兑现点）；
-- H2：人为干扰轴上干扰后复归成功率 B6 ≥ B0 + 15 pt；
-- H3：SRS 使平均步骤分 ≥ B2 + 8%；
-- H4：RAP 使不可达/超视野失败率下降 ≥ 50%；
-- H5：KFR 滑动检出 AUC ≥ 0.90、误报率 ≤ 5%；
-- H6：每步延迟方差 ≤ B0（信誉审计口径）。
+- H7：未见物品轴 B7 ≥ B0 + 10 pt（SDP 主兑现）；
+- H8：抓取开局任务前 3 得分点通过率 B7 ≥ B3 + 15%（GVP 主兑现；步骤分直接口径）；
+- H9：干扰后复归成功率 B7c ≥ B3 + 8 pt（IMD 叠加 FORGE H2 之上的增量）；
+- H10：每步延迟分布 vs B0 KS 检验 p>0.05（零加性验证）；
+- H11：GVP 滑落/空夹二分类 AUC ≥ 0.88、触发重试的误报率 ≤ 8%；
+- H12：IMD 后缀敏感度预检：去后缀增强（B10）使 H9 增量损失 ≥ 一半（验证训练期增强必要性）。
+
+**消融**：SDP 分辨率（240/160）与 SGBM vs 蒸馏网络；GVP 头大小（1M/5M/20M）与三证据各自去留；IMD E_max、V_s 规模、查表 vs LLM；技能词表粒度（8/16 原语）对 C1 课程的影响。
 
 ## 5. 风险表（含监控指标）
 
 | 风险 | 触发条件 | 监控 | 缓解 |
 |---|---|---|---|
-| KFR 校准传递失败 | 评测机内环漂移/未知滤波 | 自由空间 ŵ 自洽性自检（应≈0） | Ξ 在线辨识 + DRO 椭圆 + 低置信门控降权 |
-| 力方向秩亏误判 | 旋转外力主导场景 | 分类器不确定度 | 只保平动+标量；旋转事件交由视觉 |
-| SRS 误检死循环 | 抓取确认误报 | 重试次数分布、epi 日志 | 力+视觉双重验证、重试上限、re-perceive 兜底 |
-| 规则对基座移动限制未核实 | feishu 手册未抓取 | 官方答疑 | 预案：pivot 限小幅调整；若禁止则 C10 退化为调度探试/重感知 |
-| 重定位超时扣分 | pivot 步数过多 | 重定位耗时占比 | 小步幅 + 每回合 ≤ n_rep 次 |
-| chunk 缩短致延迟方差 | 接触期 T_a=1 | 每步延迟记录 | 批处理 + 推理预算重锚（HRT 重锚版） |
-| （继承）模型偏差/椭圆覆盖 | 残差不降/覆盖率不足 | 残差斜率、经验覆盖率 | 第 4/5 轮闭环保留 |
+| SDP 在线标定漂移/基线未知 | 评测机双目质量差、f/b 实测偏离 | 每回合平面自检残差中位数 | RANSAC 自检 + τ_cal 门控降级单目；深度只作先验 |
+| GVP 标签系统性偏差 | 变形/透明/小物类别 ε_i 超标 | 分桶 ε_i、500 段抽检、集成 u_g 分布 | 类别分桶校准 + 低置信只记录不触发 + 本地 F/T 真值复核 |
+| IMD 后缀 OOD / 敏感度不足 | B10 消融增量消失 | 后缀前后动作分布 KL、事件复归率 | 训练期后缀增强；降级为语义日志+查表动作对 |
+| 异步竞态 | IMD 写 vs 主循环读 | 缓存版本号 | 单写者原子缓存、chunk 边界读取 |
+| 延迟方差超标 | SDP/GVP 触发密集 | 每步延迟均值/方差（README §6 口径） | 节流+蒸馏+相位门控；KS 检验 |
+| 事件风暴（SRS×IMD 连锁） | 干扰密集场景 | 事件率、重试次数分布 | E_max=10、Δt_min、重试上限继承 |
+| （继承）KFR 校准传递 / SRS 误检 / pivot 规则限制 | 同第 6 轮 | 同第 6 轮 | 缓解链同第 6 轮 |
 
 ## 6. 当前最大风险
 
-**KFR 的校准传递性：动量观测器的全部标定（内环增益 K_p/K_d、传动刚度 k_g、滤波与延迟特性）只能在本地带 F/T 真值的同构台上完成，而评测机器人上不存在任何真值信号可供校验——若评测机内环参数与本地漂移或命令通道有未知低通，τ̂_ext 将系统性偏差，且位置残差法对力方向天然秩亏，偏置的力 token 会同时污染策略、外力分类与调度三处。缓解链（Ξ 在线辨识 → DRO 椭圆鲁棒化 → 低置信门控自动降权 → 每步自由空间自洽性自检）把风险从「缺传感器」转移到「重构量校准可信度」——本质是把第 5 轮的「集合校准可靠性」问题搬进了力觉域，剥洋葱仍在继续。**
+**GVP 免费标签的可信度：三重代理证据（夹持签名/EE 上升/腕相机目标消失）在变形物、透明物、小物上系统性失效——偏差直接进入验证头，而评测机无任何真值可供察觉，验证头可能「高置信地错」，错误触发重试反而损耗步骤分。缓解链（类别分桶校准 ε_i → 集成分歧度不确定度 → 低置信只记录不触发 → 本地 F/T 真值校验集季度复核）把第 6 轮「KFR 校准传递性」的洋葱再剥一层：这一次的风险不在传感器缺失，而在「免费午餐的成色」。**
 <!-- ARTIFACT:END -->
