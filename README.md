@@ -5,10 +5,8 @@
 xuen 通过「从领域词库中纯随机抽取灵感词」＋「由外部 agent 思考」的方式，
 模拟人类研究者的迭代研究流程。xuen 本身不调用任何模型，
 仅负责循环组织、状态持久化、TUI 展示与轮次守卫。每一轮的思考内容
-由外部 agent（如 opencode、claude、aider 等）根据提示词完成。
-
-> **注意**：xuen 本身不调用任何 LLM。所有思考由外部 agent 完成。
-> xuen 只负责循环组织、状态持久化、TUI 展示与轮次守卫。
+（包括领域词库的生成）都由外部 agent（如 opencode、claude、aider 等）
+根据提示词完成。
 
 ## 核心概念
 
@@ -82,7 +80,11 @@ agent:
   command: 'opencode run "$prompt_file"'
 ```
 
-完整字段请参考 `config.example.yaml`。
+完整字段请参考 `config.example.yaml`。提示两点：
+
+- `loop.iterations` 只接受正整数；需要无限循环时用命令行
+  `--iterations inf`（配置文件里写 `inf` 会因校验失败被拒绝）。
+- Windows 下 `agent.command` 必须使用 `$prompt_file`，见下文占位符说明。
 
 ## 提示词占位符
 
@@ -97,6 +99,13 @@ agent:
 |---|---|
 | `$prompt` | 整段提示词按 shell 语境转义后直接替换。受系统单参数长度限制（Linux 约 128KB），提示词随轮次增长可能触达上限。 |
 | `$prompt_file` | 提示词写入工作区 `.prompt.XXXXXX.md` 临时文件，占位符替换为该文件绝对路径。**推荐使用**：跨平台行为一致、不受单参数长度限制、运行后自动清理。 |
+
+注意：
+
+- 占位符必须是「完整词」（前后不能紧贴单词字符）；`$$prompt` 中的 `$$`
+  会被 shell 当作 PID，不算占位符。
+- **Windows（cmd.exe）下只能使用 `$prompt_file`**：cmd 无法安全接收
+  内嵌多行的 `$prompt`，配置校验会直接拒绝含 `$prompt` 的命令。
 
 推荐配置：
 
@@ -137,8 +146,8 @@ python main.py "设计一个新的优化器" -c my-config.yaml
 python main.py --help
 ```
 
-任务可通过位置参数或 `--task-file` 从 UTF-8-BOM 文件读取，两者不可同时使用。
-未提供任务时从 stdin 交互询问。
+任务可通过位置参数直接给出，或用 `--task-file` 从 UTF-8 文件读取
+（兼容 UTF-8-BOM）；两者不可同时使用。未提供任务时从 stdin 交互询问。
 
 ### 最小示例
 
@@ -205,7 +214,7 @@ python main.py "任务"
 │ 输入框                                    │
 ├───────────────────────────────────────────┤
 │ 快捷键栏（q / Ctrl+C）                    │
-└──────────────────────────────────────────┘
+└───────────────────────────────────────────┘
 ```
 
 行为：
@@ -264,7 +273,7 @@ stateDiagram-v2
 20261018-014512-r12 6
 ```
 
-每轮结束/开始/完成时兑现待决评分：
+评分会在守卫启动时、每轮结束后与收尾时兑现：
 - 达到 `adopt_score`（默认 7）→「前进式」晋升为最佳，写回 `research.md` 但不改历史
 - 低于阈值 → 记为拒绝，`research.md` 保持最佳
 
@@ -287,10 +296,14 @@ rounds:
 |---|---|
 | `research.md` | 想法区/产物区，核心跨轮状态 |
 | `words.txt` | 领域词库，外部 agent 生成或复用 |
+| `write_section.py` | 区块写入助手，供外部 agent 通过 shell 调用 |
 | `rounds/cand-*.md` | 每轮候选快照（仅有改动时产生） |
 | `rounds/best.md` / `best.json` | 当前最佳内容镜像与元数据 |
 | `rounds/history.jsonl` | 审计日志（快照、验证、评分等事件） |
 | `rounds/verdicts.txt` | 用户评分，每行 `<候选id> <0-10分> [评语]` |
+
+此外每轮调用 agent 时可能短暂出现 `.prompt.XXXXXX.md` 提示词临时文件
+（使用 `$prompt_file` 占位符时），运行结束即自动清理。
 
 ## 退出码
 
@@ -324,6 +337,8 @@ xuen/
     ├── sink.py          # 输出通道抽象（ConsoleSink / TuiSink）
     ├── ui.py            # 纯终端输出与 ANSI 颜色
     ├── atomic_io.py     # 原子写文件工具
+    ├── section_markers.py  # 区块标记常量与正则（state 与写入助手共用）
+    ├── section_utils.py    # 区块解析/更新核心逻辑（state 与写入助手共用）
     ├── state.py         # research.md 维护（区块读写/更新）
     ├── words.py         # 领域词库：生成、解析、抽样
     ├── procs.py         # 跨平台进程工具（进程树终止）

@@ -20,7 +20,7 @@ from .section_utils import (
     compute_spans,
     compute_paired_spans,
     first_span,
-    first_section,
+    first_section as _first_section_impl,
     normalize_newlines,
     sanitize_section_content,
     strip_stray_markers,
@@ -169,7 +169,8 @@ def first_section(text: str, name: str) -> str | None:
 
     Distinguishes ``None`` (block missing or malformed) from ``""`` (block
     present but empty). This is the public wrapper around the shared
-    implementation in ``section_utils``.
+    implementation in ``section_utils`` (imported as ``_first_section_impl``;
+    the public name here is shadowed by this very function).
 
     Args:
         text: The full file content.
@@ -179,7 +180,6 @@ def first_section(text: str, name: str) -> str | None:
         The block's normalised content string, or ``None`` if no valid block
         of that name exists.
     """
-    from .section_utils import first_section as _first_section_impl
     return _first_section_impl(text, name)
 
 
