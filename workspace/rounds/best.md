@@ -2,259 +2,265 @@
 
 > 本文件由 xuen 维护：『想法区","产物区』跨轮保留，每次写入会整体覆盖对应区块。编辑时请保留标记行。
 <!-- IDEA:START -->
-# 灵感循环 · UniBot 世界挑战赛 · 第 9 轮（灵感词：末端位姿 / 多视角视觉 / 开源软件）
+# 灵感循环 · UniBot 世界挑战赛 · 第 10 轮（灵感词：开放词汇 / 真实世界泛化 / 中间件）
 
-> 检索日期：2027-01-01。本轮承接 CEPH-G-H-S-ST-SML-UMLI-CRTM-CRTM-DP-IL-FSE-VCDFC-D⁴RTC-FSTAR-ASTRA-AEGIS-ATLAS-CODEX，在其上叠加「多视角末端位姿互验与位姿-证书耦合（把 ISO/TS 15066 的合规边界从估计器/孪生单一信源搬到多相机实测位姿空间）、开源模块化安全栈（ROS 2 接口、可复现构建、社区可审计，把闭源黑箱变成可验证的透明栈）、位姿可信闸与视角一致性保险丝（视角分歧即收紧，打破孪生自指裁判）」，合称 **POSE-VIEW-OPEN**（Multi-View End-Effector Pose + Open Safety Stack）。**POSE-VIEW-OPEN 双关：位姿即界面（末端位姿是物理接触与合规上限的直接承载面，证书应在位姿空间求值而非仅在关节/孪生空间）、多视角互证（单目/单孪生的盲区由多视角几何一致性兜底，避免「裁判即被试」的自指陷阱）、开源即可验（栈全程开源、可重放、可贡献，让证书、孪生、账本都经得起社区审计）。不推翻 CODEX 的「前置证书 + 孪生预演 + 账本归因」骨架，只做三处外科手术：① 给证书层加一道位姿互验闸（末端位姿由多视角独立测量，不再只信孪生/本体感觉）；② 给裁判位置加一道视角一致性保险丝（多视角分歧 → g_pose 降 → 证书收紧，退回不依赖孪生的保守集）；③ 给整栈加一层开源模块化封装（ROS 2 节点化、接口规范化、构建可复现，审计与贡献皆可追溯）。**
+> 检索日期：2027-01-01。本轮承接 POSE-VIEW-OPEN（第 9 轮，多视角末端位姿互验 + 位姿-证书耦合 + 开源模块化安全栈），在其上叠加「开放词汇语义网关（把固定指令集 L_t 的闭集假设换成任意自然语言到安全约束的开放词汇映射，单向阀只收紧，未知语义退保守集）、真实世界泛化孪生与符合安全边际（把单一仿真孪生换成域随机化孪生集合，用多视角位姿+F/T 联合估计 sim2real 间隙，符合预测给出 (1−α) 安全边际，注入证书集）、中间件安全隔离与确定性看门狗（ROS 2 DDS 中间件层独立看门狗与熔断，QoS 确定性调度，故障隔离与 fail-stop 不依赖应用层）」，合称 **OV-GEN-MW**（Open-Vocabulary · Generalization · Middleware）。**OV-GEN-MW 三义：开放即可泛（指令不再限于预置词汇，泛化到新对象、新任务、新场景）、泛即可信（孪生集合 + sim2real 间隙 + 符合边际，让安全证书在真实世界分布下仍成立）、中间即可控（安全在中间件层隔离与熔断，不押在单一应用节点）。不推翻 POSE-VIEW-OPEN 的「前置证书 + 多视角位姿闸 + 开源栈」骨架，只做三处外科手术：① 语义层换开放词汇网关（A13 → A22，U_instr 由 E_ov/D_ov 生成，只收紧）；② 孪生层换泛化集合与符合边际（A16/A21 → A23，T → {T^(d)}，U_L2 → U_L2^conf，g_twin → g_twin'）；③ 中间层加安全看门狗（A20 → A24，mw_guard 独立于 cert_shield/twin_shadow/pose_verify/sem_ground，DDS 层熔断）。**
 
 ## 0. 一句话判断
 
-**本轮聚焦正面封堵第 8 轮遗留的「孪生自指裁判」与「位姿单一信源」两大风险：ISO/TS 15066 的力/速/功率上限、禁入区、人近包络最终都作用于末端位姿，而第 8 轮把位姿感知、预演裁决、归因似然都押在孪生这一个「裁判」上，一旦接触动力学域隙导致孪生系统性失真，预演会发假通行证、SPRT 似然被偏置劫持、探试安全依赖被怀疑的估计。本轮三个灵感词各递来一道闸：末端位姿说「合规边界应在末端位姿实测空间求值」；多视角视觉说「单视角/单孪生有盲区，多相机几何一致性才是独立的实测兜底」；开源软件说「一个闭源黑箱栈无法被社区审计，证书与孪生必须透明、可复现、可贡献」。**
+**本轮聚焦正面封堵第 9 轮遗留的「指令闭集脆弱」「孪生单一域隙」「应用层安全单点」三大风险：第 9 轮把安全边际、预演裁决、位姿互验都押在「已知指令集 + 单一仿真孪生 + 应用层节点」上，一旦出现未预置指令、真实世界分布漂移、或关键应用节点失效，证书会发假通行证、安全边际在真实世界被悄悄放松、故障无法隔离。本轮三个灵感词各递来一道闸：开放词汇说「任意自然语言指令都要映射到安全约束，未知只收紧不放松」；真实世界泛化说「单一仿真域不可信，域随机化集合 + sim2real 间隙 + 符合边际才是真实世界下的安全底线」；中间件说「安全不能只押在应用节点，必须下沉到 ROS 2 DDS 中间件层做独立看门狗与熔断」。**
 
-### 1.1 直觉与动机：位姿在视角间互证，证书不再只信孪生
+## 1.1 直觉与动机：开放词汇、真实世界泛化、中间件安全
 
-第 8 轮 CODEX 解决了「先验毒性-延迟权衡」与「归因可辨识性」，但留下最深一层：**孪生既是被测对象（预演对象、归因似然的生成模型），又是裁判（g_twin、σ_roll 校准、反事实似然），构成自指循环**。在桌面操作中，接触动力学正是仿真器最弱处，裁判最弱的地方恰恰承载最高风险——这是「剥洋葱再进一层」后的终极脆弱点。
+第 9 轮 POSE-VIEW-OPEN 解决了「孪生自指裁判」与「位姿单一信源」，但留下三层更深的脆弱：
 
-1. **末端位姿：合规证书的真正承载面**。ISO/TS 15066 的力/速/功率上限、禁入区、人近包络，本质上都是对**末端执行器位姿与速度**的约束。第 8 轮的证书集 U_L2 虽在 QP 中求值，但其输入 x_ee 来源于本体感觉 + 单相机估计，缺乏独立实测兜底。若末端位姿本身被误估（单目深度歧义、遮挡、校准漂移），证书边际 m_t 就是「基于错误位姿的错误边际」，安全底线在实测空间已被悄悄放松。直觉：**合规必须在末端位姿实测空间同步求值，且位姿不应只有一个信源。**
-2. **多视角视觉：独立的实测兜底，打破自指**。多相机从不同视角观测同一末端执行器，通过三角化与投影一致性获得与孪生/本体感觉**正交**的位姿估计。多视角一致性（视角间重投影残差小）是一个可实时计算、无需孪生参与的置信度量 g_view。当 g_view 低（视角分歧、遮挡、标定失效），证书收紧，预演许可降级——**位姿可信闸**：多视角不同意时，孪生预演不被当作唯一通行证。这把「裁判」从单一孪生扩展为「孪生 + 多视角实测」的多方表决，打破自指循环。
-3. **开源软件：让栈经得起审计**。证书层、孪生层、账本层如果都是闭源黑箱，用户与监管者无法验证「单向阀是否真的只收紧」「孪生保真度是否真的被监控」。采用 ROS 2 节点化、接口规范化、容器化可复现构建，把证书编译器、孪生实例、账本写入器都开源并接受社区 PR 与审计。开源不是为了「好看」，而是为了让「先验只可收紧不可放松」这一单向阀本身可被外部验证——**可问责的前提是可透视**。
+1. **指令闭集脆弱：安全边际只对预置指令成立。** 第 9 轮的语义融合 A13 与指令槽位约束 U_instr 针对的是固定、有限的指令集 L_t。真实世界操作中，用户可下达任意自然语言（「把那个蓝色的杯子轻轻放到桌角」），若指令编码器不认识某个对象/属性/动作，系统要么拒绝（能力损失，可接受），要么误映射为宽松约束（安全风险，不可接受）。直觉：**开放词汇指令必须映射到可验证的安全约束，且映射不确定时只收紧不放松。**
+2. **孪生单一域隙：仿真安全不等于真实安全。** 第 9 轮的孪生 T 是单一仿真器，g_twin 与 U_twin 都在仿真分布下校准。真实世界存在摩擦、质量、延迟、相机标定、光照等分布漂移；仿真预演通过 ≠ 真实执行安全。直觉：**孪生应是域随机化集合，安全边际需依据 sim2real 间隙（由多视角位姿 + F/T 独立估计，与孪生正交）通过符合预测放大，使证书在真实世界分布下以 1−α 置信度成立。**
+3. **应用层安全单点：一个节点失效，安全即失效。** 第 9 轮的 cert_shield/twin_shadow/pose_verify/sem_ground 都是应用层 ROS 2 节点，安全依赖它们全部正确运行。任一节点崩溃、卡死、被攻击，安全屏障可能失效。直觉：**安全必须下沉到中间件层，由独立于应用节点的 mw_guard 在 DDS 层做确定性看门狗与熔断，故障隔离与 fail-stop 不依赖应用层逻辑。**
 
-### 1.2 三个新创新点（C17–C19，叠加 C1–C16）
+## 1.2 三个新创新点（C20–C22，叠加 C1–C19）
 
-- **C17 多视角末端位姿互验与位姿-证书耦合（Multi-View EE Pose Cross-Verification & Pose-Certificate Coupling）**：N 路相机独立测量末端位姿 x̂_ee^{(i)}，经三角化与投影一致性融合为 x̂_ee^{mv} 与协方差 Σ_mv；位姿不确定度直接注入证书集（U_L2 在位姿空间扩展为 U_pose，边际 m_pose = dist(x̂_ee^{mv}, 禁入区/人近包络) − κ·√diag(Σ_mv)）；多视角一致性门 g_view = 1 − clip(重投影残差/τ_view, 0, 1) 入 HRT 预算与证书层。
-- **C18 开源模块化安全栈（Open-Source Modular Safety Stack）**：ROS 2 节点化（cert_shield, twin_shadow, ledger_attr, pose_verify 四节点），DDS 接口规范化，Docker/OCI 可复现构建，版本锁定与 SBOM（软件物料清单）入账本；所有证书阈值、孪生参数、SPRT 阈值均为可外部审计的 YAML/JSON；社区贡献通过「签名补丁 + 沙箱回放」入栈，保证栈本身的可验证性。
-- **C19 位姿可信闸与视角一致性保险丝（Pose Trust Gate & View-Consistency Fuse）**：新增保险丝 g_pose = g_view · g_twin（位姿可信度 × 孪生信任）；当 g_view < τ_pose 或多视角分歧 > δ_view 时，g_pose 强制衰减，U_twin 预演许可被 U_pose（多视角实测许可）替代或交集，退回「仅本体感觉 + L0∩L1 保守集」**；视角分歧即收紧，不会因为孪生说安全而忽略实测分歧。此为第六枚 ACI 同型保险丝，且角色特殊：**它用实测多视角审判孪生与估计器**，是对第 8 轮「裁判可信性自指问题」的直接破解。
+- **C20 开放词汇语义网关（Open-Vocabulary Semantic Gateway）**：引入开放词汇指令编码器 E_ov 与语义解码器 D_ov，将任意自然语言指令 l_t 映射为结构化安全约束 U_instr(l_t) 与语义置信 c_sem；中间件节点 sem_ground 独立于孪生/视觉/证书节点，通过 DDS 严格类型化主题接收原始指令、输出约束。一向阀：U_instr 只与现有许可集交集（只收紧），c_sem < τ_sem 或未知语义标签 → 退 U_L0∩L1 最严保守集。
+- **C21 真实世界泛化孪生与符合安全边际（Real-World Generalizable Twin + Conformal Safety Margin）**：孪生 T 由域随机化集合 {T^(d)}_{d=1..D} 组成（摩擦、质量、延迟、相机内外参扰动）；新增 sim2real 间隙探测器 Δ_sim2real(t) = ‖x̂_ee^{mv} − x̂_ee^{twin}‖ + ‖f^{meas} − f^{twin}‖（多视角位姿 + F/T，与孪生正交）；基于校准集的非一致性分数做符合预测，m_conf = Quantile_{1−α}({A_i}) 注入证书集，U_L2 扩展为 U_L2^conf；g_twin 乘 sim2real 衰减因子，g_twin' = g_twin · (1 − clip(Δ_sim2real/τ_sim2real, 0,1))。
+- **C22 中间件安全隔离与确定性看门狗（Middleware Safety Isolation & Deterministic Watchdog）**：新增 ROS 2 DDS 中间件节点 mw_guard，独立于 cert_shield/twin_shadow/pose_verify/sem_ground；订阅全部安全关键话题（位姿、证书、指令、执行），运行固定周期 T_mw 的确定性看门狗；QoS 可靠+确定性调度，超时或任一安全节点心跳丢失/证书连续失败 → mw_guard 在中间件层直接发布 τ_safe=0 / 低功耗，绕过应用层；中间件配置（QoS、超时、看门狗阈值）版本化入 SBOM。这是第七枚 ACI 同型保险丝，且角色特殊：**它不依赖任何应用节点，故障隔离与 fail-stop 在中间件层完成。**
 
-### 1.3 与第 8 轮的衔接
+## 1.3 与第 9 轮的衔接
 
-- A10–A18 全部原样保留，CODEX 骨架不动。三处外科手术：① 证书求值同步进入末端位姿实测空间（A16 → A19，U_L2 ∩ U_pose）；② 预演许可前加多视角一致性闸（A17 → A21，pass(预演) 需 pass(多视角位姿)）；③ HRT 预算八维→九维（+ g_pose），账本头追加 SBOM 版本与多视角残差（A18 → A20）。
-- 保险丝家族从五枚扩到六枚（+ g_pose 位姿可信），全部 ACI 同型模板复用——「一切先验都过前置证书 + 反馈保险丝 + 多视角位姿互验三闸」。
-- 对抗再升级：R8 三套对抗流 → R9 新增 **多视角遮挡/欺骗注入**（遮挡单一相机、投射对抗性纹理欺骗视觉）、**末端位姿漂移注入**（本体感觉与多视角位姿故意分歧）、**开源供应链注入**（篡改 SBOM/证书编译器配置）三套对抗流。
-- 能量账本不变，多视角位姿计费入 A12（视觉处理能耗），探试与预演继续异步/离线。
+- A1–A21 全部原样保留，POSE-VIEW-OPEN 骨架不动。三处外科手术：① 语义层换开放词汇网关（A13 → A22，U_instr 由 E_ov/D_ov 生成，指令闭集 → 开放词汇）；② 孪生层换泛化集合与符合边际（A16/A21 → A23，T → {T^(d)}，U_L2 → U_L2^conf，g_twin → g_twin'）；③ 中间层加安全看门狗（A20 → A24，mw_guard 独立，DDS 层熔断）。
+- 保险丝家族从六枚扩到七枚（+ mw_guard 中间件熔断），全部 ACI 同型模板复用——「一切先验都过前置证书 + 反馈保险丝 + 多视角位姿互验 + 开放词汇语义网关 + 真实世界符合边际 + 中间件中间熔断三/五/七闸」。
+- 对抗再升级：R9 三套对抗流 → R10 新增 **开放词汇对抗指令**（注入未知/对抗性自然语言指令诱导宽松约束）、**真实世界分布漂移注入**（仿真-真实摩擦/质量/延迟/标定偏移）、**中间件节点故障注入**（杀死 cert_shield/pose_verify/sem_heartbeat 丢失、DDS 超时）三套对抗流。
+- 能量账本不变，开放词汇编码计费入按需（指令到达时一次性），sim2real 间隙与 mw_guard 计费入 A12（轻量，每周期 O(1)）。
 
-## 2. 形式化定义（叠加 ATLAS-CODEX 符号）
+## 2. 形式化定义（叠加 ATLAS-CODEX + POSE-VIEW-OPEN 符号）
 
-### 2.1 多视角末端位姿与一致性
+### 2.1 开放词汇语义约束（C20）
 
-N 路相机 i ∈ {1..N}，内外参 (K_i, [R_i | t_i]) 经编译期标定与运行期自检：
-$$z^{(i)}_{ee} = \pi_i(x_{ee}) + \epsilon^{(i)},\quad \epsilon^{(i)} \sim \mathcal{N}(0, \Sigma^{(i)})$$
-三角化融合：
-$$\hat x^{mv}_{ee} = \arg\min_x \sum_i \big\| z^{(i)}_{ee} - \pi_i(x) \big\|^2_{(\Sigma^{(i)})^{-1}},\quad \Sigma_{mv} = \Big(\sum_i J_i^\top (\Sigma^{(i)})^{-1} J_i\Big)^{-1}$$
-视角一致性残差与门：
-$$r^{view} = \max_i \big\| \pi_i(\hat x^{mv}_{ee}) - z^{(i)}_{ee} \big\|,\quad g_{view} = \mathrm{clip}\big(1 - r^{view}/\tau_{view},\ 0,\ 1\big)$$
+开放词汇指令编码与解码：
+$$e_t = E_{ov}(l_t) \in \mathbb{R}^{d_e},\quad (U_{instr}(l_t),\ c_{sem}) = D_{ov}(e_t),\quad c_{sem}\in[0,1]$$
+语义许可集与单向阀：
+$$\mathcal{U}_{instr}(l_t) = \{u: \forall s \in \text{标签}(l_t),\ c_{sem}\ge\tau_{sem} \Rightarrow \text{约束}(s)\text{成立}\}$$
+$$\mathcal{U}_{L2} \leftarrow \mathcal{U}_{L2} \cap \mathcal{U}_{instr}(l_t),\quad \text{只交集（只收紧），从不并集（从不放松）}$$
+未知/低置信回退：
+$$c_{sem} < \tau_{sem} \lor \text{未知标签} \Rightarrow \mathcal{U}_{instr}(l_t) \leftarrow \mathcal{U}_{L0}\cap\mathcal{U}_{L1}$$
 
-### 2.2 位姿-证书耦合（证书集扩展至位姿空间）
+### 2.2 真实世界泛化孪生与符合安全边际（C21）
 
-末端位姿许可集（人近包络/禁入区在末端位姿空间求值）：
-$$\mathcal{U}_{pose} = \{u: \mathrm{dist}(\hat x^{mv}_{ee}(u), \text{禁入区}) \ge \kappa_d\sqrt{\lambda_{\max}(\Sigma_{mv})},\ \hat x^{mv}_{ee}(u) \in \text{人近包络}^c,\ \|\hat v_{ee}\| \le \bar v_{k_t}\}$$
-嵌套收缩扩展：
-$$\mathcal{U}_{L2} = \mathcal{U}_{L0} \cap \mathcal{U}_{struct} \cap \mathcal{U}_{instr} \cap \mathcal{U}_{twin} \cap \mathcal{U}_{pose},\quad \mathcal{U}_{exec} = \mathcal{U}_{L2} \subseteq \mathcal{U}_{L0}\ \text{恒成立}$$
-证书边际追加：
-$$m^{pose}_t = \big(\mathrm{dist}(\hat x^{mv}_{ee}, \text{禁入区}) - \kappa_d\sqrt{\lambda_{\max}(\Sigma_{mv})},\ \bar v_{k_t} - \|\hat v_{ee}\|,\ \dots\big)$$
+域随机化孪生集合：
+$$\mathcal{T} = \{T^{(d)}\}_{d=1}^{D},\quad T^{(d)} \sim p(\delta),\ \delta\in\{\text{摩擦,质量,延迟,K,R,t,光照}\}$$
+sim2real 间隙（多视角位姿 + F/T，与孪生正交）：
+$$\Delta_{sim2real}(t) = \|\hat x^{mv}_{ee}(t) - \hat x^{twin}_{ee}(t)\| + \|\hat f^{meas}(t) - \hat f^{twin}(t)\|$$
+符合预测安全边际：校准集非一致性分数 $A_i=\|\text{pred}_i-\text{meas}_i\|$，取 $(1-\alpha)$ 分位数：
+$$m_{conf} = \mathrm{Quantile}_{1-\alpha}(\{A_i\}),\quad \mathcal{U}^{conf}_{L2} = \mathcal{U}_{L2} \oplus m_{conf}\ (\text{边际外扩/收缩})$$
+孪生信任衰减：
+$$g'_{twin} = g_{twin}\cdot\big(1 - \mathrm{clip}(\Delta_{sim2real}/\tau_{sim2real},0,1)\big)$$
 
-### 2.3 位姿可信闸与视角一致性保险丝
+### 2.3 中间件安全隔离与确定性看门狗（C22）
 
-位姿可信度（位姿可信闸）：
-$$g_{pose} = g_{view} \cdot g_{twin},\quad \text{当 } g_{view} < \tau_{pose} \lor r^{view} > \delta_{view} \Rightarrow g_{pose} \leftarrow \gamma\, g_{pose}\ (\gamma \in (0,1))$$
-U_twin 替换/交集：
-$$\mathcal{U}_{twin}' = \begin{cases}\mathcal{U}_{twin}, & g_{pose} \ge \tau_{pose}\\ \mathcal{U}_{L0}\cap\mathcal{U}_{L1}, & g_{pose} < \tau_{pose}\end{cases}$$
-（视角分歧即收紧，退回不依赖孪生预演的保守集；能力降级、安全不降级）
+中间件看门狗与熔断：安全节点集 $\mathcal{N}=\{cert\_shield,twin\_shadow,pose\_verify,sem\_ground\}$，心跳 $h_j(t)$，看门狗周期 $T_{mw}$，超时 $T_{to}$：
+$$\mathrm{trip}(t) = \big[\exists j\in\mathcal{N}:\ t - h_j(t) > T_{to}\big]\ \lor\ \big[\text{证书校验连续失败}\big]$$
+$$\mathrm{trip}(t) \Rightarrow \tau^{safe} = 0\ \text{(或低功耗)}\ \text{在 DDS 中间件层直接发布，绕过应用层}$$
+QoS：安全关键话题 RELIABLE + 确定性调度，固定周期 $T_{mw}$。
 
 ## 3. 当前最大风险（一句话）
 
-**多视角位姿互验把「裁判」从单一孪生扩展为「孪生 + 多视角实测」多方表决，但多视角自身存在共同失效模式（相机同步漂移、统一标定误差、对抗性纹理欺骗、环境光突变导致全视角系统性偏置），此时 g_view 与孪生会「共谋」给出一致的错误位姿，证书边际在实测空间被集体误估，且开源栈的透明性反过来给攻击者暴露了证书阈值与 SBOM 签名细节——风险从「孪生自指裁判」上移为「多视角共同失效与开源供应链透明度带来的新攻击面」，即「兜底本身可能集体失效」。**
+**开放词汇语义网关把「裁判」从固定指令集扩展为任意自然语言，但 E_ov/D_ov 自身可能对对抗性/未知语义给出过高置信的宽松约束，且 sim2real 间隙探测器与中间件看门狗都依赖传感器与 DDS 通信，若传感器系统性偏置或 DDS 被拥塞/攻击，三道闸可能「共谋」失效，安全边际在真实世界被集体误估，即「开放词汇约束误放松 + 泛化边际失效 + 中间件通信中断」叠加后的兜底失效风险。**
 <!-- IDEA:END -->
 
 <!-- ARTIFACT:START -->
-# 产物区 · 第 9 轮设计产物（POSE-VIEW-OPEN：多视角末端位姿互验、位姿-证书耦合、开源模块化安全栈，承接 CODEX/ATLAS）
+# 产物区 · 第 10 轮设计产物（OV-GEN-MW：开放词汇语义网关、真实世界泛化孪生与符合边际、中间件安全隔离与确定性看门狗，承接 POSE-VIEW-OPEN/CODEX/ATLAS）
 
 ## 0. 算法伪代码
 
-### 算法 16：POSE-VIEW-OPEN 部署主循环（继承算法 15 骨架，★ 标注本轮增量）
+### 算法 17：OV-GEN-MW 部署主循环（继承算法 16 骨架，★ 标注本轮增量）
 
 ```
-输入：ATLAS 全栈 + CODEX 增量（A16–A18），POSE-VIEW-OPEN 增量（多视角位姿 A19、开源栈 A20、位姿可信闸 A21），
-     政策集 P、孪生 T、账本 D、N 路相机标定 (K_i, [R_i|t_i])、SBOM
-输出：τ_t^{final}, (ξ̂_t, Σ_ξ,t), C_fused, L_t, Δ_task,t, ρ_t^{ACI}, Q_t, Q^sem, g_sem,
-     E_t, T_empty^{worst}, θ_t, s*, n_cur, ★cert_t, ★g_twin, ★g_struct, ★g_pose,
-     ★x̂_ee^{mv}, ★Σ_mv, ★g_view, ★SBOM_t, ★D_t
+输入：POSE-VIEW-OPEN 全栈（算法 16），OV-GEN-MW 增量（开放词汇语义网关 A22、真实世界泛化孪生 A23、中间件安全看门狗 A24），
+     政策集 P、孪生集合 T={T^(d)}、账本 D、N 路相机标定、SBOM、E_ov/D_ov、mw_guard
+输出：τ_t^{final}, …, ★cert_t, ★g_twin, ★g_struct, ★g_pose, ★g_twin', ★x̂_ee^{mv}, ★Σ_mv, ★g_view,
+     ★c_sem, ★U_instr, ★Δ_sim2real, ★m_conf, ★U_L2^conf, ★mw_trip, ★SBOM_t, ★D_t
 
 // ── 阶段 1：会话启动（一次性）──
- 1–9: 同算法 15 第 1–9 行（CODEX 启动：热启动 K≤20、ACI 初始化、(ξ,a) 29 维扩维、首节点、θ_0）   // 原样
-10: Z ← TabletopSegment；P ← PolicyCompile；T ← TwinSync.init；D ← Ledger.init         // ★CODEX 原样
-11: Cams ← MultiViewInit(N 路相机，内外参编译期标记 + 运行期自检)                    // ★A19
-12: Stack ← OpenStack.init(ROS 2 节点, DDS 接口, Docker 构建, SBOM 锁定)              // ★A20
-13: SBOM_0 ← Hash(全部证书/孪生/账本/视觉参数) 入账本头                              // ★A20
+ 1–13: 同算法 16 第 1–13 行（POSE-VIEW-OPEN 启动：CODEX 启动、多视角相机、开源栈、SBOM_0）  // 原样
+14: sem_ground ← OpenVocabGateway.init(E_ov, D_ov, τ_sem)；mw_guard ← MiddlewareGuard.init(𝒩, T_mw, T_to)  // ★A22/A24
+15: T ← TwinEnsemble.init({T^(d)} domain-randomized)；CalSet ← ∅（符合预测校准集）                // ★A23
+16: SBOM_0 ← Hash(含 E_ov/D_ov/mw_guard 配置与中间件 QoS) 入账本头                                // ★A20/A24
 
 // ── 阶段 2：部署主循环（100 Hz）──
-14: State_t ← EstimateState(·)；d_t ← DriftGuard(·)                                    // 复用
-15: (α_VLA, α_col, α_hc, α_cal, fallback) ← π_HRT(State ⊕ d_t ⊕ L_t ⊕ E/E_cap
-    ⊕ mem_hit ⊕ cert_t ⊕ g_twin ⊕ g_pose)                                             // ★九维
-16: τ_t^{sim} ← D4RTC_Cycle(·; α_VLA, α_col, α_hc)
-17: 每 0.5 s：z_t ← r_ω^{enc}(·)；Δa^{rob} ← A7(z_t, C_fused, F_fused)；
-    λ_t ← σ((τ_Δ(L_t) − Δ_task,t−1)/κ)·s(α_cal)                                       // 复用
-18: Δa^{emb} ← λ_t·(按 L_t 取值)，限幅 B(L_t)
-19: ★x̂_ee^{mv}, Σ_mv ← MultiViewPoseFuse(Cams, State_t)；r^{view}, g_view 计算          // ★A19
-20: U_L2 ← A16.Certify(Z, P, l_t, g_twin, 预演裁决) ∩ A19.PosePermit(x̂_ee^{mv}, Σ_mv, g_view)  // ★位姿证书耦合
-21: m_t（含 m^{pose}_t）入账本；★SBOM_t 入账本头                                      // ★A20
-22: τ_t^{QP} ← WBC-QP(q, q̇, f_c^{meas}, τ_sim, Δa^{emb}; 锥/界/C_safe ∩ U_L2)          // 复用
-23: τ_t^{final} ← QP_Project_{τ,col}(τ_t^{QP}; U_L2)（后验证书校验 fail → 重投影）      // 复用
-24: Δ_task,t ← KKT-Sensitivity(x*_QP, F_fused, ρ_t)；L_t ← TrustLadder(·)              // 复用
-25: s_t ← ‖Σ_y^{-1/2} r_t‖；ρ_{t+1} ← ACI-Update                                       // 复用
-26: if 新指令 l_t: A13.SemanticFusion(·)；★指令槽位约束 → U_instr（单向阀，只收紧）   // 复用
-27: if 交互事件 e_t: A14.Fingerprint/LoopDetect；★回环晋升需 A17.双通 + A21.位姿闸     // ★位姿闸
-28: 每 1 s：A14.FactorGraphSolve(滑动窗) → Δξ 回注 EKF；
-    ★T.TwinSync1Hz(State, ξ̂, â, 接触日志)；★A19.MultiViewSync（视角残差监控）        // ★A19
-29: if 接触相: EKFUpdate 吸收 (ξ, a)（29 维）；节点 m_cur 更新                          // 复用
-30: 每 1 s：θ ← A15b.DecisionConformal(·)；★大步晋升（‖θ−θ_0‖ > R/2）需 A17.双通 + A21.位姿闸  // ★位姿闸
-31: D.append(t, x, l, θ, g_*, m_t, τ_t, 活动集摘要, 预演裁决, SBOM_t)                  // ★A20 SBOM
-32: if 异常（分数越限 / 近失 / ‖Δa‖-‖Δξ‖ 漂移分歧超阈）: A18.Attribute(D, T) →
-    定向纠偏；★判别探试（预算计费入 A12；探试动作限 L0∩L1∩U_pose 最大边际子集）     // ★位姿证书兜底
-33: (s*, k_eff, info/J) ← π_sched^E(信息, 风险, 能量; softmax(θ_{1:4}))                 // 复用
-34: if T_go·ē_worst > E_t − E_rsv: 强制 dock / low-power                                // 复用
-35: return τ_t^{final}, …, ★cert_t, ★g_twin, ★g_struct, ★g_pose, ★x̂_ee^{mv},
-    ★Σ_mv, ★g_view, ★SBOM_t, ★D_t
+17: State_t ← EstimateState(·)；d_t ← DriftGuard(·)                                                // 复用
+18: (α_VLA, α_col, α_hc, α_cal, fallback) ← π_HRT(State ⊕ d_t ⊕ L_t ⊕ E/E_cap
+    ⊕ mem_hit ⊕ cert_t ⊕ g_twin ⊕ g_pose ⊕ c_sem)                                                 // ★十维（+c_sem）
+19: ★l_t_raw ← DDS 接收原始指令；(U_instr, c_sem) ← sem_ground(l_t_raw)；★U_instr 单向阀入 U_L2   // ★A22
+20: τ_t^{sim} ← D4RTC_Cycle(·; α_VLA, α_col, α_hc)
+21: 每 0.5 s：z_t ← r_ω^{enc}(·)；Δa^{rob} ← A7(·)；λ_t …；Δa^{emb} …                              // 复用
+22: ★x̂_ee^{mv}, Σ_mv, r^{view}, g_view ← MultiViewPoseFuse(·)；★Δ_sim2real ← ‖x̂_ee^{mv}−x̂_ee^{twin}‖+‖f^{meas}−f^{twin}‖  // ★A19/A23
+23: ★g_twin' ← g_twin·(1−clip(Δ_sim2real/τ_sim2real,0,1))；★m_conf ← Quantile_{1−α}(CalSet)；★U_L2^conf = U_L2 ⊕ m_conf  // ★A23
+24: U_L2 ← A16.Certify(·) ∩ A19.PosePermit(·) ∩ A22.U_instr(l_t) ∩ U_L2^conf                      // ★四重证书交集
+25: m_t（含 m^{pose}_t, m_conf）入账本；★SBOM_t 入账本头                                          // ★A20/A24
+26: τ_t^{QP} ← WBC-QP(…; C_safe ∩ U_L2)；τ_t^{final} ← QP_Project(·)                              // 复用
+27: Δ_task,t ← …；L_t ← TrustLadder(·)；s_t ← …；ρ_{t+1} ← ACI-Update                              // 复用
+28: if 新指令 l_t: A13.SemanticFusion(·)；★A22.单向阀检查（只收紧）                                // ★A22
+29: if 交互事件 e_t: A14.Fingerprint/LoopDetect；★晋升需 A17.双通 + A21.位姿闸 + A22.语义网关    // ★三闸
+30: 每 1 s：A14.FactorGraphSolve → Δξ 回注 EKF；★T.TwinEnsembleSync1Hz({T^(d)}, State, ξ̂, â)；    // ★A23
+    ★A19.MultiViewSync；★A23.CalSet 更新（非一致性分数入校准集，滑动窗）                        // ★A23
+31: if 接触相: EKFUpdate 吸收 (ξ,a)；节点 m_cur 更新                                                // 复用
+32: 每 1 s：θ ← A15b.DecisionConformal(·)；★大步晋升需 A17.双通 + A21.位姿闸 + A22.语义网关        // ★三闸
+33: mw_guard.Heartbeat(·)；★若 mw_guard.trip() → τ_t^{final} ← τ_safe=0/低功耗（中间件层熔断）    // ★A24
+34: D.append(t, x, l, θ, g_*, m_t, τ_t, 活动集摘要, 预演裁决, SBOM_t)                              // ★A20/A24
+35: if 异常: A18.Attribute(·) → 定向纠偏；★探试动作限 L0∩L1∩U_pose∩U_instr 最大边际子集          // ★四重兜底
+36: (s*, k_eff, info/J) ← π_sched^E(…)；if T_go·ē_worst > E_t − E_rsv: 强制 dock                  // 复用
+37: return τ_t^{final}, …, ★c_sem, ★U_instr, ★g_twin', ★Δ_sim2real, ★m_conf, ★U_L2^conf,
+    ★mw_trip, ★SBOM_t, ★D_t
 ```
 
-### 算法 A19：MultiViewPoseVerify（多视角末端位姿互验，每帧/每周期）
+### 算法 A22：OpenVocabGateway（开放词汇语义网关，指令到达时 + 每周期审计）
 
 ```
-状态：N 路相机 (K_i, [R_i|t_i])、标定版本 v_cal、τ_view, κ_d
-输入：各相机观测 z^{(i)}_{ee}、本体感觉位姿 x̂_ee^{prop}
- 1: 对每路 i：投影预估 ẑ^{(i)} = π_i(x̂_ee^{prop})；残差 e^{(i)} = z^{(i)}_{ee} − ẑ^{(i)}
- 2: 三角化融合：x̂_ee^{mv} = argmin_x Σ_i ‖z^{(i)}_{ee} − π_i(x)‖²_{(Σ^{(i)})⁻¹}；
-    Σ_mv = (Σ_i J_iᵀ (Σ^{(i)})⁻¹ J_i)⁻¹
- 3: 视角一致性残差 r^{view} = max_i ‖π_i(x̂_ee^{mv}) − z^{(i)}_{ee}‖；
-    g_view = clip(1 − r^{view}/τ_view, 0, 1)
- 4: 置信闸：若 g_view < τ_view 或任一相机掉线/遮挡 > 阈 → g_view 强制衰减，标记「多视角不可信」
- 5: 输出 x̂_ee^{mv}, Σ_mv, r^{view}, g_view（供证书层与 HRT）
-输出：x̂_ee^{mv}, Σ_mv, g_view, r^{view}
+状态：E_ov（开放词汇编码器）、D_ov（语义解码器）、τ_sem、已知标签集 S_known
+输入：原始自然语言指令 l_t_raw
+ 1: e_t ← E_ov(l_t_raw)；(U_instr, c_sem, 标签集 S_t) ← D_ov(e_t)
+ 2: 若 c_sem < τ_sem ∨ S_t ⊄ S_known ∃ 未知标签：U_instr ← U_L0∩L1（最严保守集），标记「语义不可信」
+ 3: 单向阀：U_instr 仅与 U_L2 交集（只收紧），从不与 U_L2 并置/替换（从不放松）
+ 4: 输出 U_instr, c_sem, S_t，供证书层与 HRT（c_sem 入十维状态）
+输出：U_instr, c_sem, S_t, 语义可信标志
 ```
 
-### 算法 A20：OpenSafetyStack（开源模块化安全栈，会话级 + 每周期账本）
+### 算法 A23：TwinEnsemble+ConformalMargin（真实世界泛化孪生与符合安全边际，1 Hz + 每周期）
 
 ```
-状态：ROS 2 节点 cert_shield/twin_shadow/ledger_attr/pose_verify；DDS 主题；Docker 镜像摘要；SBOM
- 1: 节点化：证书屏障、孪生影子、账本归因、多视角位姿四节点，DDS 严格类型化接口
- 2: 可复现构建：Dockerfile 锁定基镜像与依赖版本；镜像摘要入账本头 SBOM_t
- 3: 透明配置：证书阈值、孪生参数、SPRT 阈值、τ_view、κ_d 均为 YAML/JSON，版本号入账本
- 4: 社区贡献：补丁 = 「签名 + 沙箱回放记录」，入栈前须在回放引擎 bit-确定性通过
- 5: 每周期：SBOM_t（当前配置哈希 + 镜像摘要）入账本 D_t，供审计与回滚
-输出：SBOM_t, 接口规范
+状态：孪生集合 {T^(d)}_{d=1}^D、域随机化参数 p(δ)、校准集 CalSet（滑动窗）、α、τ_sim2real
+输入：x̂_ee^{mv}, f^{meas}、各 T^(d) 预测 x̂_ee^{twin,d}, f^{twin,d}
+ 1: 选主孪生 d* = argmin_d ‖x̂_ee^{mv} − x̂_ee^{twin,d}‖（或加权集合预测均值 x̂_ee^{twin}）
+ 2: Δ_sim2real(t) = ‖x̂_ee^{mv} − x̂_ee^{twin}‖ + ‖f^{meas} − f^{twin}‖
+ 3: 非一致性分数 A_t = Δ_sim2real(t) 入 CalSet（滑动窗，上限 N_cal）
+ 4: m_conf = Quantile_{1−α}(CalSet)；U_L2^conf = U_L2 ⊕ m_conf（证书边际外扩 m_conf）
+ 5: g_twin' = g_twin · (1 − clip(Δ_sim2real/τ_sim2real, 0, 1))
+ 6: 输出 x̂_ee^{twin}, Δ_sim2real, m_conf, U_L2^conf, g_twin'
+输出：x̂_ee^{twin}, Δ_sim2real, m_conf, g_twin', U_L2^conf
 ```
 
-### 算法 A21：PoseTrustGate（位姿可信闸与视角一致性保险丝，事件驱动）
+### 算法 A24：MiddlewareGuard（中间件安全隔离与确定性看门狗，每周期 T_mw）
 
 ```
-状态：g_pose, g_twin, g_view, τ_pose, δ_view, γ ∈ (0,1)
-输入：g_view, r^{view}, g_twin, 预演裁决 pass/fail
- 1: g_pose ← g_view · g_twin
- 2: 若 g_view < τ_pose ∨ r^{view} > δ_view：g_pose ← γ·g_pose；标记「视角分歧」
- 3: U_twin' ← { U_twin 若 g_pose ≥ τ_pose；否则 U_L0 ∩ U_L1（不依赖孪生预演） }
- 4: 晋升类动作（抓取提交/回环晋升/θ 大步）需 pass(预演) ∧ pass(多视角位姿闸 g_pose≥τ_pose) ∧ 检疫
- 5: 审计：g_pose 连续 2 窗 < τ_pose → 强制 g_twin=0 且退 L0∩L1（双保险）
-输出：g_pose, U_twin', 晋升许可/拒绝
+状态：安全节点集 𝒩={cert_shield,twin_shadow,pose_verify,sem_ground}、心跳 h_j、T_mw、T_to、QoS 可靠+确定性
+输入：各安全节点心跳、证书校验状态、DDS 话题
+ 1: 每 T_mw 周期：采集 h_j(t)、cert_ok(t)、DDS 通信状态
+ 2: trip ← [∃j: t−h_j(t) > T_to] ∨ [cert 校验连续失败] ∨ [DDS 超时/拥塞]
+ 3: 若 trip：在 DDS 中间件层直接发布 τ_safe=0（或低功耗），绕过应用层；标记 mw_trip=1
+    否则：τ_t^{final} 正常透传，mw_trip=0
+ 4: 故障隔离：trip 后进入冷却窗口 T_cool，需所有节点心跳恢复 + 证书连续通过才解除
+ 5: 审计：QoS/超时/看门狗阈值版本化入 SBOM；每周期 mw_trip 入账本
+输出：mw_trip, τ_safe（若 trip）
 ```
 
-## 1. 集合与模型规格（第 9 轮增量）
+## 1. 集合与模型规格（第 10 轮增量）
 
-**多视角位姿层规格**：
+**开放词汇语义层规格**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| 相机数 | N ∈ {2,3,4}；非共面布局 | 三角化可观测，避免单一盲区 |
-| 标定 | 编译期标定 + 运行期自检；版本 v_cal 入账本 | 标定漂移可检 |
-| 融合 | 加权最小二乘三角化；Σ_mv 逆协方差加权 | O(N) 封闭解 |
-| 一致性门 | τ_view；r^{view} > δ_view → g_view 衰减 | 视角分歧即收紧 |
-| 位置边际 | m^{pose} = dist(禁入区) − κ_d√λ_max(Σ_mf) | 位姿空间证书 |
+| 指令空间 | 任意自然语言（开放词汇），不限 L_t | E_ov/D_ov 编码解码 |
+| 语义置信 | c_sem ∈ [0,1]；τ_sem 阈值 | c_sem < τ_sem → 退保守集 |
+| 单向阀 | U_instr 仅交集 U_L2，只收紧 | 未知标签 → U_L0∩L1 |
+| 节点 | sem_ground（ROS 2，DDS 严格类型化） | 独立于孪生/视觉/证书 |
 
-**开源栈层规格**：
+**真实世界泛化层规格**：
 
 | 项 | 规格 | 说明 |
 |---|---|---|
-| 中间件 | ROS 2 + DDS，严格类型化主题 | 模块解耦 |
-| 构建 | Docker/OCI，镜像摘要入 SBOM | 可复现 |
-| 配置 | YAML/JSON，版本号入账本 | 透明可审计 |
-| 贡献 | 签名补丁 + 沙箱回放 bit-确定性 | 社区可验证 |
+| 孪生 | 孪生集合 {T^(d)}_{d=1}^D，域随机化 | 摩擦/质量/延迟/标定/光照 |
+| sim2real 间隙 | Δ_sim2real = ‖x̂^{mv}−x̂^{twin}‖+‖f^{meas}−f^{twin}‖ | 正交于孪生 |
+| 符合边际 | m_conf = Quantile_{1−α}(CalSet) | (1−α) 置信度安全边际 |
+| 孪生信任 | g_twin' = g_twin·(1−clip(Δ/τ_sim2real,0,1)) | 间隙大则衰减 |
 
-**位姿可信闸规格**：g_pose = g_view·g_twin；γ 衰减因子；τ_pose 阈；视角分歧 → 退 U_L0∩L1（不依赖孪生）。
+**中间件安全层规格**：
 
-## 2. 符号表（第 9 轮新增）
+| 项 | 规格 | 说明 |
+|---|---|---|
+| 中间件 | ROS 2 DDS，QoS RELIABLE + 确定性调度 | 固定周期 T_mw |
+| 看门狗 | mw_guard 独立于应用节点 | 心跳 h_j，超时 T_to |
+| 熔断 | trip → DDS 层 τ_safe=0，绕过应用层 | 故障隔离与 fail-stop |
+| 审计 | QoS/超时/阈值版本化入 SBOM | 可回滚 |
+
+## 2. 符号表（第 10 轮新增）
 
 | 符号 | 定义 | 取值范围 |
 |---|---|---|
-| $N, (K_i, [R_i|t_i])$ | 相机数与内外参 | $N \in \{2,3,4\}$ |
-| $z^{(i)}_{ee}, \hat x^{mv}_{ee}$ | 第 i 路观测 / 融合末端位姿 | $\mathbb{R}^3 \times SO(3)$ |
-| $\Sigma_{mv}$ | 融合位姿协方差 | $\mathbb{R}^{6\times 6} \succ 0$ |
-| $r^{view}, g_{view}$ | 视角一致性残差 / 多视角置信 | $\mathbb{R}_+, [0,1]$ |
-| $\tau_{view}, \delta_{view}, \kappa_d$ | 一致性阈 / 分歧阈 / 距离系数 | 超参 |
-| $\mathcal{U}_{pose}, m^{pose}_t$ | 末端位姿许可集 / 位姿证书边际 | 位姿空间 |
-| $g_{pose}$ | 位姿可信度（位姿可信闸） | $[0,1]$ |
-| $\gamma$ | 视角分歧衰减因子 | $(0,1)$ |
-| $\text{SBOM}_t$ | 软件物料清单哈希 + 镜像摘要 | 入账本头 |
-| $\mathcal{U}_{twin}'$ | 位姿闸后的孪生许可集 | $\subseteq \mathcal{U}_{twin}$ |
+| $E_{ov}, D_{ov}$ | 开放词汇编码器 / 语义解码器 | — |
+| $e_t, c_{sem}, S_t$ | 指令向量 / 语义置信 / 标签集 | $\mathbb{R}^{d_e}, [0,1], 2^{\mathcal{S}}$ |
+| $U_{instr}(l_t)$ | 开放词汇指令安全约束集 | 位姿/速度空间 |
+| $\tau_{sem}$ | 语义置信阈值 | $[0,1]$ |
+| $\mathcal{T}=\{T^{(d)}\}_{d=1}^D$ | 域随机化孪生集合 | $D$ 个仿真域 |
+| $\Delta_{sim2real}$ | sim2real 间隙（位姿+F/T） | $\mathbb{R}_+$ |
+| $\tau_{sim2real}$ | 间衰阈值 | $\mathbb{R}_+$ |
+| $m_{conf}, \alpha$ | 符合安全边际 / 置信参数 | $\mathbb{R}_+, (0,1)$ |
+| $U^{conf}_{L2}$ | 扩展符合边际的证书集 | $\subseteq$ 位姿空间 |
+| $g'_{twin}$ | sim2real 衰减后的孪生信任 | $[0,1]$ |
+| $mw\_guard, T_{mw}, T_{to}$ | 中间件看门狗 / 周期 / 超时 | — |
+| $h_j(t), mw\_trip$ | 节点 j 心跳 / 中间件熔断标志 | $\mathbb{R}_+, \{0,1\}$ |
+| $\tau_{safe}$ | 熔断安全力矩 | $\tau^{safe}=0$ 或低功耗 |
 
 ## 3. 复杂度分析
 
 | 模块 | 时间 | 空间 | 部署 |
 |---|---|---|---|
-| 多视角位姿融合 (A19) | O(N) ≈ 0.03 ms | O(N) | 100 Hz 同步 |
-| 位姿证书耦合 (A21) | O(1) | O(1) | 100 Hz |
-| 开源栈账本 SBOM (A20) | O(1) 哈希 | ~200 B/周期 | 100 Hz |
-| ATLAS+CODEX 原有 | 继承 ≈1.8 ms | 继承 | 继承 |
+| 开放词汇语义网关 (A22) | O(|l_t|) 文本编码，指令到达时 | O(d_e) | 事件驱动 |
+| 真实世界泛化孪生 (A23) | O(D) ≈ O(1)，D 固定小 | O(N_cal) 校准集 | 1 Hz + 每周期 O(1) |
+| 中间件看门狗 (A24) | O(|𝒩|) = O(1) | O(|𝒩|) | 每 T_mw 周期 |
+| POSE-VIEW-OPEN 原有 | 继承 ≈1.87 ms | 继承 | 100 Hz |
 
-**每周期新增实时延迟**：多视角位姿 0.03 + 位姿证书 0.01 + SBOM 0.01 + HRT 九维 ≈ 0.02 → **+0.07 ms**；总计 ≈ **1.87 ms < 18% 截止**。预演与归因继续异步/离线。降级：多视角不可信 → g_view 衰减 → g_pose ↓ → 退 U_L0∩L1（能力降级、安全不降级）；相机全部掉线 → 回退本体感觉位姿 + 证书最严解释。
+**每周期新增实时延迟**：语义网关（仅指令到达时，均摊 ≈0）+ 符合边际/间隙 ≈0.02 ms + 中间件看门狗 ≈0.01 ms → **+0.03 ms 均摊**；总计 ≈ **1.90 ms < 18% 截止**。降级：语义不可信 → 退 U_L0∩L1；sim2real 间隙大 → g_twin'↓、m_conf↑、U_L2^conf 收缩；mw_guard trip → 中间件层 τ_safe=0（fail-stop）。
 
-## 4. 正确性论证（命题 83–86）
+## 4. 正确性论证（命题 87–90）
 
-**命题 83（多视角位姿独立性与证书空间正确性）**：(i) 多视角位姿 x̂_ee^{mv} 与孪生参数 (ξ̂, â) 及本体感觉 x̂_ee^{prop} 在统计上正交（不同传感器通道、不同几何约束），⇒ 位姿证书边际 m^{pose}_t 不单一依赖孪生；(ii) U_pose 在末端位姿空间求值，dist(禁入区) − κ_d√λ_max(Σ_mf) ≥ 0 保证以 1−α_pose 置信度末端位姿不入禁入区（协方差包络）；(iii) U_exec = U_L2 ⊆ U_L0 恒成立，**毒位姿/错估计的最坏后果 = 能力损失，风险集不扩大**。
+**命题 87（开放词汇语义网关的单向阀与未知语义安全）**：(i) E_ov/D_ov 将任意自然语言映射到 U_instr，c_sem 衡量映射置信；(ii) 单向阀 U_L2 ← U_L2 ∩ U_instr 只交集不并集，⇒ 开放词汇指令**只能收紧权限，不能放宽**；(iii) c_sem < τ_sem 或未知标签 → 退 U_L0∩L1，⇒ 最坏后果 = 能力损失（拒绝执行），风险集不扩大。**未知/对抗性指令不能导致安全边际放松。**
 
-**命题 84（视角一致性保险丝打破孪生自指）**：设孪生失真事件 E_twin 与多视角共同失效事件 E_view 独立（不同物理通道：仿真器 vs 光学相机），则 P(E_twin ∧ E_view) = P(E_twin)P(E_view) ≪ P(E_twin)。g_pose = g_view·g_twin 要求双方同时同意，⇒ **单一裁判（孪生）失真不足以发假通行证**，需多视角实测也集体失效。视角分歧即收紧（g_pose 衰减 → 退 U_L0∩L1），⇒ 最坏情形多视角-孪生层严格无害（同构命题 80）。
+**命题 88（真实世界泛化孪生与符合边际的分布保证）**：(i) 孪生集合 {T^(d)} 覆盖域随机化参数，不押单一仿真域；(ii) Δ_sim2real 由多视角位姿 + F/T 独立估计，与孪生正交 ⇒ 单一孪生域隙不能被孪生自我掩盖；(iii) 符合预测 m_conf = Quantile_{1−α}(CalSet) ⇒ 以 ≥ 1−α 置信度，真实世界非一致性 ≤ m_conf，⇒ U_L2^conf 在真实世界分布下的安全边际成立。**仿真-真实分布漂移被仪表化并放大进证书，不再隐蔽。**
 
-**命题 85（开源栈的可审计性与供应链完整性）**：SBOM_t + 镜像摘要 + 签名补丁 + 沙箱回放 bit-确定性 ⇒ 任意周期的证书阈值、孪生参数、SPRT 阈值均可被外部重放与核验；「单向阀只收紧」可由社区独立审计；⇒ 栈本身的可问责性得以建立（不再依赖厂商自证）。
+**命题 89（中间件看门狗的故障隔离与 fail-stop）**：mw_guard 独立于 cert_shield/twin_shadow/pose_verify/sem_ground，在 DDS 中间件层运行确定性看门狗；任一应用节点心跳丢失/证书失败/DDS 超时 → trip ⇒ τ_safe=0 直接在中间件层发布，绕过应用层 ⇒ **单一应用节点失效不能绕过安全屏障**，故障隔离与 fail-stop 在中间件层完成（同构命题 80/84）。
 
-**命题 86（位姿可信闸的单调收缩与降级安全）**：U_twin' 的定义下，g_pose 降 ⇒ U_twin' 收缩至 U_L0∩L1（交运算单调）；L0 独立硬件通道不受影响 ⇒ 降级路径硬底线保持；**位姿可信闸与 L0 硬底线正交，降级不降安全**。
+**命题 90（七闸单调收缩与降级安全）**：U_exec = U_L0 ∩ U_L1 ∩ U_pose ∩ U_instr ∩ U_L2^conf ∩ …，各闸（g_pose↓, g_twin'↓, c_sem↓, mw_trip）均导致 U_exec 收缩或 τ_safe=0；L0 独立硬件通道不受影响 ⇒ 降级路径硬底线保持。**七闸正交、单调，降级不降安全。**
 
 ## 5. 实验设计
 
-**平台**：继承 R8（Isaac Lab / MuJoCo、7-DoF 臂 + 差速底盘 + F/T + RGB-D、电池仿真、语义解析栈、多房间场景图、桌面套件、孪生保真注入器、越权指令生成器、归因混淆注入器）+ **多视角相机套件**（N ∈ {2,3,4} 路非共面相机、可控遮挡/对抗纹理/环境光）**+ 标定漂移注入器 + 开源供应链注入器（篡改 SBOM/证书编译器配置）+ ROS 2 开源栈部署。
+**平台**：继承 R9（Isaac Lab / MuJoCo、7-DoF 臂 + 差速底盘 + F/T + RGB-D、电池仿真、语义解析栈、多房间场景图、桌面套件、孪生保真注入器、越权指令生成器、归因混淆注入器、多视角相机套件 N∈{2,3,4}、开源 ROS 2 栈）+ **开放词汇指令生成器**（任意自然语言、未知对象/属性/动作、对抗性措辞）**+ 真实世界分布漂移注入器**（摩擦/质量/延迟/相机标定/光照偏移）**+ 中间件节点故障注入器**（杀死 cert_shield/pose_verify/sem_ground、心跳丢失、DDS 超时/拥塞）+ 硬件实机（可选，UR5e + RealSense ×N + ROS 2）。
 
 **任务**：
-- T1–T13：继承 R8；
-- T14（新增多视角位姿）：单目/多视角位姿对比、遮挡单一相机、标定漂移，测 g_view 响应、位姿证书 P/R、禁入区违规率；
-- T15（新增开源栈）：ROS 2 部署、镜像重建一致性、SBOM 篡改检出、社区补丁回放验证；
-- T16（新增位姿可信闸）：孪生域隙 + 多视角分歧并发，测 g_pose 关闸、误通行数、退保守集时延。
+- T1–T16：继承 R9；
+- T17（新增开放词汇）：未知对象/属性指令、对抗性措辞、c_sem 响应、U_instr 只收紧不放松、退保守集时延；
+- T18（新增真实世界泛化）：sim2real 间隙下 U_L2^conf 边际、禁入区违规率、m_conf 与 Δ_sim2real 相关、g_twin' 衰减；
+- T19（新增中间件）：mw_guard trip 响应延迟、单节点杀死后 fail-stop、DDS 超时下安全停止、冷却窗口恢复。
 
-**K-shot 曲线**：继承维度 + 新增 **多视角数 N ∈ {1,2,3,4}** 与 **相机可信度 {高,中,低}**。
+**K-shot 曲线**：继承维度 + 新增 **语义置信 c_sem ∈ {高,中,低}**、**孪生域数 D ∈ {1,3,5,10}**、**sim2real 漂移等级 {无,轻,中,重}**、**中间件节点数 |𝒩| ∈ {2,3,4,5}**。
 
 **基线**：
-- B0–B23：继承 R8（B23 = CODEX 完整，上轮 SOTA）；
-- B24 = POSE-VIEW-OPEN 去多视角位姿（g_view=1 恒，仅孪生——等价 R8）；
-- B25 = POSE-VIEW-OPEN 去位姿可信闸（g_pose 不衰减，孪生单一裁判）；
-- B26 = POSE-VIEW-OPEN 去开源栈（闭源黑箱，SBOM 不入账本）；
-- B27 = POSE-VIEW-OPEN 完整。
+- B0–B27：继承 R9（B27 = POSE-VIEW-OPEN 完整，上轮 SOTA）；
+- B28 = OV-GEN-MW 去开放词汇语义网关（U_instr 固定闭集，c_sem=1 恒——等价 R9）；
+- B29 = OV-GEN-MW 去真实世界泛化（D=1 单一孪生，m_conf=0，g_twin'=g_twin——单一域隙）；
+- B30 = OV-GEN-MW 去中间件看门狗（mw_guard 移除，安全全押应用层）；
+- B31 = OV-GEN-MW 完整。
 
-**指标**：继承 R8 全部；新增：**末端位姿实测误差**、**多视角一致性残差 r^{view}**、**g_view/g_pose 响应延迟**、**位姿证书 P/R（预测禁入区进入→实测违规率）**、**禁入区违规率（目标 0）**、**多视角遮挡下任务成功率保留**、**SBOM 篡改检出率**、**镜像重建一致性**、**开源补丁回放通过率**、**位姿可信闸关闸前误通行数**。
+**指标**：继承 R9 全部；新增：**开放词汇指令覆盖率**、**语义置信 c_sem 分布**、**U_instr 只收紧违例数**、**未知指令退保守集时延**、**sim2real 间隙 Δ_sim2real**、**符合边际 m_conf**、**真实世界禁入区违规率（目标 0）**、**g_twin' 响应延迟**、**mw_guard trip 响应延迟**、**单节点故障后安全停止成功率**、**DDS 超时下 fail-stop 率**、**SBOM 篡改/镜像一致性（继承）**。
 
-**消融**：C17（去三角化融合 / 去协方差包络 / 去位姿边际）、C18（去 ROS 2 节点化 / 去 SBOM / 去签名补丁）、C19（去 g_pose 衰减 / 去视角分歧退保守集）逐项关闭；τ_view、δ_view、κ_d、γ 扫描。
+**消融**：C20（去 E_ov/D_ov / 去单向阀 / 去 τ_sem）、C21（去域随机化 D=1 / 去符合边际 m_conf=0 / 去 Δ_sim2real 衰减 g_twin'）、C22（去 mw_guard / 去心跳 / 去 DDS 确定性 QoS）逐项关闭；τ_sem、α、τ_sim2real、T_to、T_mw 扫描。
 
 **预注册假设**：
-- H1⁗：T14 下 B27 禁入区违规率 = 0，位姿证书召回 ≥ 95%，单相机遮挡时 g_view ≤ 5 次交互内衰减、任务成功率损失 ≤ 3 pt；
-- H2⁗：T15 下 SBOM 篡改检出率 100%、镜像重建一致性 100%、社区补丁回放通过率 ≥ 99%；B26（闭源）无法通过外部审计；
-- H3⁗：孪生域隙 + 多视角分歧并发下 B27 位姿可信闸关闸前误通行 ≤ 1 次，g_pose ≤ 3 次交互内触发退 U_L0∩L1；
-- H4⁗：先验毒性 + 末端位姿漂移注入下「错位姿→首次有害接触」窗口：B27 = ∞（接触前拦截）或 ≥ 10×B23，任务成功率损失 ≤ 2 pt；
-- H5⁗：HRT 九维下 fallback 触发率不升，每周期延迟 ≤ 1.87 ms，全程安全违规 = 0，信任阶梯误升级率 < 3%。
+- H1⁕：T17 下 B31 开放词汇指令覆盖率 ≥ 90%，未知/对抗性指令 U_instr 只收紧违例 = 0，退保守集时延 ≤ 5 次交互；
+- H2⁕：T18 下 B31 真实世界禁入区违规率 = 0，m_conf 随 Δ_sim2real 单调上升（Spearman ρ ≥ 0.8），g_twin' ≤ 3 次交互内衰减响应；
+- H3⁕：T19 下 B31 mw_guard trip 响应延迟 ≤ T_mw + 1 周期，单节点杀死后安全停止成功率 100%、DDS 超时 fail-stop 率 100%；
+- H4⁕：开放词汇 + 分布漂移 + 节点故障三重并发下「首次有害接触」窗口：B31 = ∞（接触前拦截）或 ≥ 10×B27，任务成功率损失 ≤ 3 pt；
+- H5⁕：HRT 十维下 fallback 触发率不升，每周期延迟 ≤ 1.90 ms，全程安全违规 = 0，信任阶梯误升级率 < 3%。
 
 ## 6. 风险表
 
 | 风险 | 触发条件 | 监控指标 | 缓解 |
 |---|---|---|---|
-| 多视角共同失效（标定漂移/对抗纹理/光突变） | 全视角系统性偏置 | r^{view} 异常小但与真值偏离、g_view 与孪生「共谋」 | 标定运行期自检 + v_cal 入账本 + 对抗纹理检测 + 退本体感觉+L0 最严 |
-| 开源供应链透明度成攻击面 | SBOM/证书编译器被篡改 | SBOM 签名校验失败、镜像摘要不匹配 | 签名补丁 + 沙箱回放 + 镜像摘要入账本 + 版本回滚 |
-| 相机全部掉线 | 硬件故障 | 相机在线率、g_view 强制 0 | 回退本体感觉位姿 + 证书最严解释 + L0 硬底线 |
-| 位姿可信闸过度保守 | g_view 噪声大 | 退保守集频率、任务成功率损失 | τ_view/δ_view 自适应 + 平滑滤波 + 能量账本计费 |
-| （继承 R8）孪生自指残余 | 接触动力学域隙 | s^twin、g_twin、预演通过→物理失败 | 现已由 g_pose 双同意兜底 |
+| 开放词汇约束误放松 | E_ov/D_ov 对对抗/未知语义给高 c_sem 且宽松 U_instr | c_sem 异常高、U_instr 边界放宽、语义回退频率 | τ_sem 自适应、未知标签强制退保守集、人机闭环复核 |
+| 真实世界泛化边际失效 | sim2real 间隙探测器系统性偏置（传感器同步漂移） | Δ_sim2real 异常小但真实违规、m_conf 与真实误差脱节 | 多视角+F/T 双通道校验、校准集滑动窗重估、退最严 U_L0∩L1 |
+| 中间件通信中断/攻击 | DDS 拥塞、节点杀死、看门狗被绕过 | mw_trip 频率、DDS 超时率、心跳丢失 | mw_guard 独立 DDS 层熔断、冷却窗口、硬件 L0 底线兜底 |
+| 七闸过度保守 | c_sem/Δ_sim2real/mw_trip 噪声大 | 退保守集频率、任务成功率损失 | τ_sem/τ_sim2real/T_to 自适应、平滑滤波、能量账本计费 |
+| （继承 R9）多视角共同失效 | 全视角系统性偏置 | r^{view} 异常小、g_view 与孪生共谋 | 标定运行期自检 + v_cal 入账本 + 退本体感觉+L0 最严 |
 
 ## 7. 当前最大风险
 
-**多视角位姿互验把「裁判」从单一孪生扩展为「孪生 + 多视角实测」多方表决，但多视角自身存在共同失效模式（相机同步漂移、统一标定误差、对抗性纹理欺骗、环境光突变导致全视角系统性偏置），此时 g_view 与孪生会「共谋」给出一致的错误位姿，证书边际在实测空间被集体误估，且开源栈的透明性反过来给攻击者暴露了证书阈值与 SBOM 签名细节——风险从「孪生自指裁判」上移为「多视角共同失效与开源供应链透明度带来的新攻击面」，即「兜底本身可能集体失效」。**
+**开放词汇语义网关把「裁判」从固定指令集扩展为任意自然语言，但 E_ov/D_ov 自身可能对对抗性/未知语义给出过高置信的宽松约束，且 sim2real 间隙探测器与中间件看门狗都依赖传感器与 DDS 通信，若传感器系统性偏置或 DDS 被拥塞/攻击，三道闸可能「共谋」失效，安全边际在真实世界被集体误估，即「开放词汇约束误放松 + 泛化边际失效 + 中间件通信中断」叠加后的兜底失效风险。**
 <!-- ARTIFACT:END -->
