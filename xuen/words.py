@@ -436,12 +436,14 @@ def parse_word_lines(text: str) -> List[str]:
 
 
 def load_words(path: Path) -> List[str]:
+    """读取磁盘词库并清洗去重；文件不存在时返回空列表。"""
     if not path.exists():
         return []
     return parse_word_lines(path.read_text(encoding="utf-8-sig"))
 
 
 def save_words(path: Path, wlist: List[str]) -> None:
+    """原子保存词库（每行一个词），写入前先建好父目录。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write_text(path, "\n".join(wlist) + "\n")
 

@@ -17,6 +17,10 @@ from .config import Config
 from .rounds import RoundGuard
 from .sink import SECTION_ARTIFACT, SECTION_IDEA, ConsoleSink, Sink
 
+# 外部 agent 连续启动/执行失败达到该次数即中止循环：
+# 提示词或环境的问题重试也不会自愈，空转没有意义
+_MAX_CONSECUTIVE_FAILURES = 3
+
 
 def run(cfg: Config, task: str, *, regen_words: bool = False,
         sink: Optional[Sink] = None) -> None:
@@ -170,10 +174,12 @@ def run(cfg: Config, task: str, *, regen_words: bool = False,
                 consecutive_failures += 1
                 sink.err(f"本轮失败：{e}")
                 _guard_round_failed(guard, round_no, f"启动失败：{e}")
-                if consecutive_failures >= 3 and not sink.should_stop():
+                if (consecutive_failures >= _MAX_CONSECUTIVE_FAILURES
+                        and not sink.should_stop()):
                     # 运行期失败用退出码 1（消息走 sink.err），与预检错误的
                     # 字符串 SystemExit（退出码 2）区分，见 cli.main 注释
-                    sink.err("外部 agent 连续 3 次启动失败，已中止循环")
+                    sink.err(f"外部 agent 连续 {_MAX_CONSECUTIVE_FAILURES} "
+                             "次启动失败，已中止循环")
                     raise SystemExit(1)
                 continue
             if (agent.timed_out or agent.returncode) and not agent.user_killed:
@@ -183,8 +189,10 @@ def run(cfg: Config, task: str, *, regen_words: bool = False,
                     guard, round_no,
                     "超时" if agent.timed_out
                     else f"退出码 {agent.returncode}")
-                if consecutive_failures >= 3 and not sink.should_stop():
-                    sink.err("外部 agent 连续 3 次执行失败，已中止循环")
+                if (consecutive_failures >= _MAX_CONSECUTIVE_FAILURES
+                        and not sink.should_stop()):
+                    sink.err(f"外部 agent 连续 {_MAX_CONSECUTIVE_FAILURES} "
+                             "次执行失败，已中止循环")
                     raise SystemExit(1)
             else:
                 consecutive_failures = 0
@@ -256,6 +264,7 @@ def run(cfg: Config, task: str, *, regen_words: bool = False,
 
 
 # ----------------------------------------------------------------------
+# 词库准备与循环内辅助
 def _prepare_words(cfg: Config, task: str, agent: ShellAgent, words_path: Path,
                    regen_words: bool, sink: Sink) -> List[str]:
     """准备本轮词库：复用磁盘词库，或让外部 agent 分批生成并保存。
