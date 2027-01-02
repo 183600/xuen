@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -112,9 +113,7 @@ def load_config(path: str) -> Config:
     _validate(cfg)
     # 若在 Windows 环境下，对 agent.command 与 rounds.judge_command 进行
     # Windows cmd 元字符校验；避免在 config 级别漏掉校验导致后续运行时出错。
-    import os as _os
-    if _os.name == "nt":
-        from .config import _validate_windows_command
+    if os.name == "nt":
         if cfg.agent.command:
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
@@ -253,9 +252,7 @@ def _validate(cfg: Config) -> None:
     _validate_bool_fields(cfg)
     _validate_verify_field(cfg.rounds.verify)
     _validate_judge_command(cfg.rounds.judge_command)
-    import os as _os
-    if _os.name == "nt":
-        from .config import _validate_windows_command
+    if os.name == "nt":
         if cfg.agent.command:
             _validate_windows_command("agent.command", cfg.agent.command,
                                       cfg.workspace)
@@ -399,8 +396,7 @@ def _validate_windows_command(field: str, command: str, workspace: str) -> None:
     if "$prompt" not in command and "$prompt_file" not in command:
         raise ValueError("必须包含会被实际替换的占位符")
 
-    import os as _os
-    if _os.name != "nt":
+    if os.name != "nt":
         return
 
     _META_RE = re.compile(r'[&|<>"`]')

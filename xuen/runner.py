@@ -11,7 +11,7 @@ import itertools
 import os
 import re
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from . import config, state, words
 from .agents import PromptTooLongError, ShellAgent
@@ -116,6 +116,21 @@ def _build_prompt(task: str, word_list: List[str], idea: str,
     return "\n".join(lines)
 
 
+def _read_current_sections(state_path: Path) -> Tuple[str, str]:
+    """读取 research.md 中的想法区与产物区；读失败则视为空内容。
+
+    供研究循环内每轮构建提示词、以及循环结束后读取最终状态使用，
+    两处保持同一读取与降级口径。
+    """
+    try:
+        current = state.read_state_file(state_path)
+    except (OSError, UnicodeDecodeError):
+        current = ""
+    idea = state.get_section(current, state.SECTION_IDEA) or ""
+    artifact = state.get_section(current, state.SECTION_ARTIFACT) or ""
+    return idea, artifact
+
+
 def run(cfg, task: str, regen_words: bool = False,
         sink: Optional[Sink] = None) -> int:
     """Run the research loop.
@@ -209,12 +224,7 @@ def run(cfg, task: str, regen_words: bool = False,
             sink.round_header(i, task[:40])
 
             # 读取当前状态，拼进本轮提示词
-            try:
-                current = state.read_state_file(state_path)
-            except (OSError, UnicodeDecodeError):
-                current = ""
-            idea = state.get_section(current, state.SECTION_IDEA) or ""
-            artifact = state.get_section(current, state.SECTION_ARTIFACT) or ""
+            idea, artifact = _read_current_sections(state_path)
             prompt = _build_prompt(task, word_list, idea, artifact)
 
             try:
@@ -265,12 +275,7 @@ def run(cfg, task: str, regen_words: bool = False,
             guard.finish()
 
     # 读取最终状态（guard.finish() 可能已把补评采纳的内容写回 research.md）
-    try:
-        current = state.read_state_file(state_path)
-    except (OSError, UnicodeDecodeError):
-        current = ""
-    idea = state.get_section(current, state.SECTION_IDEA) or ""
-    artifact = state.get_section(current, state.SECTION_ARTIFACT) or ""
+    idea, artifact = _read_current_sections(state_path)
 
     sink.finish(idea, artifact)
     return 0
